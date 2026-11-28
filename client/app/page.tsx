@@ -4,14 +4,13 @@ import { useState, useRef, useCallback, useEffect, useMemo, type ReactNode } fro
 import dynamic from 'next/dynamic';
 import {
   MapPin, Loader2, Globe, Satellite, ArrowDown, Download,
-  Link2, Printer, Info, Upload, Share2, ChevronDown, Check, X
+  Link2, Printer, Info, Upload, Share2, ChevronDown, Check, X, Copy
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Label } from '@/components/ui/label';
 import { FeatureCollection, Geometry, GeoJsonObject } from "geojson";
-import CopySummary from '@/components/Copy';
 import TimeSection, { type RainPoint, type VegPoint } from '@/components/TimeSection';
 import { FieldDataPanel } from '@/components/FieldDataPanel';
 import { Wordmark } from '@/components/Mark';
@@ -681,25 +680,36 @@ function useElapsedSince(when?: string | null, live = false): number | null {
    finding, and groups "take this with me" apart from "delete it". */
 function ReadingActions({
   shareLink,
+  summaryText,
   onCopyLink,
   onCsv,
   onJson,
   onPrint,
-  onRemove,
   linkCopied,
   vegetationPending,
 }: {
   shareLink?: string;
+  summaryText?: string;
   onCopyLink: () => void;
   onCsv: () => void;
   onJson: () => void;
   onPrint: () => void;
-  onRemove?: () => void;
   linkCopied?: boolean;
   vegetationPending?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [summaryCopied, setSummaryCopied] = useState(false);
   const wrap = useRef<HTMLDivElement | null>(null);
+  const copySummary = async () => {
+    if (!summaryText) return;
+    try {
+      await navigator.clipboard.writeText(summaryText);
+      setSummaryCopied(true);
+      window.setTimeout(() => setSummaryCopied(false), 2000);
+    } catch {
+      /* clipboard unavailable; the JSON export is the fallback */
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -730,7 +740,7 @@ function ReadingActions({
         onClick={() => setOpen((value) => !value)}
       >
         <Share2 className="h-3.5 w-3.5" />
-        Take it with you
+        Share / export
         <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
       </Button>
 
@@ -739,7 +749,13 @@ function ReadingActions({
           role="menu"
           className="fig absolute left-0 z-30 mt-2 w-64 overflow-hidden rounded-xl border border-rule bg-raised p-1.5 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.65)]"
         >
-          <p className="label px-2.5 pb-1.5 pt-1 text-ink-3">Share this reading</p>
+          <p className="label px-2.5 pb-1.5 pt-1 text-ink-3">Share or export</p>
+          {summaryText && (
+            <button type="button" role="menuitem" className={item} onClick={() => void copySummary()}>
+              {summaryCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              {summaryCopied ? 'Summary copied' : 'Copy the summary'}
+            </button>
+          )}
           {shareLink && (
             <button type="button" role="menuitem" className={item} onClick={onCopyLink}>
               {linkCopied ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
@@ -767,20 +783,6 @@ function ReadingActions({
             <code className="mx-2.5 mt-1.5 block truncate rounded-md border border-rule bg-void px-2 py-1 text-[0.75rem] text-ink-3">
               {shareLink}
             </code>
-          )}
-          {onRemove && (
-            <>
-              <div className="mx-1 my-1 border-t border-rule" />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={onRemove}
-                className="fig flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[0.8125rem] text-bare transition-colors duration-150 hover:bg-surface"
-              >
-                <X className="h-3.5 w-3.5" />
-                Remove this area
-              </button>
-            </>
           )}
         </div>
       )}
@@ -817,6 +819,10 @@ function SourceDetail({
   const read = datasets.filter(
     (dataset) => (summary[dataset as keyof Summary] as { status?: string } | undefined)?.status === 'ok',
   );
+  const missing = datasets.filter((dataset) => !read.includes(dataset));
+  const missingText = missing.length
+    ? ` — ${missing.map((dataset) => WORK_LABELS[dataset] || dataset).join(', ')} missing`
+    : '';
   return (
     <div className="rule-t pt-5" data-print-hide={open ? undefined : true}>
       <button
@@ -827,10 +833,10 @@ function SourceDetail({
       >
         <span>
           <span className="block text-sm font-semibold text-ink">
-            {open ? 'Hide data details' : 'Show data details'}
+            {open ? 'Hide evidence and method' : 'Evidence and method'}
           </span>
           <span className="mt-1 block text-sm font-medium text-ink-2">
-            {read.length} of {datasets.length} selected data sources available, with resolution and method.
+            {read.length} of {datasets.length} sources have results{missingText}.
           </span>
         </span>
         <ChevronDown
@@ -1145,37 +1151,68 @@ function Figure({ term, value }: { term: string; value: string }) {
  * four modules while duplicating two of them. This is the summary, not a second
  * copy: the per-source cards remain the canonical detail.
  */
-function HeadlineStrip({ summary }: { summary: Summary }) {
+function HeadlineStrip({
+  summary,
+  selectedDatasets,
+}: {
+  summary: Summary;
+  selectedDatasets?: DatasetId[];
+}) {
   const dem = summary.dem;
   const landcover = summary.landcover;
   const ndvi = summary.ndvi;
   const rain = summary.rainfall;
+  const requested = new Set<DatasetId>(
+    selectedDatasets?.length ? selectedDatasets : ['dem', 'landcover', 'ndvi', 'rainfall'],
+  );
   const landcoverTop = landcover && !landcover.error ? landcoverEntries(landcover)[0] : null;
   const rainTotals = rain?.status === 'ok' ? rainfallTotals(rain) : null;
-  const stats: Array<{ label: string; value: string; caption: string }> = [
-    {
+  const stats: Array<{ label: string; value: string; caption: string }> = [];
+
+  if (requested.has('dem')) {
+    stats.push({
       label: 'Elevation',
       value: dem && !dem.error && dem.mean != null ? `${formatNumber(dem.mean, 0)} m` : '—',
       caption: dem?.terrain_type || 'mean elevation',
-    },
-    {
+    });
+  }
+  if (requested.has('landcover')) {
+    // The class is the finding; the percentage is its qualifier. Showing the
+    // percentage first made the reader decode the caption to learn what it was.
+    stats.push({
       label: 'Land cover',
-      value: landcoverTop ? `${formatNumber(landcoverTop[1], 1)}%` : '—',
-      caption: landcoverTop ? LANDCOVER_LABELS[landcoverTop[0]] || landcoverTop[0] : 'dominant class',
-    },
-    {
+      value: landcoverTop ? (LANDCOVER_LABELS[landcoverTop[0]] || landcoverTop[0]) : '—',
+      caption: landcoverTop ? `${formatNumber(landcoverTop[1], 1)}% of the area` : 'dominant class',
+    });
+  }
+  if (requested.has('ndvi')) {
+    stats.push({
       label: 'Vegetation',
-      value: ndvi?.mean != null ? formatNumber(ndvi.mean, 3) : '—',
-      caption: 'mean of median composite NDVI',
-    },
-    {
-      label: 'Rainfall',
-      value: rainTotals && rainTotals.months > 0 ? `${formatNumber(rainTotals.total, 0)} mm` : '—',
-      caption: rainTotals && rainTotals.months > 0
-        ? `${rainTotals.months} month${rainTotals.months === 1 ? '' : 's'} to ${rainTotals.last?.slice(0, 7)}`
-        : 'no months in this window',
-    },
-  ];
+      value: ndvi?.mean != null ? formatNumber(ndvi.mean, 2) : '—',
+      caption: 'mean NDVI, 0–1 scale',
+    });
+  }
+  if (requested.has('rainfall')) {
+    const months = rainTotals?.months ?? 0;
+    if (rainTotals && months > 0) {
+      const anomaly = rainTotals.anomalyPct;
+      stats.push({
+        label: 'Rainfall',
+        value: `${formatNumber(rainTotals.total, 0)} mm`,
+        caption: anomaly != null
+          ? `${months} months · ${anomaly > 0 ? '+' : ''}${formatNumber(anomaly, 0)}% vs normal`
+          : `${months} months to ${rainTotals.last?.slice(0, 7) ?? 'date'}`,
+      });
+    } else {
+      stats.push({
+        label: 'Rainfall',
+        value: 'Not read',
+        caption: 'add a rainfall reading below',
+      });
+    }
+  }
+
+  if (stats.length === 0) return null;
   return (
     <dl className="mb-7 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-rule bg-rule lg:grid-cols-4">
       {stats.map((stat) => (
@@ -1917,10 +1954,7 @@ export default function Home() {
   // them ran in the error branch and copied the *previous* success prose while
   // the screen showed an error. Deriving from the summary makes that impossible:
   // there is no summary to copy from while an error is shown.
-  const prose = useMemo(
-    () => (analysisSummary ? summarizeData(analysisSummary) : ''),
-    [analysisSummary],
-  );
+  const prose = analysisSummary ? summarizeData(analysisSummary) : '';
 
 
   /** What the chosen window means, in the words the person chose it with.
@@ -2199,71 +2233,60 @@ export default function Home() {
   // Build a concise text fallback for copying and for the results pane. The
   // structured cards below remain the authoritative presentation of values.
   function summarizeData(summary: Summary): string {
-  const lines: string[] = [];
+    const lines: string[] = [];
+    const requested = new Set<DatasetId>(selectedDatasets);
 
-  const location = locationLabel(summary);
-  if (location) {
-    lines.push(`Location context: ${location}.`);
-  }
-  if (summary.analysis?.bbox_area_km2 != null) {
-    lines.push(`Analysis bounding box: ${formatNumber(summary.analysis.bbox_area_km2, 2)} km².`);
-  }
-
-  const dem = summary.dem;
-  if (dem && !dem.error && dem.mean != null) {
-    lines.push(
-      `Elevation: averages around ${formatNumber(dem.mean, 0)} m (range: ${formatNumber(dem.min, 0)}–${formatNumber(dem.max, 0)} m).`,
-    );
-    if (dem.terrain_type) {
-      lines.push(`Terrain: ${dem.terrain_type}.`);
+    if (requested.has('dem')) {
+      const dem = summary.dem;
+      if (dem && !dem.error && dem.mean != null) {
+        const terrain = dem.terrain_type ? ` and the terrain is ${dem.terrain_type.toLowerCase()}` : '';
+        lines.push(`Elevation averages ${formatNumber(dem.mean, 0)} m${terrain}.`);
+      }
     }
-    if (dem.min_is_outlier || dem.max_is_outlier) {
-      lines.push(
-        `Elevation: the ${dem.min_is_outlier ? 'lowest' : 'highest'} value is far outside the bulk of the terrain and may be a void or water pixel.`,
-      );
+
+    if (requested.has('landcover')) {
+      const landcover = summary.landcover;
+      if (landcover && !landcover.error) {
+        const parts = landcoverEntries(landcover);
+        if (parts.length > 0) {
+          const [code, percentage] = parts[0];
+          const second = parts[1];
+          const secondText = second
+            ? `, with ${(LANDCOVER_LABELS[second[0]] || second[0]).toLowerCase()} (${formatNumber(second[1], 0)}%)`
+            : '';
+          lines.push(`Land cover is mostly ${(LANDCOVER_LABELS[code] || code).toLowerCase()} (${formatNumber(percentage, 0)}%)${secondText}.`);
+        }
+      }
     }
-  }
 
-  const ndvi = summary.ndvi;
-  if (ndvi?.mean != null) {
-    lines.push(
-      `Vegetation: mean of median-composite NDVI is ${formatNumber(ndvi.mean, 2)} (higher values generally indicate denser vegetation).`,
-    );
-  }
-  if (ndvi?.warning) {
-    const prefix = ndvi.status === 'skipped'
-      ? 'Vegetation analysis was skipped'
-      : 'Vegetation analysis note';
-    lines.push(`${prefix}: ${ndvi.warning}.`);
-  }
-
-  const landcover = summary.landcover;
-  const rain = summary.rainfall;
-  if (rain?.status === 'ok') {
-    const totals = rainfallTotals(rain);
-    if (totals.months > 0) {
-      const productLabel = rain.product === 'chirps' ? 'CHIRPS' : 'ERA5';
-      const last = totals.last?.slice(0, 7) ?? '—';
-      lines.push(
-        `Rainfall (${productLabel}): ${formatNumber(totals.total, 0)} mm over ${totals.months} month${totals.months === 1 ? '' : 's'} to ${last}, ` +
-        `${totals.anomalyPct != null ? `${totals.anomalyPct > 0 ? '+' : ''}${formatNumber(totals.anomalyPct, 0)}% ` : ''}` +
-        `against the 1991-2020 normal of ${formatNumber(totals.normal, 0)} mm for the same span.`,
-      );
+    if (requested.has('ndvi')) {
+      const ndvi = summary.ndvi;
+      if (ndvi?.mean != null) {
+        lines.push(`NDVI averaged ${formatNumber(ndvi.mean, 2)} on a 0–1 scale.`);
+      }
     }
+
+    if (requested.has('rainfall')) {
+      const rain = summary.rainfall;
+      if (rain?.status === 'ok') {
+        const totals = rainfallTotals(rain);
+        if (totals.months > 0) {
+          const productLabel = rain.product === 'chirps' ? 'CHIRPS' : 'ERA5';
+          const anomaly = totals.anomalyPct;
+          const anomalyText = anomaly != null
+            ? `, ${anomaly > 0 ? '+' : ''}${formatNumber(anomaly, 0)}% against the 1991–2020 normal`
+            : '';
+          lines.push(`Rainfall (${productLabel}) was ${formatNumber(totals.total, 0)} mm over ${totals.months} month${totals.months === 1 ? '' : 's'}${anomalyText}.`);
+        } else {
+          lines.push('Rainfall has not been read for this area yet.');
+        }
+      } else {
+        lines.push('Rainfall has not been read for this area yet.');
+      }
+    }
+
+    return lines.join(' ') || 'The selected sources did not return a usable value for this outline.';
   }
-  if (landcover && !landcover.error) {
-    const parts = landcoverEntries(landcover)
-      .map(([code, percentage]) => `${LANDCOVER_LABELS[code] || code} (${formatNumber(percentage, 1)}%)`);
-    if (parts.length > 0) lines.push(`Land cover: ${parts.join(', ')}.`);
-  }
-
-  // The structured cards and the headline strip are the canonical numbers. The
-  // old text summary also appended every measure, which printed the same
-  // rainfall total a third time.
-
-  return lines.join(' ') || 'None of the chosen sources have anything to say about this outline.';
-}
-
 
   // Send request to backend
   // The window bounds (startDate, endDate) are derived above from the end-date +
@@ -3177,6 +3200,15 @@ export default function Home() {
     return null;
   }, [activeLayer, analysisSummary, historyYear, demStretch, ndviStretch]);
 
+  // Missing rainfall is a module state, not a caveat about the other numbers;
+  // it is handled by the Rainfall call-to-action. Never show the API error code.
+  const evidenceNotes = useMemo(
+    () => (analysisSummary?.caveats ?? []).filter(
+      (caveat) => !/no_precomputed_series|^rainfall:\s*unavailable/i.test(caveat),
+    ),
+    [analysisSummary?.caveats],
+  );
+
   return (
     <div className="min-h-screen bg-void text-ink">
       {/* The glow off the instrument. One radial in the signal hue, low enough
@@ -3746,24 +3778,28 @@ export default function Home() {
 
               {/* Results */}
               <div className="panel overflow-hidden p-0">
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-rule px-5 py-3.5">
-                  <div className="flex items-center gap-2.5">
-                    <MapPin className="h-4 w-4 text-signal" />
-                    <span className="text-[0.9375rem] font-medium">The reading</span>
-                  </div>
-                  {prose && <span data-print-hide><CopySummary summaryText={prose} /></span>}
-                </div>
-
-                <div className="px-5 py-5">
-                  {shareLinkUnavailable && (
-                    <div data-print-hide className="mb-4 text-xs text-ink-3">
-                      {shareLinkUnavailable}
+                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-rule px-5 py-3.5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2.5">
+                      <MapPin className="h-4 w-4 text-signal" />
+                      <span className="text-[0.9375rem] font-medium">The reading</span>
                     </div>
-                  )}
-                   {analysisSummary && resultPhase === 'success' && (
-                    <div data-print-hide className="mb-6 flex items-center gap-2">
+                    {(isLoading || (analysisSummary && resultPhase === 'success')) && (
+                      <p className="mt-1 pl-6 text-[0.75rem] text-ink-3">
+                        {isLoading
+                          ? 'Reading the selected sources…'
+                          : [
+                              locationLabel(analysisSummary!),
+                              `${startDate} → ${endDate}`,
+                            ].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
+                  </div>
+                  {analysisSummary && resultPhase === 'success' && (
+                    <div data-print-hide className="flex flex-wrap items-center gap-2">
                       <ReadingActions
                         shareLink={shareLink}
+                        summaryText={prose}
                         linkCopied={linkCopied}
                         onCopyLink={() => {
                           if (!shareLink) return;
@@ -3775,7 +3811,6 @@ export default function Home() {
                         onCsv={() => download('monthly-series.csv', exportCsv(), 'text/csv')}
                         onJson={() => download('analysis.json', exportJson(), 'application/json')}
                         onPrint={() => { trackEvent('result_printed'); window.print(); }}
-                        onRemove={activeCacheKey ? () => void forgetThisArea() : undefined}
                         vegetationPending={!!vegetationSeries && vegetationSeries.status !== 'ok'}
                       />
                       <Button
@@ -3789,6 +3824,14 @@ export default function Home() {
                           Open dashboard
                         </a>
                       )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="px-5 py-5">
+                  {shareLinkUnavailable && (
+                    <div data-print-hide className="mb-4 text-xs text-ink-3">
+                      {shareLinkUnavailable}
                     </div>
                   )}
                   {offline && (
@@ -3924,33 +3967,8 @@ export default function Home() {
 
                       {analysisSummary && (
                         <div className="mt-8 border-t border-rule pt-7">
-                          <div className="mb-6 flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
-                            <h3 className="text-2xl font-semibold tracking-tight text-ink">Selected data</h3>
-                            {locationLabel(analysisSummary) && (
-                              <span className="text-[0.9375rem] text-ink-2">
-                                {locationLabel(analysisSummary)}
-                              </span>
-                            )}
-                            {analysisSummary.analysis?.bbox_area_km2 != null && (
-                              <span className="fig text-[0.8125rem] text-ink-3">
-                                bounding box{' '}
-                                {formatNumber(analysisSummary.analysis.bbox_area_km2, 2)} km²
-                              </span>
-                            )}
-                          </div>
-                          {analysisSummary.caveats && analysisSummary.caveats.length > 0 && (
-                            <div className="mb-6 rounded-xl border border-stressed/35 bg-stressed/10 p-4">
-                              <p className="label text-stressed">
-                                Before relying on these numbers
-                              </p>
-                              <ul className="mt-2 space-y-1.5 pl-4 text-[0.8125rem] leading-relaxed text-ink-2 marker:text-stressed">
-                                {analysisSummary.caveats.map((caveat, i) => (
-                                  <li key={i} className="list-disc">{caveat}</li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                          <HeadlineStrip summary={analysisSummary} />
+                          <h3 className="mb-4 text-sm font-semibold text-ink">What the sources say</h3>
+                          <HeadlineStrip summary={analysisSummary} selectedDatasets={selectedDatasets} />
                           {progress && (
                             <div data-print-hide>
                               <JobProgressLine
@@ -3967,24 +3985,11 @@ export default function Home() {
                             submission={activeCacheKey ? submission[activeCacheKey] : undefined}
                             vegetationSeries={vegetationSeries}
                           />
-                          <FieldDataPanel
-                            rows={fieldRows}
-                            fileName={fieldFileName}
-                            aoiGeojson={currentGeojson() ?? null}
-                            windowStart={startDate}
-                            windowEnd={endDate}
-                            datasets={selectedDatasets}
-                            bboxAreaKm2={analysisSummary.analysis?.bbox_area_km2 ?? null}
-                            onObservationsChange={(observations, fileName) => {
-                              setFieldObservations(observations);
-                              setFieldFileName(fileName);
-                            }}
-                          />
                           {analysisSummary.rainfall?.status !== 'ok' && (
                             <section data-print-hide className="mt-6 rounded-xl border border-rule bg-raised/55 p-4 sm:p-5">
-                              <h4 className="text-base font-semibold text-ink">Rainfall reading</h4>
+                              <h4 className="text-base font-semibold text-ink">Rainfall</h4>
                               <p className="mt-1 max-w-[60ch] text-sm leading-relaxed text-ink-2">
-                                Rainfall is processed separately for this area. Start the reading to add rainfall results and charts.
+                                Rainfall hasn’t been read for this area yet.
                               </p>
                               <Button
                                 onClick={submitForPreprocessing}
@@ -3992,8 +3997,8 @@ export default function Home() {
                                 className="btn-primary mt-4 h-10 px-4 text-sm font-semibold"
                               >
                                 {isLoading || rainfallPending
-                                  ? 'Rainfall reading in progress'
-                                  : rainfallFailed ? 'Try rainfall again' : 'Read rainfall for this area'}
+                                  ? 'Reading rainfall…'
+                                  : rainfallFailed ? 'Try rainfall again' : 'Add rainfall'}
                               </Button>
                             </section>
                           )}
@@ -4019,6 +4024,43 @@ export default function Home() {
                                 jobMonths={progress?.months ?? null}
                                 vegetationNotice={vegetationSeries?.caveat ?? null}
                               />
+                            </div>
+                          )}
+                          <FieldDataPanel
+                            rows={fieldRows}
+                            fileName={fieldFileName}
+                            aoiGeojson={currentGeojson() ?? null}
+                            windowStart={startDate}
+                            windowEnd={endDate}
+                            datasets={selectedDatasets}
+                            bboxAreaKm2={analysisSummary.analysis?.bbox_area_km2 ?? null}
+                            onObservationsChange={(observations, fileName) => {
+                              setFieldObservations(observations);
+                              setFieldFileName(fileName);
+                            }}
+                          />
+                          {evidenceNotes.length > 0 && (
+                            <details className="mt-6 rounded-xl border border-rule bg-raised/40 p-4">
+                              <summary className="cursor-pointer text-sm font-semibold text-ink">
+                                Evidence notes
+                              </summary>
+                              <ul className="mt-2 space-y-1.5 pl-4 text-[0.8125rem] leading-relaxed text-ink-2 marker:text-ink-3">
+                                {evidenceNotes.map((caveat, index) => (
+                                  <li key={index} className="list-disc">{caveat}</li>
+                                ))}
+                              </ul>
+                            </details>
+                          )}
+                          {activeCacheKey && resultPhase === 'success' && (
+                            <div data-print-hide className="mt-8 flex justify-end border-t border-rule pt-4">
+                              <button
+                                type="button"
+                                onClick={() => void forgetThisArea()}
+                                className="flex items-center gap-1.5 text-[0.75rem] text-bare/80 transition-colors hover:text-bare"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                                Remove this area
+                              </button>
                             </div>
                           )}
                         </div>

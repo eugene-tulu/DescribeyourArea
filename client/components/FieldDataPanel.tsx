@@ -171,8 +171,9 @@ export function FieldDataPanel({
         <div>
           <h4 className="text-base font-semibold text-ink">Field data</h4>
           <p className="mt-1 max-w-[70ch] text-sm leading-relaxed text-ink-2">
-            Upload observations from Survey123, Kobo, ODK or a CSV/GeoJSON. They are joined to
-            this area’s NDVI, land cover, rainfall and elevation, with the source and caveats.
+            Upload observations from Survey123, Kobo, ODK or a CSV/GeoJSON. They are enriched
+            with this area’s elevation, land cover, NDVI and rainfall, then shown on the map
+            and in the table.
           </p>
         </div>
         <span className="label whitespace-nowrap">{rows.length} observations</span>
@@ -409,11 +410,6 @@ export function FieldDataPanel({
           </table>
         </div>
       )}
-
-      <p className="mt-3 text-[0.75rem] leading-relaxed text-ink-3">
-        First pass: enrichment is area-level, not per-point. Per-point NDVI sampling and live
-        Survey123 / EarthRanger / Kobo connectors are next.
-      </p>
     </section>
   );
 }
