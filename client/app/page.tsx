@@ -1636,9 +1636,8 @@ function LoadingState({
         ))}
       </div>
       <p className="max-w-[52ch] text-[0.8125rem] leading-relaxed text-ink-3">
-        We read each source at its native resolution and hold nothing
-        that is not yours. The first outline is slower than the ones
-        after it — sources complete in order, shown below.
+        Each source is read at its native resolution. The first area takes longer;
+        repeat readings come from the cache. Progress for each source is shown above.
       </p>
     </div>
   );
@@ -3969,7 +3968,7 @@ export default function Home() {
                         <div className="mt-8 border-t border-rule pt-7">
                           <h3 className="mb-4 text-sm font-semibold text-ink">What the sources say</h3>
                           <HeadlineStrip summary={analysisSummary} selectedDatasets={selectedDatasets} />
-                          {progress && (
+                          {progress && progress.state !== 'ready' && (
                             <div data-print-hide>
                               <JobProgressLine
                                 progress={progress}
