@@ -120,7 +120,7 @@ interface JobProgress {
 }
 
 type DatasetId = 'dem' | 'landcover' | 'landcover_history' | 'ndvi' | 'rainfall';
-type ThematicLayer = 'dem' | 'landcover' | 'ndvi' | 'landcover_history';
+type ThematicLayer = 'dem' | 'landcover' | 'ndvi' | 'landcover_history' | 'landcover_change';
 
 interface LegendData {
   title: string;
@@ -262,6 +262,39 @@ interface LandcoverHistoryYear {
   dominant_percentage?: number;
 }
 
+interface BenchmarkResponse {
+  status: string;
+  reason?: string;
+  area?: { name?: string | null; level?: number | null; country?: string | null; area_km2?: number | null };
+  year?: number | null;
+  landcover?: { classes?: Record<string, number>; resolution_m?: number | null };
+}
+
+interface LandcoverTransition {
+  from_code: number;
+  to_code: number;
+  from_label: string;
+  to_label: string;
+  area_km2: number;
+  changed_pct: number;
+}
+
+interface LandcoverChange {
+  status: ModuleStatus;
+  from_year: number;
+  to_year: number;
+  changed_area_km2: number;
+  changed_pct: number;
+  stable_pct: number;
+  total_area_km2: number;
+  resolution_m?: number;
+  transitions?: LandcoverTransition[];
+  net?: Array<{
+    code: number; label: string; from_pct: number; to_pct: number;
+    delta_pct: number; delta_km2: number;
+  }>;
+}
+
 interface LandcoverHistoryStats {
   status: ModuleStatus;
   evidence?: ModuleEvidence;
@@ -272,6 +305,7 @@ interface LandcoverHistoryStats {
   window?: { start?: string; end?: string };
   requested_window?: { start?: string; end?: string };
   series?: LandcoverHistoryYear[];
+  change?: LandcoverChange | null;
   source_collection?: string;
   reason?: string;
   message?: string;
@@ -1685,7 +1719,7 @@ export default function Home() {
   const [resultPhase, setResultPhase] = useState<ResultPhase>('idle');
   const [resultError, setResultError] = useState<ResultError | null>(null);
   const [analysisWarnings, setAnalysisWarnings] = useState<AnalysisWarning[]>([]);
-   const [selectedDatasets, setSelectedDatasets] = useState<DatasetId[]>(['dem', 'landcover', 'ndvi', 'rainfall']);
+   const [selectedDatasets, setSelectedDatasets] = useState<DatasetId[]>(['dem', 'landcover', 'landcover_history', 'ndvi', 'rainfall']);
    const [analysisSummary, setAnalysisSummary] = useState<Summary | null>(null);
   // Field observations uploaded from Survey123/Kobo/ODK/CSV, enriched against
   // the current AOI's evidence. Kept at page level so the map and the table
@@ -1696,7 +1730,6 @@ export default function Home() {
   // The cache key the backend reported for this analysis, so a submission state
   // can be matched to the area that produced it and the map can request tiles.
   const [activeCacheKey, setActiveCacheKey] = useState<string | null>(null);
-  const [projectId, setProjectId] = useState<string | null>(null);
   // A synchronous read has no artefact, but the worker wrote its NDVI composite
   // under the geometry hash; this key addresses that tile route.
   const syncKey = (analysisSummary?.ndvi as { sync_key?: string } | null | undefined)?.sync_key
@@ -1783,10 +1816,13 @@ export default function Home() {
   );
   const ndviAvailable = !!activeCacheKey || !!syncKey;
   const historyAvailable = (analysisSummary?.landcover_history?.series?.length ?? 0) > 0;
+  const change = analysisSummary?.landcover_history?.change ?? null;
+  const changeAvailable = !!activeCacheKey && change?.status === 'ok';
   useEffect(() => {
     if (activeLayer === 'ndvi' && !ndviAvailable) setActiveLayer('landcover');
     if (activeLayer === 'landcover_history' && !historyAvailable) setActiveLayer('landcover');
-  }, [activeLayer, ndviAvailable, historyAvailable]);
+    if (activeLayer === 'landcover_change' && !changeAvailable) setActiveLayer('landcover');
+  }, [activeLayer, ndviAvailable, historyAvailable, changeAvailable]);
   useEffect(() => {
     const years = analysisSummary?.landcover_history?.series ?? [];
     if (years.length && historyYear == null) {
@@ -1836,6 +1872,9 @@ export default function Home() {
   // Whether the share link was just copied, so the action can say so. The
   // clipboard API reports nothing, so this is the only honest confirmation.
   const [linkCopied, setLinkCopied] = useState(false);
+  const [benchmark, setBenchmark] = useState<BenchmarkResponse | null>(null);
+  const benchmarkKeyRef = useRef<string>('');
+  const autoSeriesRef = useRef<Set<string>>(new Set());
    const [drawnFeatures, setDrawnFeatures] = useState<FeatureCollection<Geometry> | null>(null);
   // Read the share link back on arrival. Without this the link was write-only:
   // it encoded the area, the datasets, the sensor and the window, and nothing
@@ -3019,44 +3058,6 @@ export default function Home() {
   // Keep the poller's view of the analysis current.
   analyzeRef.current = handleAnalyze;
 
-  // Save the current reading as a project: the AOI, window and datasets are the
-  // configuration; the enriched rows and the summary are the snapshot. The
-  // dashboard route /d/<id> renders that without re-running the analysis.
-  const handleSaveDashboard = async () => {
-    if (!analysisSummary) return;
-    const geojson = currentGeojson();
-    if (!geojson) return;
-    try {
-      const backendUrl = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
-      const response = await fetch(`${backendUrl}/v1/projects`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: `Dashboard · ${new Date().toISOString().slice(0, 10)}`,
-          type: 'conservancy',
-          geojson,
-          bbox_area_km2: analysisSummary.analysis?.bbox_area_km2 ?? null,
-          window_start: startDate,
-          window_end: endDate,
-          datasets: selectedDatasets,
-          connectors: [],
-        }),
-      });
-      if (!response.ok) throw new Error(await response.text());
-      const project = await response.json() as { id: string };
-      const save = await fetch(`${backendUrl}/v1/projects/${project.id}/records`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ records: fieldRows, snapshot: analysisSummary }),
-      });
-      if (!save.ok) throw new Error(await save.text());
-      setProjectId(project.id);
-      trackEvent('dashboard_saved', { project_id: project.id });
-    } catch (error) {
-      window.alert(`Could not save the dashboard: ${error instanceof Error ? error.message : 'unknown error'}`);
-    }
-  };
-
   const rainfallSubmission = activeCacheKey ? submission[activeCacheKey] : undefined;
   const rainfallPending = rainfallSubmission?.state === 'queued'
     || rainfallSubmission?.state === 'pending'
@@ -3155,6 +3156,53 @@ export default function Home() {
     return layers;
   }, [activeCacheKey, syncKey, analysisSummary, overlayVisible, activeLayer, historyYear, aoiGeojson, layerOpacity, demStretch, ndviStretch]);
 
+  // A reading without its monthly context is only a snapshot. Rainfall and the
+  // vegetation series are therefore started once automatically for a completed
+  // area, rather than being an optional "build" a reader has to discover.
+  useEffect(() => {
+    if (!analysisSummary || resultPhase !== 'success') return;
+    const key = activeCacheKey ?? syncKey ?? 'sync';
+    const windowKey = `${key}:${startDate}:${endDate}`;
+    const rainRequested = selectedDatasets.includes('rainfall');
+    const rainReady = analysisSummary.rainfall?.status === 'ok';
+    if (rainRequested && !rainReady && !autoSeriesRef.current.has(`rain:${windowKey}`)) {
+      autoSeriesRef.current.add(`rain:${windowKey}`);
+      void submitForPreprocessing();
+      return;
+    }
+    const vegReady = (vegetationSeries?.series?.length ?? 0) > 0;
+    const vegRequested = selectedDatasets.includes('ndvi');
+    if (rainReady && vegRequested && !vegReady && !autoSeriesRef.current.has(`veg:${windowKey}`)) {
+      autoSeriesRef.current.add(`veg:${windowKey}`);
+      void submitIndicator('vegetation_series', { reveal: false });
+    }
+  // The submit helpers are stable within this render and intentionally omitted;
+  // the attempt keys above prevent a second automatic submission.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analysisSummary, resultPhase, activeCacheKey, syncKey, startDate, endDate,
+      selectedDatasets, vegetationSeries?.series?.length]);
+
+  useEffect(() => {
+    if (!analysisSummary || resultPhase !== 'success' || !aoiGeojson) return;
+    const box = geojsonBbox(aoiGeojson);
+    if (!box) return;
+    const lat = (box[1] + box[3]) / 2;
+    const lon = (box[0] + box[2]) / 2;
+    const year = analysisSummary.landcover?.year ?? analysisSummary.landcover_history?.change?.to_year ?? null;
+    const key = `${lat.toFixed(4)},${lon.toFixed(4)},${year ?? ''}`;
+    if (benchmarkKeyRef.current === key) return;
+    benchmarkKeyRef.current = key;
+    const base = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
+    const query = new URLSearchParams({ lat: String(lat), lon: String(lon) });
+    if (year) query.set('year', String(year));
+    let cancelled = false;
+    fetch(`${base}/v1/benchmarks?${query.toString()}`)
+      .then((response) => response.ok ? response.json() : null)
+      .then((body) => { if (!cancelled) setBenchmark(body as BenchmarkResponse | null); })
+      .catch(() => { if (!cancelled) setBenchmark(null); });
+    return () => { cancelled = true; };
+  }, [analysisSummary, resultPhase, aoiGeojson]);
+
   const activeLegend = useMemo<LegendData | null>(() => {
     if (!analysisSummary) return null;
     if (activeLayer === 'dem' && demStretch) {
@@ -3196,8 +3244,31 @@ export default function Home() {
         classes: landcoverLegendFromNames(year.classes ?? {}),
       };
     }
+    if (activeLayer === 'landcover_change' && change?.status === 'ok') {
+      const destinations = new Map<string, { label: string; color: string; area: number }>();
+      for (const transition of change.transitions ?? []) {
+        const current = destinations.get(transition.to_label);
+        destinations.set(transition.to_label, {
+          label: transition.to_label,
+          color: LANDCOVER_COLOURS[String(transition.to_code)] || '#6b7280',
+          area: (current?.area ?? 0) + transition.area_km2,
+        });
+      }
+      const classes = [...destinations.values()]
+        .sort((a, b) => b.area - a.area)
+        .map((entry) => ({
+          label: entry.label,
+          color: entry.color,
+          value: `${formatNumber(entry.area, 0)} km²`,
+        }));
+      return {
+        title: `Land-cover change · ${change.from_year}–${change.to_year}`,
+        subtitle: `${formatNumber(change.changed_pct, 1)}% changed · stable land is transparent`,
+        classes,
+      };
+    }
     return null;
-  }, [activeLayer, analysisSummary, historyYear, demStretch, ndviStretch]);
+  }, [activeLayer, analysisSummary, historyYear, demStretch, ndviStretch, change]);
 
   // Read the window from the result itself, not from the controls the reader may
   // have changed since the read. A header that says this week while the numbers
@@ -3206,6 +3277,61 @@ export default function Home() {
   const resultWindowLabel = resultWindow?.start && resultWindow?.end
     ? `${resultWindow.start.slice(0, 10)} → ${resultWindow.end.slice(0, 10)}`
     : null;
+
+  const meaningSignals = useMemo(() => {
+    const items: Array<{
+      label: string; value: string; note: string; rule: string;
+      tone: 'stable' | 'watch' | 'stressed' | 'unknown';
+    }> = [];
+    const rain = analysisSummary?.rainfall;
+    if (rain?.status === 'ok') {
+      const anomaly = rainfallTotals(rain).anomalyPct;
+      if (anomaly != null) {
+        items.push({
+          label: 'Rainfall',
+          value: anomaly <= -20 ? 'Drier than normal'
+            : anomaly >= 20 ? 'Wetter than normal' : 'Near normal',
+          note: `${anomaly > 0 ? '+' : ''}${formatNumber(anomaly, 1)}% against the 1991–2020 normal`,
+          rule: 'Bands at ±20% departure',
+          tone: anomaly <= -20 ? 'stressed' : anomaly >= 20 ? 'watch' : 'stable',
+        });
+      }
+    }
+    const veg = (vegetationSeries?.series ?? [])
+      .slice(-12)
+      .map((row) => row.anomaly_pct)
+      .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+    if (veg.length > 0) {
+      const mean = veg.reduce((sum, value) => sum + value, 0) / veg.length;
+      items.push({
+        label: 'Vegetation',
+        value: mean <= -10 ? 'Below its own normal'
+          : mean >= 10 ? 'Above its own normal' : 'Near its own normal',
+        note: `${mean > 0 ? '+' : ''}${formatNumber(mean, 1)}% NDVI anomaly, last ${veg.length} months`,
+        rule: 'Bands at ±10% of monthly normals',
+        tone: mean <= -10 ? 'stressed' : mean >= 10 ? 'watch' : 'stable',
+      });
+    }
+    if (change?.status === 'ok') {
+      items.push({
+        label: 'Land cover',
+        value: change.changed_pct <= 2 ? 'Stable'
+          : change.changed_pct <= 10 ? 'Moderate turnover' : 'Large turnover',
+        note: `${formatNumber(change.changed_pct, 1)}% of cells changed ${change.from_year}–${change.to_year}`,
+        rule: 'Bands at 2% and 10% changed area',
+        tone: change.changed_pct <= 2 ? 'stable' : change.changed_pct <= 10 ? 'watch' : 'stressed',
+      });
+    }
+    return items;
+  }, [analysisSummary?.rainfall, vegetationSeries?.series, change]);
+
+  const benchmarkTop = benchmark?.status === 'ok'
+    ? landcoverEntries({ status: 'ok', classes: benchmark.landcover?.classes ?? {} } as LandcoverStats)[0] ?? null
+    : null;
+  const aoiTop = analysisSummary?.landcover ? landcoverEntries(analysisSummary.landcover)[0] ?? null : null;
+  const benchmarkLevel = benchmark?.area?.level === 0 ? 'country'
+    : benchmark?.area?.level === 1 ? 'region/county'
+      : benchmark?.area?.level === 2 ? 'district' : 'containing unit';
 
   // Missing rainfall is a module state, not a caveat about the other numbers;
   // it is handled by the Rainfall call-to-action. Never show the API error code.
@@ -3702,6 +3828,7 @@ export default function Home() {
                         { id: 'landcover' as const, label: 'Land cover', disabled: !analysisSummary },
                         { id: 'ndvi' as const, label: 'NDVI', disabled: !analysisSummary || !ndviAvailable },
                         { id: 'landcover_history' as const, label: 'History', disabled: !analysisSummary || !historyAvailable },
+                        { id: 'landcover_change' as const, label: 'Change', disabled: !analysisSummary || !changeAvailable },
                       ]).map((layer) => (
                         <button
                           key={layer.id}
@@ -3820,17 +3947,6 @@ export default function Home() {
                         onPrint={() => { trackEvent('result_printed'); window.print(); }}
                         vegetationPending={!!vegetationSeries && vegetationSeries.status !== 'ok'}
                       />
-                      <Button
-                        onClick={() => void handleSaveDashboard()}
-                        className="btn btn-ghost h-9 px-3 text-[0.8125rem]"
-                      >
-                        Save dashboard
-                      </Button>
-                      {projectId && (
-                        <a href={`/d/${projectId}`} className="btn btn-primary h-9 px-3 text-[0.8125rem]">
-                          Open dashboard
-                        </a>
-                      )}
                     </div>
                   )}
                 </div>
@@ -3976,6 +4092,57 @@ export default function Home() {
                         <div className="mt-8 border-t border-rule pt-7">
                           <h3 className="mb-4 text-sm font-semibold text-ink">What the sources say</h3>
                           <HeadlineStrip summary={analysisSummary} selectedDatasets={selectedDatasets} />
+                          {meaningSignals.length > 0 && (
+                            <section className="mb-7">
+                              <h4 className="label mb-2 text-ink-3">What this means</h4>
+                              <div className="grid gap-2 sm:grid-cols-3">
+                                {meaningSignals.map((signal) => (
+                                  <div
+                                    key={signal.label}
+                                    className={`rounded-xl border p-3 ${
+                                      signal.tone === 'stressed'
+                                        ? 'border-stressed/35 bg-stressed/10'
+                                        : signal.tone === 'watch'
+                                          ? 'border-signal/30 bg-signal/5'
+                                          : 'border-rule bg-raised/40'
+                                    }`}
+                                  >
+                                    <p className="text-[0.6875rem] uppercase tracking-[0.12em] text-ink-3">
+                                      {signal.label}
+                                    </p>
+                                    <p className={`mt-1 font-medium ${
+                                      signal.tone === 'stressed' ? 'text-stressed' : 'text-ink'
+                                    }`}>{signal.value}</p>
+                                    <p className="mt-1 text-[0.75rem] leading-snug text-ink-2">{signal.note}</p>
+                                    <p className="mt-1 text-[0.625rem] text-ink-3">{signal.rule}</p>
+                                  </div>
+                                ))}
+                              </div>
+                            </section>
+                          )}
+                          {benchmarkTop && aoiTop && benchmark?.area?.name && (
+                            <div className="mb-7 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 rounded-xl border border-rule bg-surface/60 px-4 py-3">
+                              <div>
+                                <p className="label text-ink-3">
+                                  Benchmark · {benchmark.area.name} ({benchmarkLevel})
+                                </p>
+                                <p className="mt-1 text-[0.8125rem] text-ink-2">
+                                  Dominant land cover here is{' '}
+                                  <span className="font-medium text-ink">{LANDCOVER_LABELS[aoiTop[0]] || aoiTop[0]}</span>
+                                  {' '}({formatNumber(aoiTop[1], 1)}%) versus{' '}
+                                  <span className="font-medium text-ink">{LANDCOVER_LABELS[benchmarkTop[0]] || benchmarkTop[0]}</span>
+                                  {' '}({formatNumber(benchmarkTop[1], 1)}%) in the {benchmarkLevel}.
+                                </p>
+                              </div>
+                              <p className="fig text-[0.75rem] text-ink-3">
+                                {benchmarkTop[0] === aoiTop[0]
+                                  ? `${aoiTop[1] - benchmarkTop[1] > 0 ? '+' : ''}${formatNumber(aoiTop[1] - benchmarkTop[1], 1)} pp`
+                                  : 'different dominant class'}
+                                {benchmark.year ? ` · ${benchmark.year}` : ''}
+                                {' · '}Esri 10 m
+                              </p>
+                            </div>
+                          )}
                           {progress && progress.state !== 'ready' && (
                             <div data-print-hide>
                               <JobProgressLine
@@ -4032,6 +4199,65 @@ export default function Home() {
                                 vegetationNotice={vegetationSeries?.caveat ?? null}
                               />
                             </div>
+                          )}
+                          {change?.status === 'ok' && (
+                            <section className="mt-6 rounded-xl border border-rule bg-raised/45 p-4 sm:p-5">
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                  <p className="label text-ink-3">Land-cover change</p>
+                                  <h4 className="mt-1 text-lg font-semibold text-ink">
+                                    {formatNumber(change.changed_pct, 1)}% of the area changed
+                                    <span className="font-normal text-ink-3">
+                                      {' '}between {change.from_year} and {change.to_year}
+                                    </span>
+                                  </h4>
+                                  <p className="mt-1 text-sm leading-relaxed text-ink-2">
+                                    {formatNumber(change.changed_area_km2, 0)} km² changed class;
+                                    {' '}{formatNumber(change.stable_pct, 1)}% stayed in the same class.
+                                    {' '}Classes are compared cell by cell at {change.resolution_m ?? '—'} m.
+                                  </p>
+                                </div>
+                                {activeCacheKey && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveLayer('landcover_change')}
+                                    className="btn btn-ghost h-8 px-3 text-[0.75rem] font-semibold"
+                                  >
+                                    Show on map
+                                  </button>
+                                )}
+                              </div>
+                              <div className="mt-4 overflow-x-auto">
+                                <table className="w-full min-w-[480px] text-left text-[0.8125rem]">
+                                  <thead className="border-b border-rule text-[0.6875rem] uppercase tracking-[0.1em] text-ink-3">
+                                    <tr>
+                                      <th className="py-1.5 pr-3 font-medium">Transition</th>
+                                      <th className="py-1.5 pr-3 text-right font-medium">Area</th>
+                                      <th className="py-1.5 text-right font-medium">Share of change</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {(change.transitions ?? []).slice(0, 5).map((row) => (
+                                      <tr key={`${row.from_code}-${row.to_code}`} className="border-b border-rule/60 last:border-0">
+                                        <td className="py-1.5 pr-3 text-ink-2">
+                                          {row.from_label} <span className="text-ink-3">→</span> {row.to_label}
+                                        </td>
+                                        <td className="fig py-1.5 pr-3 text-right text-ink">
+                                          {formatNumber(row.area_km2, 0)} km²
+                                        </td>
+                                        <td className="fig py-1.5 text-right text-ink-2">
+                                          {formatNumber(row.changed_pct, 0)}%
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                              <p className="mt-3 text-[0.6875rem] leading-relaxed text-ink-3">
+                                Change means a cell changed class between two annual maps. It is not
+                                a causal attribution; the map colours changed cells by their destination class.
+                              </p>
+                            </section>
                           )}
                           <FieldDataPanel
                             rows={fieldRows}

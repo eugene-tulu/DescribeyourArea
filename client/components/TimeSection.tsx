@@ -71,6 +71,10 @@ const monthIndex = (month: string) => {
   return y * 12 + (m - 1);
 };
 const shortLabel = (month: string) => `${month.slice(5, 7)}/${month.slice(2, 4)}`;
+const roundTo = (value: number, digits: number) => {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+};
 
 /* Axis ticks on round numbers.
 
@@ -327,7 +331,7 @@ function Readout({
 
 /* --- chart 1: rainfall totals ----------------------------------------------- */
 
-function RainChart({ data }: { data: RainPoint[] }) {
+function RainChart({ data, rolling }: { data: RainPoint[]; rolling?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   const months = data.map((d) => d.month);
 
@@ -378,8 +382,10 @@ function RainChart({ data }: { data: RainPoint[] }) {
               years MOD13Q1 actually has, which begin in 2000. Both are correct
               and a reader comparing the two panels deserves to know. */}
           <p className="chart-sub">
-            Monthly total, against the 1991–2020 normal for that month. The
-            vegetation plot below is compared against the years MODIS covers
+            {rolling
+              ? "12-month rolling total, against the same 12-month normal."
+              : "Monthly total, against the 1991–2020 normal for that month."}{' '}
+            The vegetation plot below is compared against the years MODIS covers
             (from 2000), not 1991–2020.
           </p>
         </div>
@@ -393,7 +399,7 @@ function RainChart({ data }: { data: RainPoint[] }) {
           }
         />
       </header>
-      <Frame months={months} onMove={setHover} label="Monthly rainfall totals and the 1991–2020 normal">
+      <Frame months={months} onMove={setHover} label={rolling ? "12-month rolling rainfall and the same-span normal" : "Monthly rainfall totals and the 1991–2020 normal"}>
         {ticks.map((t, i) => (
           <Gridline
             key={i}
@@ -434,7 +440,7 @@ function RainChart({ data }: { data: RainPoint[] }) {
         />
       </Frame>
       <DataTable
-        caption="Monthly rainfall totals and the 1991–2020 normal"
+        caption={rolling ? "12-month rolling rainfall totals and the same-span normal" : "Monthly rainfall totals and the 1991–2020 normal"}
         columns={["Month", "Rainfall (mm)", "Normal (mm)"]}
         rows={data.map((d) => [d.month, d.precip_mm ?? "—", d.normal_mm ?? "—"])}
       />
@@ -455,7 +461,7 @@ const formatTick = (v: number) => {
    Its own plot, not an overlay. The question "was it dry?" and the question "how
    much did it rain?" have different units, and putting a percentage on top of a
    millimetre axis makes both harder to read. */
-function AnomalyChart({ data }: { data: RainPoint[] }) {
+function AnomalyChart({ data, rolling }: { data: RainPoint[]; rolling?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   const months = data.map((d) => d.month);
 
@@ -497,7 +503,8 @@ function AnomalyChart({ data }: { data: RainPoint[] }) {
         <div>
           <h3 className="chart-title">Departure from normal</h3>
           <p className="chart-sub">
-            The same months as a percentage of normal. Zero is normal; below it, dry.
+            {rolling ? "12-month rolling" : "Monthly"} departure as a percentage of normal.
+            Zero is normal; below it, dry.
             {clipped > 0 &&
               ` ${clipped} month${clipped === 1 ? " runs past the scale and is" : "s run past the scale and are"} capped at the edge.`}
           </p>
@@ -516,7 +523,7 @@ function AnomalyChart({ data }: { data: RainPoint[] }) {
           }
         />
       </header>
-      <Frame months={months} onMove={setHover} label="Monthly rainfall departure from the 1991–2020 normal">
+      <Frame months={months} onMove={setHover} label={rolling ? "12-month rolling rainfall departure from normal" : "Monthly rainfall departure from the 1991–2020 normal"}>
         {ticks.map((t, i) => (
           <Gridline
             key={i}
@@ -561,7 +568,7 @@ function AnomalyChart({ data }: { data: RainPoint[] }) {
         />
       </Frame>
       <DataTable
-        caption="Monthly rainfall departure from the 1991–2020 normal"
+        caption={rolling ? "12-month rolling rainfall departure from normal" : "Monthly rainfall departure from the 1991–2020 normal"}
         columns={["Month", "Departure"]}
         rows={data.map((d) => [
           d.month,
@@ -580,7 +587,7 @@ function AnomalyChart({ data }: { data: RainPoint[] }) {
    threw away; showing it turns a single line into a statement about how much the
    ground inside one boundary varies, which is the thing a grazier actually wants
    to know. */
-function VegChart({ data, source, thinMonths }: { data: VegPoint[]; source?: string | null; thinMonths?: string[] }) {
+function VegChart({ data, source, thinMonths, rolling }: { data: VegPoint[]; source?: string | null; thinMonths?: string[]; rolling?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   const months = data.map((d) => d.month);
 
@@ -644,8 +651,8 @@ function VegChart({ data, source, thinMonths }: { data: VegPoint[]; source?: str
         <div>
           <h3 className="chart-title">Vegetation condition</h3>
           <p className="chart-sub">
-            Area-mean NDVI for the boundary, against the long-term normal for
-            each calendar month
+            Area-mean NDVI for the boundary, against the long-term normal
+            {rolling ? " — 12-month rolling mean" : " for each calendar month"}
             {source ? ` · ${source}` : ""}
           </p>
         </div>
@@ -659,7 +666,7 @@ function VegChart({ data, source, thinMonths }: { data: VegPoint[]; source?: str
           }
         />
       </header>
-      <Frame months={months} onMove={setHover} label="Monthly vegetation index (NDVI) and its normal">
+      <Frame months={months} onMove={setHover} label={rolling ? "12-month rolling vegetation index and its normal" : "Monthly vegetation index (NDVI) and its normal"}>
         {ticks.map((t, i) => (
           <Gridline
             key={i}
@@ -702,7 +709,7 @@ function VegChart({ data, source, thinMonths }: { data: VegPoint[]; source?: str
         />
       </Frame>
       <DataTable
-        caption="Monthly vegetation index (NDVI) and its normal"
+        caption={rolling ? "12-month rolling vegetation index and its normal" : "Monthly vegetation index (NDVI) and its normal"}
         columns={["Month", "NDVI", "Normal"]}
         rows={data.map((d) => [
           d.month,
@@ -744,6 +751,7 @@ export default function TimeSection({
   vegetationNotice?: string | null;
 }) {
   const [range, setRange] = useState<Range>("window");
+  const [mode, setMode] = useState<"monthly" | "rolling">("monthly");
 
   // The bounds, computed once rather than inside a predicate, so the two
   // filtering memos below have a stable dependency and do not have to be told
@@ -751,25 +759,58 @@ export default function TimeSection({
   const lo = monthIndex(windowStart.slice(0, 7));
   const hi = monthIndex(windowEnd.slice(0, 7));
 
+  const rollingRain = useMemo<RainPoint[]>(() => {
+    if (mode !== "rolling") return rain;
+    return rain.flatMap((row, index) => {
+      if (index < 11) return [];
+      const window = rain.slice(index - 11, index + 1);
+      const precip = window.reduce((sum, item) => sum + (item.precip_mm ?? 0), 0);
+      const normal = window.reduce((sum, item) => sum + (item.normal_mm ?? 0), 0);
+      return [{
+        ...row,
+        precip_mm: roundTo(precip, 1),
+        normal_mm: roundTo(normal, 1),
+        anomaly_pct: normal > 0 ? roundTo((precip - normal) / normal * 100, 1) : null,
+      }];
+    });
+  }, [rain, mode]);
+  const rollingVeg = useMemo<VegPoint[]>(() => {
+    if (mode !== "rolling") return vegetation;
+    return vegetation.flatMap((row, index) => {
+      if (index < 11) return [];
+      const window = vegetation.slice(index - 11, index + 1);
+      const values = window.map((item) => item.value).filter((v): v is number => v != null);
+      const normals = window.map((item) => item.normal).filter((v): v is number => v != null);
+      const value = values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
+      const normal = normals.length ? normals.reduce((sum, v) => sum + v, 0) / normals.length : null;
+      return [{
+        ...row,
+        value: value == null ? 0 : roundTo(value, 4),
+        normal: normal == null ? undefined : roundTo(normal, 4),
+        anomaly: value != null && normal != null ? roundTo(value - normal, 4) : undefined,
+        anomaly_pct: value != null && normal ? roundTo((value - normal) / normal * 100, 1) : null,
+      }];
+    });
+  }, [vegetation, mode]);
   const shownRain = useMemo(
     () =>
       range === "record"
-        ? rain
-        : rain.filter((d) => {
+        ? rollingRain
+        : rollingRain.filter((d) => {
             const i = monthIndex(d.month);
             return i >= lo && i <= hi;
           }),
-    [rain, range, lo, hi]
+    [rollingRain, range, lo, hi]
   );
   const shownVeg = useMemo(
     () =>
       range === "record"
-        ? vegetation
-        : vegetation.filter((d) => {
+        ? rollingVeg
+        : rollingVeg.filter((d) => {
             const i = monthIndex(d.month);
             return i >= lo && i <= hi;
           }),
-    [vegetation, range, lo, hi]
+    [rollingVeg, range, lo, hi]
   );
 
   const hasRain = shownRain.length > 0;
@@ -783,8 +824,12 @@ export default function TimeSection({
      conditional return is a hook that runs in a different order depending on
      the data. */
   const stats = useMemo(() => {
-    const total = shownRain.reduce((s, d) => s + (d.precip_mm ?? 0), 0);
-    const normal = shownRain.reduce((s, d) => s + (d.normal_mm ?? 0), 0);
+    const total = mode === "rolling"
+      ? (shownRain[shownRain.length - 1]?.precip_mm ?? 0)
+      : shownRain.reduce((s, d) => s + (d.precip_mm ?? 0), 0);
+    const normal = mode === "rolling"
+      ? (shownRain[shownRain.length - 1]?.normal_mm ?? 0)
+      : shownRain.reduce((s, d) => s + (d.normal_mm ?? 0), 0);
     const dry = shownRain.filter((d) => d.anomaly_pct != null && d.anomaly_pct <= -25).length;
     const first = shownVeg[0]?.value ?? null;
     const last = shownVeg[shownVeg.length - 1]?.value ?? null;
@@ -797,7 +842,7 @@ export default function TimeSection({
       last,
       vegChange,
     };
-  }, [shownRain, shownVeg]);
+  }, [shownRain, shownVeg, mode]);
 
   if (!hasAny) return null;
 
@@ -817,6 +862,14 @@ export default function TimeSection({
             options={[
               { value: "window", label: "This window" },
               { value: "record", label: "Full record" },
+            ]}
+          />
+          <Segmented
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: "monthly", label: "Monthly" },
+              { value: "rolling", label: "12-month" },
             ]}
           />
           <p className="fig text-[0.8125rem] text-ink-3">
@@ -875,14 +928,14 @@ export default function TimeSection({
 
         {hasRain && (
           <div className="divide-y divide-rule">
-            <RainChart data={shownRain} />
-            <AnomalyChart data={shownRain} />
+            <RainChart data={shownRain} rolling={mode === 'rolling'} />
+            <AnomalyChart data={shownRain} rolling={mode === 'rolling'} />
           </div>
         )}
 
         {hasVeg ? (
           <div className="border-t border-rule">
-            <VegChart data={shownVeg} source={vegetationSource} thinMonths={thinMonths} />
+            <VegChart data={shownVeg} source={vegetationSource} thinMonths={thinMonths} rolling={mode === 'rolling'} />
           </div>
         ) : (
           <div className="border-t border-rule">

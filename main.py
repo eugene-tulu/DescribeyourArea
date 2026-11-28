@@ -2554,6 +2554,56 @@ def create_project(payload: ProjectCreate) -> Project:
     return projects.create(payload)
 
 
+@app.get("/v1/benchmarks")
+async def benchmark_for_point(lat: float, lon: float, year: Optional[int] = None):
+    """Containing administrative unit and its land-cover composition.
+
+    A benchmark answers "is this area unusual for where it is?" rather than
+    "how has it changed?". It is deliberately one coarse COG read at the
+    containing unit's resolution, not a full re-run of the reading.
+    """
+    import areas
+
+    try:
+        resolver = areas.GaulResolver()
+        area = areas.resolve_area(resolver, lat=lat, lon=lon, simplify=0.002)
+    except areas.ResolverUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except areas.ResolverError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    bbox = list(area.bbox)
+    resolution = resolution_for(area.area_km2, "landcover")[0]
+    assets = await _find_core_assets(
+        bbox, need_dem=False, need_landcover=True, landcover_year=year,
+    )
+    used_year = assets.get("_landcover_year", year)
+    landcover = compute_landcover_percentages(
+        assets.get("landcover") or [],
+        area.geometry,
+        year=used_year,
+        resolution_m=max(250, int(resolution)),
+    )
+    if landcover.get("error"):
+        return {"status": "unavailable", "reason": landcover["error"], "area": {
+            "name": area.name, "level": area.level, "country": area.country,
+            "area_km2": round(area.area_km2, 2), "source": area.source,
+        }}
+    return {
+        "status": "ok",
+        "area": {
+            "name": area.name,
+            "level": area.level,
+            "country": area.country,
+            "area_km2": round(area.area_km2, 2),
+            "source": area.source,
+            "notes": list(area.notes),
+        },
+        "year": used_year,
+        "landcover": landcover,
+    }
+
+
 @app.get("/v1/projects", response_model=list[ProjectSummary])
 def list_projects() -> list[ProjectSummary]:
     return projects.list_projects()
@@ -3580,6 +3630,80 @@ def _geometry_of(geojson: Any) -> Optional[dict]:
     return canonicalize_geojson(geojson)["geometry"]
 
 
+def _read_tile_image(hrefs: list[str], z: int, x: int, y: int):
+    """Read one tile for a single year, mosaicking sources at low zoom."""
+    from rio_tiler.io import COGReader
+    from rio_tiler.mosaic import mosaic_reader
+
+    def read(asset: str, tx: int, ty: int, tz: int):
+        signed = asset if asset.startswith("/") else planetary_computer.sign(asset)
+        with COGReader(signed) as cog:
+            return cog.tile(tx, ty, tz)
+
+    if len(hrefs) > 1:
+        try:
+            image, _ = mosaic_reader(hrefs, read, x, y, z,
+                                     allowed_exceptions=(Exception,))
+            return image
+        except Exception:
+            return None
+    for href in hrefs:
+        try:
+            return read(href, x, y, z)
+        except Exception:
+            continue
+    return None
+
+
+def _valid_mask(image, shape):
+    mask = image.array.mask
+    if mask is np.ma.nomask:
+        return np.ones(shape, dtype=bool)
+    mask_array = np.asarray(mask)
+    if mask_array.ndim == 3:
+        mask_array = mask_array[0]
+    return ~mask_array
+
+
+def _change_tile_png(from_hrefs: list[str], to_hrefs: list[str], z: int, x: int, y: int,
+                     geometry: Optional[dict] = None) -> bytes:
+    """Changed pixels only, coloured by their destination class.
+
+    Stable land is transparent so the basemap supplies the "where"; the class
+    colour supplies the "to what". A change map that paints every stable pixel
+    hides the only thing it is trying to show.
+    """
+    import numpy as np
+    from rio_tiler.models import ImageData
+    from rasterio.features import geometry_mask
+    from rasterio.transform import from_bounds as _from_bounds
+    from rasterio.warp import transform_geom as _transform_geom
+
+    from_image = _read_tile_image(from_hrefs, z, x, y)
+    to_image = _read_tile_image(to_hrefs, z, x, y)
+    if from_image is None or to_image is None:
+        return _TILE_TRANSPARENT_PNG
+    try:
+        from_array = np.ma.filled(from_image.array[0], 0).astype("int16")
+        to_array = np.ma.filled(to_image.array[0], 0).astype("int16")
+        shape = from_array.shape
+        valid = _valid_mask(from_image, shape) & _valid_mask(to_image, shape)
+        if geometry:
+            projected = _transform_geom(CRS.from_epsg(4326), "EPSG:3857", geometry)
+            inside = geometry_mask([projected], out_shape=shape,
+                                   transform=_from_bounds(*from_image.bounds, shape[1], shape[0]),
+                                   invert=True)
+            valid &= inside
+        changed = valid & (from_array != to_array) & (to_array > 0)
+        if not changed.any():
+            return _TILE_TRANSPARENT_PNG
+        masked = np.ma.masked_array(to_array, mask=~changed)
+        output = ImageData(masked[None, :, :], bounds=from_image.bounds, crs=from_image.crs)
+        return output.render(colormap=_LULC_RGBA, add_mask=True)
+    except Exception:
+        return _TILE_TRANSPARENT_PNG
+
+
 def _majority_filter(image, passes: int = 1):
     """Remove single-pixel class speckle without moving class boundaries.
 
@@ -3856,6 +3980,57 @@ async def tile_png_sync_ndvi(sync_key: str, z: int, x: int, y: int,
         media_type="image/png",
         headers={"Cache-Control": "public, max-age=86400"},
     )
+
+
+@app.get("/tiles/{cache_key}/landcover_change/{z}/{x}/{y}.png")
+async def landcover_change_tile(cache_key: str, z: int, x: int, y: int,
+                                from_year: int, to_year: int):
+    """Where land cover changed between two annual maps, destination class colour."""
+    if not re.fullmatch(r"[0-9a-f]{32}", cache_key or ""):
+        raise HTTPException(status_code=422, detail="cache_key must be 32 hex characters")
+    if from_year >= to_year:
+        raise HTTPException(status_code=422, detail="from_year must precede to_year")
+    artefact = jobs.read_artefact(cache_key, "landcover_history")
+    bbox = (artefact or {}).get("bbox")
+    geometry = (artefact or {}).get("geometry")
+    if not bbox or not geometry:
+        raise HTTPException(status_code=404, detail="no safely clipped area for this cache key")
+    hrefs = []
+    for year in (from_year, to_year):
+        key = f"{cache_key}:landcover:{year}"
+        year_hrefs = _TILE_ASSET_CACHE.get(key)
+        if year_hrefs is None:
+            assets = await _find_core_assets(
+                bbox, need_dem=False, need_landcover=True, landcover_year=year,
+            )
+            year_hrefs = assets.get("landcover") or []
+            if len(_TILE_ASSET_CACHE) > 100:
+                _TILE_ASSET_CACHE.clear()
+            _TILE_ASSET_CACHE[key] = year_hrefs
+        hrefs.append(year_hrefs)
+    key = ("change", cache_key, from_year, to_year, z, x, y)
+    png = await asyncio.to_thread(
+        _cached_change_tile, key, hrefs[0], hrefs[1], z, x, y, geometry,
+    )
+    return Response(content=png, media_type="image/png",
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+def _cached_change_tile(key: tuple, from_hrefs: list[str], to_hrefs: list[str],
+                        z: int, x: int, y: int, geometry: dict) -> bytes:
+    with _TILE_CACHE_LOCK:
+        cached = _TILE_CACHE.get(key)
+        if cached is not None:
+            _TILE_CACHE.move_to_end(key)
+            return cached
+    png = _change_tile_png(from_hrefs, to_hrefs, z, x, y, geometry)
+    if png != _TILE_TRANSPARENT_PNG:
+        with _TILE_CACHE_LOCK:
+            _TILE_CACHE[key] = png
+            _TILE_CACHE.move_to_end(key)
+            while len(_TILE_CACHE) > _TILE_CACHE_MAX:
+                _TILE_CACHE.popitem(last=False)
+    return png
 
 
 @app.get("/tiles/{cache_key}/{indicator}/{z}/{x}/{y}.png")

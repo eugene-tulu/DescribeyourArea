@@ -72,6 +72,109 @@ def _synchronous_budget_km2(indicator: str) -> float:
             else main.MAX_SYNC_BBOX_KM2)
 
 
+def _landcover_grid(asset_hrefs: list[str], geojson_geom: dict,
+                    resolution_m: float) -> tuple:
+    """Read one annual LULC map onto the AOI's single equal-area grid.
+
+    Both years are read through this function, so their class arrays are aligned
+    cell for cell. That is what makes a transition count a transition and not an
+    artifact of two different overview grids.
+    """
+    import numpy as np
+    import planetary_computer
+    import rasterio as rio
+    from rasterio.features import geometry_mask
+    from rasterio.transform import from_bounds
+    from rasterio.warp import reproject, transform_bounds, transform_geom
+    from shapely.geometry import mapping, shape
+
+    from main import _feature_bbox, _target_crs
+
+    bbox = _feature_bbox({"type": "Feature", "properties": {}, "geometry": geojson_geom})
+    crs = _target_crs(bbox)
+    west, south, east, north = transform_bounds("EPSG:4326", crs, *bbox)
+    width = max(1, int(np.ceil((east - west) / resolution_m)))
+    height = max(1, int(np.ceil((north - south) / resolution_m)))
+    transform = from_bounds(west, south, east, north, width, height)
+    projected = transform_geom("EPSG:4326", crs, mapping(shape(geojson_geom)))
+    area = geometry_mask(
+        [projected], out_shape=(height, width), transform=transform,
+        invert=True, all_touched=True,
+    )
+    grid = np.zeros((height, width), dtype="uint8")
+    for href in asset_hrefs:
+        try:
+            with rio.open(planetary_computer.sign(href)) as src:
+                reproject(
+                    source=rio.band(src, 1), destination=grid,
+                    src_transform=src.transform, src_crs=src.crs,
+                    dst_transform=transform, dst_crs=crs,
+                    resampling=rio.enums.Resampling.nearest,
+                    src_nodata=src.nodata, dst_nodata=0,
+                    init_dest_nodata=False,
+                )
+        except Exception:
+            continue
+    return grid, area, (crs, transform, width, height)
+
+
+def _landcover_change_summary(
+    from_grid, to_grid, area_mask, from_year: int, to_year: int,
+    resolution_m: float,
+) -> dict:
+    """What changed, by how much, and the class transitions behind it."""
+    import numpy as np
+
+    from main import IO_LULC_9_CLASSES
+
+    valid = area_mask & (from_grid > 0) & (to_grid > 0)
+    total = int(valid.sum())
+    if total == 0:
+        return {"status": "unavailable", "reason": "no_aligned_landcover_pixels"}
+    changed = valid & (from_grid != to_grid)
+    changed_count = int(changed.sum())
+    pixel_km2 = (resolution_m * resolution_m) / 1_000_000.0
+    pairs = np.stack([from_grid[changed].astype("int16"), to_grid[changed].astype("int16")], axis=1)
+    uniq, counts = np.unique(pairs, axis=0, return_counts=True) if pairs.size else (np.empty((0, 2)), [])
+    transitions = []
+    for (source, target), count in zip(uniq, counts):
+        transitions.append({
+            "from_code": int(source),
+            "to_code": int(target),
+            "from_label": IO_LULC_9_CLASSES.get(int(source), f"Unknown ({source})"),
+            "to_label": IO_LULC_9_CLASSES.get(int(target), f"Unknown ({target})"),
+            "area_km2": round(int(count) * pixel_km2, 2),
+            "changed_pct": round(int(count) / changed_count * 100, 2) if changed_count else 0.0,
+        })
+    transitions.sort(key=lambda row: row["area_km2"], reverse=True)
+    # Net composition change is a different question from "how much moved";
+    # keep both, because a landscape can swap equal areas and look stable.
+    net = []
+    for code in sorted(set(np.unique(from_grid[valid]).tolist()) | set(np.unique(to_grid[valid]).tolist())):
+        before = int(((from_grid == code) & valid).sum())
+        after = int(((to_grid == code) & valid).sum())
+        net.append({
+            "code": int(code),
+            "label": IO_LULC_9_CLASSES.get(int(code), f"Unknown ({code})"),
+            "from_pct": round(before / total * 100, 2),
+            "to_pct": round(after / total * 100, 2),
+            "delta_pct": round((after - before) / total * 100, 2),
+            "delta_km2": round((after - before) * pixel_km2, 2),
+        })
+    return {
+        "status": "ok",
+        "from_year": from_year,
+        "to_year": to_year,
+        "changed_area_km2": round(changed_count * pixel_km2, 2),
+        "changed_pct": round(changed_count / total * 100, 2),
+        "stable_pct": round((1 - changed_count / total) * 100, 2),
+        "total_area_km2": round(total * pixel_km2, 2),
+        "resolution_m": resolution_m,
+        "transitions": transitions[:12],
+        "net": net,
+    }
+
+
 async def _compute_landcover_history(
     bbox: list[float],
     geojson_geom: dict,
@@ -124,6 +227,28 @@ async def _compute_landcover_history(
     if not series:
         return {"status": "unavailable", "reason": "no_landcover_years",
                 "message": "No Esri 10 m Land Cover maps were available for this area and period."}
+    change = None
+    if len(series) >= 2:
+        first, last = series[0], series[-1]
+        try:
+            from_assets = await _find_core_assets(
+                bbox, need_dem=False, need_landcover=True,
+                landcover_year=_resolve_landcover_year(
+                    start=f"{first['year']:04d}-01-01", end=f"{first['year']:04d}-12-31"),
+            )
+            to_assets = await _find_core_assets(
+                bbox, need_dem=False, need_landcover=True,
+                landcover_year=_resolve_landcover_year(
+                    start=f"{last['year']:04d}-01-01", end=f"{last['year']:04d}-12-31"),
+            )
+            from_grid, area_mask, _ = _landcover_grid(
+                from_assets.get("landcover") or [], geojson_geom, resolution)
+            to_grid, _, _ = _landcover_grid(
+                to_assets.get("landcover") or [], geojson_geom, resolution)
+            change = _landcover_change_summary(
+                from_grid, to_grid, area_mask, first["year"], last["year"], resolution)
+        except Exception as exc:  # noqa: BLE001 - a change map must not lose the history
+            change = {"status": "unavailable", "reason": type(exc).__name__}
     return {
         "status": "ok",
         "indicator": "landcover_history",
@@ -137,6 +262,7 @@ async def _compute_landcover_history(
         # absent because it had no imagery.
         "requested_window": {"start": start, "end": end},
         "series": series,
+        "change": change,
         "source_collection": "io-lulc-annual-v02",
     }
 
