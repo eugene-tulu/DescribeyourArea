@@ -3190,7 +3190,8 @@ export default function Home() {
     }
     const historyRequested = selectedDatasets.includes('landcover_history');
     const historyReady = (analysisSummary.landcover_history?.series?.length ?? 0) > 0;
-    if (rainReady && historyRequested && !historyReady
+    const changeReady = analysisSummary.landcover_history?.change?.status === 'ok';
+    if (rainReady && historyRequested && (!historyReady || !changeReady)
         && !autoSeriesRef.current.has(`history:${windowKey}`)) {
       autoSeriesRef.current.add(`history:${windowKey}`);
       void submitIndicator('landcover_history', { reveal: false });

@@ -359,6 +359,11 @@ def _artefact_ready(key: str, indicator: str, start: Optional[str] = None,
     artefact = read_artefact(key, indicator)
     if not artefact or artefact.get("status") not in ("ok", "ready"):
         return False
+    # Land-cover history gained a transition artefact. An older history is not
+    # an answer to the current product; re-read it once rather than showing a
+    # change section with nothing behind it.
+    if indicator == "landcover_history" and "change" not in artefact:
+        return False
     return artefact_covers(artefact, indicator, start, end, year)
 
 
