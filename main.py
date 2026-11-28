@@ -2554,6 +2554,63 @@ def create_project(payload: ProjectCreate) -> Project:
     return projects.create(payload)
 
 
+@app.get("/v1/report/{cache_key}.pdf")
+async def reading_report(cache_key: str, window_start: Optional[str] = None,
+                         window_end: Optional[str] = None,
+                         product: str = "rainfall"):
+    """A branded, reproducible PDF composed from the stored artefacts."""
+    if not re.fullmatch(r"[0-9a-f]{32}", cache_key or ""):
+        raise HTTPException(status_code=422, detail="cache_key must be 32 hex characters")
+    import report
+
+    try:
+        pdf = await asyncio.to_thread(
+            report.build_pdf, cache_key, window_start, window_end, product,
+        )
+    except Exception as exc:  # noqa: BLE001 - surface a useful report failure
+        logger.exception("report generation failed: %s", exc)
+        raise HTTPException(status_code=503, detail="the report could not be generated") from exc
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="geocontextualize-{cache_key[:8]}.pdf"',
+            "Cache-Control": "private, max-age=60",
+        },
+    )
+
+
+@app.get("/v1/alerts/{cache_key}")
+async def area_alerts(cache_key: str):
+    """Current monitoring rules for one area, including vegetation and land cover."""
+    if not re.fullmatch(r"[0-9a-f]{32}", cache_key or ""):
+        raise HTTPException(status_code=422, detail="cache_key must be 32 hex characters")
+    import alerts
+    import notify
+
+    payload = alerts.load_series(cache_key)
+    breaches = []
+    if payload is not None:
+        breaches += alerts.evaluate(cache_key, payload)
+    breaches += alerts.evaluate_ecosystem(cache_key)
+    state = alerts.read_state()
+    episodes = [
+        {"rule": signature.rsplit(":", 1)[-1], **episode}
+        for signature, episode in (state.get("episodes") or {}).items()
+        if signature.startswith(f"{cache_key}:")
+    ]
+    return {
+        "status": "ok",
+        "breaches": breaches,
+        "episodes": episodes,
+        "rules": alerts.rules(),
+        "delivery": {
+            "email": notify.email_enabled(),
+            "webhook": bool(notify.webhook_url()),
+        },
+    }
+
+
 @app.get("/v1/benchmarks")
 async def benchmark_for_point(lat: float, lon: float, year: Optional[int] = None):
     """Containing administrative unit and its land-cover composition.
@@ -2563,6 +2620,7 @@ async def benchmark_for_point(lat: float, lon: float, year: Optional[int] = None
     containing unit's resolution, not a full re-run of the reading.
     """
     import areas
+    from indicators import resolution_for
 
     try:
         resolver = areas.GaulResolver()

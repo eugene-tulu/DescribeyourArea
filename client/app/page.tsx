@@ -4,7 +4,7 @@ import { useState, useRef, useCallback, useEffect, useMemo, type ReactNode } fro
 import dynamic from 'next/dynamic';
 import {
   MapPin, Loader2, Globe, Satellite, ArrowDown, Download,
-  Link2, Printer, Info, Upload, Share2, ChevronDown, Check, X, Copy
+  Link2, FileText, Info, Upload, Share2, ChevronDown, Check, X, Copy, Bell
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -260,6 +260,21 @@ interface LandcoverHistoryYear {
   classes?: Record<string, number>;
   dominant_class?: string;
   dominant_percentage?: number;
+}
+
+interface AlertBreach {
+  rule: string;
+  summary?: string | null;
+  value?: number | null;
+  threshold?: number | null;
+  month?: string | null;
+  source?: string | null;
+}
+
+interface AlertsResponse {
+  status: string;
+  breaches?: AlertBreach[];
+  delivery?: { email?: boolean; webhook?: boolean };
 }
 
 interface BenchmarkResponse {
@@ -718,7 +733,7 @@ function ReadingActions({
   onCopyLink,
   onCsv,
   onJson,
-  onPrint,
+  reportUrl,
   linkCopied,
   vegetationPending,
 }: {
@@ -727,7 +742,7 @@ function ReadingActions({
   onCopyLink: () => void;
   onCsv: () => void;
   onJson: () => void;
-  onPrint: () => void;
+  reportUrl?: string;
   linkCopied?: boolean;
   vegetationPending?: boolean;
 }) {
@@ -809,10 +824,12 @@ function ReadingActions({
             <Download className="h-3.5 w-3.5" />
             Download the reading (JSON)
           </button>
-          <button type="button" role="menuitem" className={item} onClick={onPrint}>
-            <Printer className="h-3.5 w-3.5" />
-            Print, or save as PDF
-          </button>
+          {reportUrl && (
+            <a href={reportUrl} download className={item} role="menuitem">
+              <FileText className="h-3.5 w-3.5" />
+              Download report (PDF)
+            </a>
+          )}
           {shareLink && (
             <code className="mx-2.5 mt-1.5 block truncate rounded-md border border-rule bg-void px-2 py-1 text-[0.75rem] text-ink-3">
               {shareLink}
@@ -1873,6 +1890,7 @@ export default function Home() {
   // clipboard API reports nothing, so this is the only honest confirmation.
   const [linkCopied, setLinkCopied] = useState(false);
   const [benchmark, setBenchmark] = useState<BenchmarkResponse | null>(null);
+  const [areaAlerts, setAreaAlerts] = useState<AlertsResponse | null>(null);
   const benchmarkKeyRef = useRef<string>('');
   const autoSeriesRef = useRef<Set<string>>(new Set());
    const [drawnFeatures, setDrawnFeatures] = useState<FeatureCollection<Geometry> | null>(null);
@@ -3183,6 +3201,17 @@ export default function Home() {
       selectedDatasets, vegetationSeries?.series?.length]);
 
   useEffect(() => {
+    if (!activeCacheKey || resultPhase !== 'success') return;
+    const base = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
+    let cancelled = false;
+    fetch(`${base}/v1/alerts/${activeCacheKey}`)
+      .then((response) => response.ok ? response.json() : null)
+      .then((body) => { if (!cancelled) setAreaAlerts(body as AlertsResponse | null); })
+      .catch(() => { if (!cancelled) setAreaAlerts(null); });
+    return () => { cancelled = true; };
+  }, [activeCacheKey, resultPhase, analysisSummary]);
+
+  useEffect(() => {
     if (!analysisSummary || resultPhase !== 'success' || !aoiGeojson) return;
     const box = geojsonBbox(aoiGeojson);
     if (!box) return;
@@ -3371,8 +3400,14 @@ export default function Home() {
           </span>
 
           <a
+            href="/portfolio"
+            className="btn btn-ghost h-8 px-3 text-[0.8125rem] sm:ml-auto"
+          >
+            Portfolio
+          </a>
+          <a
             href="#workspace"
-            className="btn btn-ghost h-8 px-3 text-[0.8125rem] sm:ml-auto md:ml-0"
+            className="btn btn-ghost h-8 px-3 text-[0.8125rem]"
           >
             Open the map
             <ArrowDown className="h-3.5 w-3.5" />
@@ -3944,7 +3979,7 @@ export default function Home() {
                         }}
                         onCsv={() => download('monthly-series.csv', exportCsv(), 'text/csv')}
                         onJson={() => download('analysis.json', exportJson(), 'application/json')}
-                        onPrint={() => { trackEvent('result_printed'); window.print(); }}
+                        reportUrl={activeCacheKey ? `${(process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '')}/v1/report/${activeCacheKey}.pdf?window_start=${encodeURIComponent(startDate)}&window_end=${encodeURIComponent(endDate)}&product=${encodeURIComponent(rainProduct)}` : undefined}
                         vegetationPending={!!vegetationSeries && vegetationSeries.status !== 'ok'}
                       />
                     </div>
@@ -4142,6 +4177,49 @@ export default function Home() {
                                 {' · '}Esri 10 m
                               </p>
                             </div>
+                          )}
+                          {areaAlerts?.status === 'ok' && (
+                            <section className="mb-7 rounded-xl border border-rule bg-surface/60 p-4">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="label flex items-center gap-1.5 text-ink-3">
+                                  <Bell className="h-3.5 w-3.5" />
+                                  Monitoring
+                                </p>
+                                <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${
+                                  (areaAlerts.breaches?.length ?? 0) > 0
+                                    ? 'bg-stressed/15 text-stressed' : 'bg-signal/10 text-signal'
+                                }`}>
+                                  {(areaAlerts.breaches?.length ?? 0) > 0
+                                    ? `${areaAlerts.breaches?.length} active`
+                                    : 'No active alerts'}
+                                </span>
+                              </div>
+                              {(areaAlerts.breaches?.length ?? 0) > 0 ? (
+                                <ul className="mt-2 space-y-1.5">
+                                  {areaAlerts.breaches?.map((breach) => (
+                                    <li key={breach.rule} className="text-[0.8125rem] leading-relaxed text-ink-2">
+                                      <span className="font-medium text-ink">{breach.summary || breach.rule}</span>
+                                      {breach.value != null && breach.threshold != null && (
+                                        <span className="fig text-ink-3">
+                                          {' '}· {formatNumber(breach.value, 1)} against {formatNumber(breach.threshold, 1)}
+                                          {breach.month ? ` · ${breach.month}` : ''}
+                                        </span>
+                                      )}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p className="mt-1 text-[0.8125rem] leading-relaxed text-ink-2">
+                                  Rainfall, vegetation and land-cover rules are checked as new
+                                  data arrives. There is no active breach for this area.
+                                </p>
+                              )}
+                              <p className="mt-2 text-[0.6875rem] text-ink-3">
+                                {areaAlerts.delivery?.email || areaAlerts.delivery?.webhook
+                                  ? 'New breaches are delivered by the configured alert channel.'
+                                  : 'New breaches are recorded here; configure email or a webhook for delivery.'}
+                              </p>
+                            </section>
                           )}
                           {progress && progress.state !== 'ready' && (
                             <div data-print-hide>

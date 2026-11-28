@@ -43,3 +43,6 @@ morecantile>=5.0,<6.0
 
 # Low-zoom PMTiles cache for large AOIs.
 pmtiles>=3.4
+
+# Branded report-grade PDF output.
+reportlab>=4.0,<5.0

@@ -169,6 +169,56 @@ def evaluate(key: str, payload: dict, configured=None) -> list[dict]:
     return breached
 
 
+def evaluate_ecosystem(key: str) -> list[dict]:
+    """Current vegetation and land-cover breaches from the stored artefacts.
+
+    Rainfall is not the whole monitoring story. The same sweep can read the
+    vegetation series and the land-cover transition artefact without another
+    imagery pass, so alerts cover the two other changes users asked to watch.
+    """
+    import jobs
+
+    out: list[dict] = []
+    vegetation = jobs.read_artefact(key, "vegetation_series") or {}
+    rows = vegetation.get("series") or []
+    if vegetation.get("status") == "ok" and rows:
+        recent = [row.get("anomaly_pct") for row in rows[-12:]
+                  if isinstance(row.get("anomaly_pct"), (int, float))]
+        if recent:
+            value = sum(recent) / len(recent)
+            if value <= -10.0:
+                out.append({
+                    "rule": "vegetation-drop",
+                    "metric": "ndvi_12m_anomaly_pct",
+                    "threshold": -10.0,
+                    "direction": "below",
+                    "value": round(value, 1),
+                    "summary": "NDVI over the last 12 months is at least 10% below its long-term normal",
+                    "month": rows[-1].get("month"),
+                    "source": vegetation.get("source"),
+                    "doi": vegetation.get("doi"),
+                    "climatology": (vegetation.get("normal_window") or {}).get("start"),
+                })
+    history = jobs.read_artefact(key, "landcover_history") or {}
+    change = history.get("change") or {}
+    if change.get("status") == "ok":
+        changed = change.get("changed_pct")
+        if isinstance(changed, (int, float)) and changed >= 10.0:
+            out.append({
+                "rule": "landcover-change",
+                "metric": "landcover_changed_pct",
+                "threshold": 10.0,
+                "direction": "above",
+                "value": round(float(changed), 1),
+                "summary": f"At least 10% of cells changed class between {change.get('from_year')} and {change.get('to_year')}",
+                "month": f"{change.get('to_year')}-12",
+                "source": history.get("source"),
+                "doi": history.get("doi"),
+                "climatology": None,
+            })
+    return out
+
+
 def _delivered(result: Any) -> bool:
     """A sender returns False when nothing was actually delivered.
 
@@ -242,10 +292,10 @@ def notify(
             "threshold": breach["threshold"],
             "direction": breach["direction"],
             "summary": breach["summary"],
-            "month": latest,
-            "climatology": breach["climatology"],
-            "source": breach["source"],
-            "doi": breach["doi"],
+            "month": breach.get("month") or latest,
+            "climatology": breach.get("climatology"),
+            "source": breach.get("source") or payload.get("source"),
+            "doi": breach.get("doi") or payload.get("doi"),
         }
         if _delivered(send(message)):
             sent.append(message)
@@ -319,7 +369,8 @@ def evaluate_and_notify(keys: list[str], send: Optional[Callable[[dict], None]] 
         payload = load_series(key)
         if payload is None:
             continue
-        sent += notify(key, payload, evaluate(key, payload, configured), state, guarded)
+        breaches = evaluate(key, payload, configured) + evaluate_ecosystem(key)
+        sent += notify(key, payload, breaches, state, guarded)
     # Persist whenever an episode opened or closed, not only when something was
     # delivered. Otherwise configuring a webhook later re-announces every open
     # alert, which is precisely the moment a notification should mean something.

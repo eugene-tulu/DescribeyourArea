@@ -364,7 +364,7 @@ class UserFacingSurfaceTests(unittest.TestCase):
         for needle, why in (
             ("monthly-series.csv", "a table of the monthly figures is the likely real need"),
             ("analysis.json", "so a result can be re-read without this server"),
-            ("window.print()", "printing a result should produce the result"),
+            ("/v1/report/", "a report-grade PDF should be downloadable"),
         ):
             self.assertIn(needle, self.source, why)
         # And the buttons are actually wired, not just the helpers defined.
