@@ -811,5 +811,5 @@ class MapBootstrapContractTests(unittest.TestCase):
         # draw.add() stores the feature but does not fire draw.create; the
         # callback is what makes a drawn rectangle reach the page state.
         component = (CLIENT_ROOT / "components" / "MapComponent.tsx").read_text(encoding="utf-8")
-        self.assertIn("this.onCreated();", component)
+        self.assertIn("this.onChanged();", component)
         self.assertIn("featureIds: ids", component)
