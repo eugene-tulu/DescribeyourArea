@@ -3199,6 +3199,14 @@ export default function Home() {
     return null;
   }, [activeLayer, analysisSummary, historyYear, demStretch, ndviStretch]);
 
+  // Read the window from the result itself, not from the controls the reader may
+  // have changed since the read. A header that says this week while the numbers
+  // are last year's is worse than no date at all.
+  const resultWindow = analysisSummary?.rainfall?.window ?? analysisSummary?.ndvi?.window;
+  const resultWindowLabel = resultWindow?.start && resultWindow?.end
+    ? `${resultWindow.start.slice(0, 10)} → ${resultWindow.end.slice(0, 10)}`
+    : null;
+
   // Missing rainfall is a module state, not a caveat about the other numbers;
   // it is handled by the Rainfall call-to-action. Never show the API error code.
   const evidenceNotes = useMemo(
@@ -3789,7 +3797,7 @@ export default function Home() {
                           ? 'Reading the selected sources…'
                           : [
                               locationLabel(analysisSummary!),
-                              `${startDate} → ${endDate}`,
+                              resultWindowLabel,
                             ].filter(Boolean).join(' · ')}
                       </p>
                     )}
