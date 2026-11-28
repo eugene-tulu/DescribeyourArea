@@ -263,6 +263,7 @@ async def _compute_landcover_history(
         "requested_window": {"start": start, "end": end},
         "series": series,
         "change": change,
+        "change_version": 1,
         "source_collection": "io-lulc-annual-v02",
     }
 
