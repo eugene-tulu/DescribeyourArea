@@ -3188,9 +3188,19 @@ export default function Home() {
       void submitForPreprocessing();
       return;
     }
+    const historyRequested = selectedDatasets.includes('landcover_history');
+    const historyReady = (analysisSummary.landcover_history?.series?.length ?? 0) > 0;
+    if (rainReady && historyRequested && !historyReady
+        && !autoSeriesRef.current.has(`history:${windowKey}`)) {
+      autoSeriesRef.current.add(`history:${windowKey}`);
+      void submitIndicator('landcover_history', { reveal: false });
+      return;
+    }
     const vegReady = (vegetationSeries?.series?.length ?? 0) > 0;
     const vegRequested = selectedDatasets.includes('ndvi');
-    if (rainReady && vegRequested && !vegReady && !autoSeriesRef.current.has(`veg:${windowKey}`)) {
+    if (rainReady && (!historyRequested || historyReady)
+        && vegRequested && !vegReady
+        && !autoSeriesRef.current.has(`veg:${windowKey}`)) {
       autoSeriesRef.current.add(`veg:${windowKey}`);
       void submitIndicator('vegetation_series', { reveal: false });
     }
