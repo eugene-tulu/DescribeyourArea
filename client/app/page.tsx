@@ -1200,7 +1200,7 @@ function HeadlineStrip({
         label: 'Rainfall',
         value: `${formatNumber(rainTotals.total, 0)} mm`,
         caption: anomaly != null
-          ? `${months} months · ${anomaly > 0 ? '+' : ''}${formatNumber(anomaly, 0)}% vs normal`
+          ? `${months} months · ${anomaly > 0 ? '+' : ''}${formatNumber(anomaly, 1)}% vs normal`
           : `${months} months to ${rainTotals.last?.slice(0, 7) ?? 'date'}`,
       });
     } else {
@@ -2273,7 +2273,7 @@ export default function Home() {
           const productLabel = rain.product === 'chirps' ? 'CHIRPS' : 'ERA5';
           const anomaly = totals.anomalyPct;
           const anomalyText = anomaly != null
-            ? `, ${anomaly > 0 ? '+' : ''}${formatNumber(anomaly, 0)}% against the 1991–2020 normal`
+            ? `, ${anomaly > 0 ? '+' : ''}${formatNumber(anomaly, 1)}% against the 1991–2020 normal`
             : '';
           lines.push(`Rainfall (${productLabel}) was ${formatNumber(totals.total, 0)} mm over ${totals.months} month${totals.months === 1 ? '' : 's'}${anomalyText}.`);
         } else {
