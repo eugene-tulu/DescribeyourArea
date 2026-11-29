@@ -2399,7 +2399,10 @@ export default function Home() {
         // be fetched and shown. Reaching only for the vegetation series here left
         // the pane on its empty state, so an area whose modules were already
         // computed looked stuck while nothing was wrong at all.
-        if (reveal && key) {
+        if (key) {
+          // Even an automatic submission that does not reveal a panel must
+          // refresh the reading, otherwise a ready land-cover history artefact
+          // never reaches the summary and the change section never appears.
           void showComputedResult(key);
           void loadVegetationSeries(key);
         }
