@@ -864,14 +864,15 @@ export default function TimeSection({
               { value: "record", label: "Full record" },
             ]}
           />
-          <Segmented
+          <select
             value={mode}
-            onChange={setMode}
-            options={[
-              { value: "monthly", label: "Monthly" },
-              { value: "rolling", label: "12-month" },
-            ]}
-          />
+            onChange={(event) => setMode(event.target.value as "monthly" | "rolling")}
+            aria-label="Series aggregation"
+            className="h-8 rounded-lg border border-rule bg-raised px-2 text-[0.75rem] text-ink-2"
+          >
+            <option value="monthly">Monthly</option>
+            <option value="rolling">12-month rolling</option>
+          </select>
           <p className="fig text-[0.8125rem] text-ink-3">
             {range === "window"
               ? `${windowStart.slice(0, 7)} → ${windowEnd.slice(0, 7)} · ${months.length} months`
