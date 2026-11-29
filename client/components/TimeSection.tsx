@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { LineChart as LineIcon, TrendingUp, Loader2 } from "lucide-react";
 
 /* ---------------------------------------------------------------------------
@@ -759,8 +759,21 @@ export default function TimeSection({
   const lo = monthIndex(windowStart.slice(0, 7));
   const hi = monthIndex(windowEnd.slice(0, 7));
 
+  const hasRainData = rain.length > 0;
+  const hasVegData = vegetation.length > 0;
+  // A rolling window needs a complete 12-month span. With an 11-month read
+  // there is no twelve-month total to draw; hiding the entire section when the
+  // control is switched was worse than saying the window is too short.
+  const canRoll = (hasRainData || hasVegData)
+    && (!hasRainData || rain.length >= 12)
+    && (!hasVegData || vegetation.length >= 12);
+
+  useEffect(() => {
+    if (mode === "rolling" && !canRoll) setMode("monthly");
+  }, [mode, canRoll]);
+
   const rollingRain = useMemo<RainPoint[]>(() => {
-    if (mode !== "rolling") return rain;
+    if (mode !== "rolling" || rain.length < 12) return rain;
     return rain.flatMap((row, index) => {
       if (index < 11) return [];
       const window = rain.slice(index - 11, index + 1);
@@ -775,7 +788,7 @@ export default function TimeSection({
     });
   }, [rain, mode]);
   const rollingVeg = useMemo<VegPoint[]>(() => {
-    if (mode !== "rolling") return vegetation;
+    if (mode !== "rolling" || vegetation.length < 12) return vegetation;
     return vegetation.flatMap((row, index) => {
       if (index < 11) return [];
       const window = vegetation.slice(index - 11, index + 1);
@@ -868,10 +881,11 @@ export default function TimeSection({
             value={mode}
             onChange={(event) => setMode(event.target.value as "monthly" | "rolling")}
             aria-label="Series aggregation"
-            className="h-8 rounded-lg border border-rule bg-raised px-2 text-[0.75rem] text-ink-2"
+            title={canRoll ? undefined : "A 12-month rolling view needs at least 12 months of data"}
+            className="h-8 rounded-lg border border-rule bg-raised px-2 text-[0.75rem] text-ink-2 disabled:opacity-50"
           >
             <option value="monthly">Monthly</option>
-            <option value="rolling">12-month rolling</option>
+            <option value="rolling" disabled={!canRoll}>12-month rolling</option>
           </select>
           <p className="fig text-[0.8125rem] text-ink-3">
             {range === "window"
