@@ -189,7 +189,8 @@ export default function WorkspacePage() {
         <div className="mx-auto flex max-w-[1300px] flex-wrap items-center gap-3 px-5 py-3 sm:px-8">
           <Link href="/" className="text-sm font-semibold">GeoContextualize</Link>
           <span className="rounded-full border border-rule px-2 py-0.5 text-[0.6875rem] text-ink-3">{user.org.plan}</span>
-          <Link href="/portfolio" className="btn btn-ghost ml-auto h-8 px-3 text-[0.8125rem]">Portfolio</Link>
+          <a href="/api/docs" target="_blank" rel="noreferrer" className="btn btn-ghost ml-auto h-8 px-3 text-[0.8125rem]">API</a>
+          <Link href="/portfolio" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Portfolio</Link>
           <Link href="/" className="btn btn-primary h-8 px-3 text-[0.8125rem]">Open the map</Link>
           <button type="button" onClick={() => { localStorage.removeItem(TOKEN_KEY); setToken(null); }} className="text-[0.75rem] text-ink-3 underline">Sign out</button>
         </div>

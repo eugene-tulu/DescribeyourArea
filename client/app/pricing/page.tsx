@@ -29,7 +29,8 @@ export default function PricingPage() {
       <header className="sticky top-0 z-50 border-b border-rule/60 bg-void/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1250px] items-center gap-4 px-5 py-3 sm:px-8">
           <Link href="/" className="text-sm font-semibold tracking-tight">GeoContextualize</Link>
-          <Link href="/workspace" className="btn btn-ghost ml-auto h-8 px-3 text-[0.8125rem]">Workspace</Link>
+          <a href="/api/docs" target="_blank" rel="noreferrer" className="btn btn-ghost ml-auto h-8 px-3 text-[0.8125rem]">API</a>
+          <Link href="/workspace" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Workspace</Link>
           <Link href="/portfolio" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Portfolio</Link>
           <Link href="/" className="btn btn-primary h-8 px-3 text-[0.8125rem]">Open the map</Link>
         </div>
