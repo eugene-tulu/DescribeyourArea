@@ -1705,7 +1705,7 @@ function ErrorView({ error, onRetry }: { error: ResultError; onRetry: () => void
         <p className="text-sm text-bare/90">{error.detail}</p>
       )}
       <p className="mt-2 text-xs text-bare/75">
-        Try a smaller boundary, or press Read this area again.
+        Try again in a moment. Large areas may take longer.
       </p>
       <Button size="sm" variant="outline" className="mt-3.5" onClick={onRetry}>
         Try again
@@ -1727,6 +1727,23 @@ function EmptyState() {
       </p>
     </div>
   );
+}
+
+/** Parse an API response without ever surfacing a proxy's HTML page as JSON. */
+async function readApiJson<T = Record<string, unknown>>(response: Response): Promise<T> {
+  const text = await response.text();
+  if (!text) return {} as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    if (response.status === 429) {
+      throw new Error('The server is receiving too many requests. Wait a moment and try again.');
+    }
+    if (response.status >= 500) {
+      throw new Error('The server is busy. Try again in a moment.');
+    }
+    throw new Error(`The server returned an unexpected response (${response.status}).`);
+  }
 }
 
 export default function Home() {
@@ -2359,6 +2376,7 @@ export default function Home() {
      always names the area it was recorded against. */
   async function submitIndicator(
     indicator: string,
+    options?: { silent?: boolean },
   ): Promise<{ key: string; state: string } | null> {
     const geojson = currentGeojson();
     if (!geojson) return null;
@@ -2378,7 +2396,10 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ geojson, indicator, product: rainProduct }),
       });
-      const data = await response.json();
+      const data = await readApiJson<{
+        detail?: string; cache_key?: string; planned?: unknown;
+        submission?: { state?: string; reason?: string };
+      }>(response);
       if (!response.ok) {
         throw new Error(data?.detail || 'Submission failed');
       }
@@ -2409,7 +2430,9 @@ export default function Home() {
       }
       return key ? { key, state: data.submission?.state || 'pending' } : null;
     } catch (error) {
-      reportError(error instanceof Error ? error.message : 'Submission failed');
+      if (!options?.silent) {
+        reportError(error instanceof Error ? error.message : 'Submission failed');
+      }
       return null;
     } finally {
       setPendingIndicator(null);
@@ -2532,7 +2555,7 @@ export default function Home() {
           failure?.detail ||
           `could not read the stored result (${response?.status ?? 'no response'}).`);
       }
-      const data = await response.json() as { summary?: Summary };
+      const data = await readApiJson(response) as { summary?: Summary };
       const summary = data.summary || {};
       const nextArea = summary.analysis?.bbox_area_km2;
       if (nextArea != null) setAreaKm2(nextArea);
@@ -2856,7 +2879,7 @@ export default function Home() {
   // Queue a precomputation for the current area. This is the path that makes
   // "bring your own polygon" real: a drawn or uploaded boundary with no series
   // can be queued without leaving the page.
-  async function submitForPreprocessing() {
+  async function submitForPreprocessing(silent = false) {
     const geojson = currentGeojson();
     if (!geojson) return;
     const backendUrl = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
@@ -2874,7 +2897,10 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ geojson, product: rainProduct }),
       });
-      const data = await response.json();
+      const data = await readApiJson<{
+        detail?: string; cache_key?: string; planned?: unknown; indicator?: string;
+        submission?: { state?: string; reason?: string };
+      }>(response);
       if (!response.ok) {
         throw new Error(data?.detail || 'Submission failed');
       }
@@ -2901,7 +2927,7 @@ export default function Home() {
         void pollSubmission(cacheKey, data.indicator || 'rainfall');
       }
     } catch (error) {
-      reportError(error instanceof Error ? error.message : 'Submission failed');
+      if (!silent) reportError(error instanceof Error ? error.message : 'Submission failed');
     } finally {
       setIsLoading(false);
     }
@@ -2976,7 +3002,7 @@ export default function Home() {
         throw new Error(failure?.detail || `Analysis request failed (${response.status}).`);
       }
 
-      const data = await response.json() as { summary?: Summary };
+      const data = await readApiJson(response) as { summary?: Summary };
       const analysis = data.summary?.analysis;
       const box = analysis?.bbox;
       if (analysis?.bbox_area_km2 != null) {
@@ -3186,7 +3212,7 @@ export default function Home() {
     const rainReady = analysisSummary.rainfall?.status === 'ok';
     if (rainRequested && !rainReady && !autoSeriesRef.current.has(`rain:${windowKey}`)) {
       autoSeriesRef.current.add(`rain:${windowKey}`);
-      void submitForPreprocessing();
+      void submitForPreprocessing(true);
       return;
     }
     const historyRequested = selectedDatasets.includes('landcover_history');
@@ -3195,7 +3221,7 @@ export default function Home() {
     if (rainReady && historyRequested && (!historyReady || !changeReady)
         && !autoSeriesRef.current.has(`history:${windowKey}`)) {
       autoSeriesRef.current.add(`history:${windowKey}`);
-      void submitIndicator('landcover_history');
+      void submitIndicator('landcover_history', { silent: true });
       return;
     }
     const vegReady = (vegetationSeries?.series?.length ?? 0) > 0;
@@ -4244,7 +4270,7 @@ export default function Home() {
                                 Rainfall hasn’t been read for this area yet.
                               </p>
                               <Button
-                                onClick={submitForPreprocessing}
+                                onClick={() => void submitForPreprocessing()}
                                 disabled={isLoading || rainfallPending}
                                 className="btn-primary mt-4 h-10 px-4 text-sm font-semibold"
                               >
