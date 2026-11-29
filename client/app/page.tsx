@@ -2359,7 +2359,6 @@ export default function Home() {
      always names the area it was recorded against. */
   async function submitIndicator(
     indicator: string,
-    options?: { reveal?: boolean },
   ): Promise<{ key: string; state: string } | null> {
     const geojson = currentGeojson();
     if (!geojson) return null;
@@ -2367,7 +2366,6 @@ export default function Home() {
     // per module re-read the same reading once per module -- four identical
     // /context calls and four identical /rainfall calls for one result, which is
     // eight duplicated requests before the first has even been shown.
-    const reveal = options?.reveal ?? true;
     const backendUrl = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
     setPendingIndicator(indicator);
     try {
@@ -2469,7 +2467,7 @@ export default function Home() {
     for (const plan of offline.plans) {
       const indicator = plan.indicator;
       if (!indicator) continue;
-      const accepted = await submitIndicator(indicator, { reveal: false });
+      const accepted = await submitIndicator(indicator);
       if (accepted) {
         submitted.push(indicator);
         key = accepted.key;
@@ -3197,7 +3195,7 @@ export default function Home() {
     if (rainReady && historyRequested && (!historyReady || !changeReady)
         && !autoSeriesRef.current.has(`history:${windowKey}`)) {
       autoSeriesRef.current.add(`history:${windowKey}`);
-      void submitIndicator('landcover_history', { reveal: false });
+      void submitIndicator('landcover_history');
       return;
     }
     const vegReady = (vegetationSeries?.series?.length ?? 0) > 0;
@@ -3206,7 +3204,7 @@ export default function Home() {
         && vegRequested && !vegReady
         && !autoSeriesRef.current.has(`veg:${windowKey}`)) {
       autoSeriesRef.current.add(`veg:${windowKey}`);
-      void submitIndicator('vegetation_series', { reveal: false });
+      void submitIndicator('vegetation_series');
     }
   // The submit helpers are stable within this render and intentionally omitted;
   // the attempt keys above prevent a second automatic submission.
