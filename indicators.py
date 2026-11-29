@@ -194,6 +194,12 @@ async def _compute_landcover_history(
     end = window_end or dt.date.today().isoformat()
     start = window_start or f"{dt.date.fromisoformat(end[:10]).year - 6:04d}-01-01"
     start_year, end_year = landcover_year_range(start, end)
+    # A land-cover change answer needs more than the rainfall window. A
+    # one-year reading window collapses to a single published map, which makes
+    # the transition table empty; widen the history to the published context
+    # instead of pretending there was no change.
+    if end_year - start_year < 1:
+        start_year = max(2017, end_year - 6)
     # Read each annual map at the AOI's resolution policy (250 m for a large
     # landscape) through the COG overview, not at native 10 m.
     resolution = resolution_for(_bbox_area_km2(bbox), "landcover")[0]
@@ -263,7 +269,7 @@ async def _compute_landcover_history(
         "requested_window": {"start": start, "end": end},
         "series": series,
         "change": change,
-        "change_version": 1,
+        "change_version": 2,
         "source_collection": "io-lulc-annual-v02",
     }
 

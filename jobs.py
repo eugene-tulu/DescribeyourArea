@@ -362,7 +362,7 @@ def _artefact_ready(key: str, indicator: str, start: Optional[str] = None,
     # Land-cover history gained a transition artefact. An older history is not
     # an answer to the current product; re-read it once rather than showing a
     # change section with nothing behind it.
-    if indicator == "landcover_history" and artefact.get("change_version") != 1:
+    if indicator == "landcover_history" and artefact.get("change_version") != 2:
         return False
     return artefact_covers(artefact, indicator, start, end, year)
 
