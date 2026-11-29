@@ -3137,16 +3137,24 @@ export default function Home() {
   const tileLayers = useMemo(() => {
     if (!analysisSummary || !overlayVisible) return undefined;
     const bbox = analysisSummary.analysis?.bbox;
-    const canTile = !!activeCacheKey || (Array.isArray(bbox) && bbox.length === 4);
+    // A synchronous read has no raster artefacts. A cache key can appear later
+    // when its monthly series is queued, but that key is not evidence that DEM
+    // and land-cover artefacts exist. Keep the bbox route for the raster layers
+    // of a synchronous area, otherwise the map asks an artefact route that has
+    // nothing behind it and every tile becomes a 404.
+    const useBboxRoute = !!syncKey && Array.isArray(bbox) && bbox.length === 4;
+    const canTile = !!activeCacheKey || useBboxRoute;
     if (!canTile) return undefined;
     const backendUrl = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
-    const base = activeCacheKey ? `${backendUrl}/tiles/${activeCacheKey}` : `${backendUrl}/tiles/bbox`;
-    const bboxQuery = activeCacheKey || !bbox
-      ? ''
-      : `bbox=${bbox.map((value) => value.toFixed(5)).join(',')}`;
+    const base = useBboxRoute || !activeCacheKey
+      ? `${backendUrl}/tiles/bbox`
+      : `${backendUrl}/tiles/${activeCacheKey}`;
+    const bboxQuery = useBboxRoute && bbox
+      ? `bbox=${bbox.map((value) => value.toFixed(5)).join(',')}`
+      : '';
     // Synchronous reads have no artefact; the AOI geometry travels with the tile
     // request so the server can alpha-clip to it.
-    const geomQuery = !activeCacheKey && aoiGeojson
+    const geomQuery = useBboxRoute && aoiGeojson
       ? `geom=${encodeURIComponent(JSON.stringify(aoiGeojson))}`
       : '';
     const tileUrl = (indicator: string, year?: number,
@@ -3174,9 +3182,7 @@ export default function Home() {
       layers.push({ id: 'landcover', url: tileUrl('landcover'), attribution: 'Land cover', opacity: layerOpacity, zIndex: 410, bounds: sourceBounds ?? undefined });
     }
     if (activeLayer === 'ndvi') {
-      if (activeCacheKey) {
-        layers.push({ id: 'ndvi', url: tileUrl('ndvi', undefined, ndviStretch), attribution: 'NDVI', opacity: layerOpacity, zIndex: 420, bounds: sourceBounds ?? undefined });
-      } else if (syncKey) {
+      if (useBboxRoute && syncKey) {
         const syncRange = rangeQuery(ndviStretch);
         layers.push({
           id: 'ndvi',
@@ -3186,6 +3192,8 @@ export default function Home() {
           zIndex: 420,
           bounds: sourceBounds ?? undefined,
         });
+      } else if (activeCacheKey) {
+        layers.push({ id: 'ndvi', url: tileUrl('ndvi', undefined, ndviStretch), attribution: 'NDVI', opacity: layerOpacity, zIndex: 420, bounds: sourceBounds ?? undefined });
       }
     }
     if (activeLayer === 'landcover_history' && historyYear) {
