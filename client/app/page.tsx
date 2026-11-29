@@ -3302,7 +3302,7 @@ export default function Home() {
         .map((entry) => ({
           label: entry.label,
           color: entry.color,
-          value: `${formatNumber(entry.area, 0)} km²`,
+          value: `${formatNumber(entry.area, 1)} km²`,
         }));
       return {
         title: `Land-cover change · ${change.from_year}–${change.to_year}`,
@@ -4304,7 +4304,7 @@ export default function Home() {
                                     </span>
                                   </h4>
                                   <p className="mt-1 text-sm leading-relaxed text-ink-2">
-                                    {formatNumber(change.changed_area_km2, 0)} km² changed class;
+                                    {formatNumber(change.changed_area_km2, 1)} km² changed class;
                                     {' '}{formatNumber(change.stable_pct, 1)}% stayed in the same class.
                                     {' '}Classes are compared cell by cell at {change.resolution_m ?? '—'} m.
                                   </p>
@@ -4335,10 +4335,10 @@ export default function Home() {
                                           {row.from_label} <span className="text-ink-3">→</span> {row.to_label}
                                         </td>
                                         <td className="fig py-1.5 pr-3 text-right text-ink">
-                                          {formatNumber(row.area_km2, 0)} km²
+                                          {formatNumber(row.area_km2, 2)} km²
                                         </td>
                                         <td className="fig py-1.5 text-right text-ink-2">
-                                          {formatNumber(row.changed_pct, 0)}%
+                                          {formatNumber(row.changed_pct, 1)}%
                                         </td>
                                       </tr>
                                     ))}

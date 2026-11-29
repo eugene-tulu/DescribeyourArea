@@ -813,3 +813,21 @@ class MapBootstrapContractTests(unittest.TestCase):
         component = (CLIENT_ROOT / "components" / "MapComponent.tsx").read_text(encoding="utf-8")
         self.assertIn("this.onChanged();", component)
         self.assertIn("featureIds: ids", component)
+
+
+class ReadingOutcomeContractTests(unittest.TestCase):
+    def test_dashboard_save_is_gone_from_the_reading(self):
+        source = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        self.assertNotIn("Save dashboard", source)
+        self.assertNotIn("handleSaveDashboard", source)
+
+    def test_the_reading_offers_a_pdf_and_land_cover_change(self):
+        source = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        self.assertIn("/v1/report/", source)
+        self.assertIn("Land-cover change", source)
+        self.assertIn("landcover_change", source)
+
+    def test_portfolio_screening_page_exists(self):
+        page = (CLIENT_ROOT / "app" / "portfolio" / "page.tsx")
+        self.assertTrue(page.exists())
+        self.assertIn("FeatureCollection", page.read_text(encoding="utf-8"))
