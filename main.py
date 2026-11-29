@@ -2611,6 +2611,213 @@ async def area_alerts(cache_key: str):
     }
 
 
+class RegisterRequest(BaseModel):
+    email: str
+    password: str
+    name: Optional[str] = None
+    org_name: str
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class WorkspaceProjectCreate(BaseModel):
+    name: str
+    portfolio: Optional[str] = None
+    geojson: dict
+    window_start: Optional[str] = None
+    window_end: Optional[str] = None
+    datasets: Optional[list[str]] = None
+
+
+class WorkspaceProjectPatch(BaseModel):
+    name: Optional[str] = None
+    portfolio: Optional[str] = None
+    status: Optional[str] = None
+    comment: Optional[str] = None
+    watch: Optional[dict] = None
+    datasets: Optional[list[str]] = None
+
+
+class AttachReadingRequest(BaseModel):
+    summary: dict
+    cache_key: Optional[str] = None
+
+
+def _bearer(authorization: Optional[str]) -> Optional[str]:
+    if not authorization:
+        return None
+    scheme, _, token = authorization.partition(" ")
+    return token if scheme.lower() == "bearer" and token else None
+
+
+def _workspace_user(authorization: Optional[str]) -> dict:
+    import workspace
+
+    user = workspace.auth_user(_bearer(authorization) or "")
+    if not user:
+        raise HTTPException(status_code=401, detail="Sign in to use the workspace.")
+    return user
+
+
+@app.post("/v1/auth/register")
+async def register_account(payload: RegisterRequest):
+    import workspace
+
+    try:
+        return workspace.register(payload.email, payload.password, payload.name, payload.org_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/v1/auth/login")
+async def login_account(payload: LoginRequest):
+    import workspace
+
+    try:
+        return workspace.login(payload.email, payload.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+
+@app.get("/v1/auth/me")
+async def account_me(authorization: Optional[str] = Header(None)):
+    import workspace
+
+    return {"status": "ok", "user": _workspace_user(authorization)}
+
+
+@app.get("/v1/workspace/projects")
+async def workspace_projects(authorization: Optional[str] = Header(None)):
+    import workspace
+
+    user = _workspace_user(authorization)
+    return {"status": "ok", "projects": workspace.list_projects(user)}
+
+
+@app.post("/v1/workspace/projects")
+async def workspace_create_project(payload: WorkspaceProjectCreate,
+                                  authorization: Optional[str] = Header(None)):
+    import workspace
+
+    user = _workspace_user(authorization)
+    try:
+        row = workspace.create_project(user, payload.model_dump())
+    except (ValueError, PermissionError) as exc:
+        raise HTTPException(status_code=403 if isinstance(exc, PermissionError) else 422,
+                            detail=str(exc)) from exc
+    return {"status": "ok", "project": row}
+
+
+@app.get("/v1/workspace/projects/{project_id}")
+async def workspace_project(project_id: str, authorization: Optional[str] = Header(None)):
+    import workspace
+
+    user = _workspace_user(authorization)
+    row = workspace.project(user, project_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    return {"status": "ok", "project": row}
+
+
+@app.patch("/v1/workspace/projects/{project_id}")
+async def workspace_patch_project(project_id: str, payload: WorkspaceProjectPatch,
+                                  authorization: Optional[str] = Header(None)):
+    import workspace
+
+    user = _workspace_user(authorization)
+    try:
+        row = workspace.update_project(user, project_id, payload.model_dump(exclude_unset=True))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return {"status": "ok", "project": row}
+
+
+@app.delete("/v1/workspace/projects/{project_id}")
+async def workspace_delete_project(project_id: str,
+                                   authorization: Optional[str] = Header(None)):
+    import workspace
+
+    user = _workspace_user(authorization)
+    try:
+        removed = workspace.delete_project(user, project_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    if not removed:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    return {"status": "ok"}
+
+
+@app.post("/v1/workspace/projects/{project_id}/attach")
+async def workspace_attach_reading(project_id: str, payload: AttachReadingRequest,
+                                   authorization: Optional[str] = Header(None)):
+    import workspace
+
+    user = _workspace_user(authorization)
+    row = workspace.project(user, project_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    from contract import ProjectCreate
+
+    project_ref = row.get("project_id")
+    if project_ref and projects.get(project_ref):
+        projects.save_records(project_ref, [], payload.summary)
+    else:
+        created = projects.create(ProjectCreate(
+            name=f"{row['name']} · {row.get('portfolio') or 'Portfolio'}",
+            type="custom",
+            geojson=row["geojson"],
+            bbox_area_km2=(payload.summary.get("analysis") or {}).get("bbox_area_km2"),
+            window_start=row.get("window_start"),
+            window_end=row.get("window_end"),
+            datasets=row.get("datasets") or [],
+            connectors=[],
+        ))
+        projects.save_records(created.id, [], payload.summary)
+        project_ref = created.id
+    try:
+        row = workspace.attach_reading(user, project_id, project_ref, payload.cache_key)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return {"status": "ok", "project": row, "dashboard": f"/d/{project_ref}"}
+
+
+class LeadRequest(BaseModel):
+    email: str
+    company: Optional[str] = None
+    role: Optional[str] = None
+    use_case: Optional[str] = None
+    source: str = "playbook"
+
+
+@app.post("/v1/aoi/quality")
+async def aoi_quality(payload: dict):
+    import quality
+
+    geometry = payload.get("geometry") or payload
+    return {"status": "ok", "quality": quality.aoi_quality(geometry)}
+
+
+@app.get("/v1/leads")
+async def capture_lead(payload: LeadRequest):
+    import leads
+
+    try:
+        lead = leads.add(payload.email, payload.company, payload.role,
+                         payload.use_case, payload.source)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "status": "ok",
+        "download_url": "/lead-magnet/portfolio-land-evidence-playbook.pdf",
+        "lead_id": lead["id"],
+    }
+
+
 @app.get("/v1/benchmarks")
 async def benchmark_for_point(lat: float, lon: float, year: Optional[int] = None):
     """Containing administrative unit and its land-cover composition.

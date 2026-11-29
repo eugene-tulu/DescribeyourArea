@@ -1,0 +1,20 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"id": "SITE-001", "name": "Mara North"},
+      "geometry": {"type": "Polygon", "coordinates": [[[35.00,-1.50],[35.03,-1.50],[35.03,-1.47],[35.00,-1.47],[35.00,-1.50]]]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"id": "SITE-002", "name": "Mara South"},
+      "geometry": {"type": "Polygon", "coordinates": [[[35.05,-1.55],[35.08,-1.55],[35.08,-1.52],[35.05,-1.52],[35.05,-1.55]]]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"id": "SITE-003", "name": "Mara East"},
+      "geometry": {"type": "Polygon", "coordinates": [[[35.10,-1.50],[35.13,-1.50],[35.13,-1.47],[35.10,-1.47],[35.10,-1.50]]]}
+    }
+  ]
+}

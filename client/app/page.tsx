@@ -21,6 +21,7 @@ import { trackEvent } from '@/lib/analytics';
 import { enrichObservations, type EnrichedObservation, type Observation } from '@/lib/observations';
 import { BASEMAPS, type BasemapId } from '@/lib/basemaps';
 import MapLegend, { type LegendClass } from '@/components/MapLegend';
+import LeadMagnetCard from '@/components/LeadMagnetCard';
 import { LANDCOVER_COLOURS, LANDCOVER_LABELS, LANDCOVER_NAME_TO_CODE } from '@/lib/landcover';
 import { DEM_FALLBACK, NDVI_FALLBACK, numericRange, rangeQuery } from '@/lib/mapScales';
 
@@ -250,6 +251,7 @@ interface LandcoverStats {
   // Declared explicitly: the index signature below would otherwise make this
   // `unknown`, and the arithmetic in the working panel would not type-check.
   valid_pixel_fraction?: number;
+  resolution_m?: number;
   error?: string;
   [key: string]: unknown;
 }
@@ -260,6 +262,19 @@ interface LandcoverHistoryYear {
   classes?: Record<string, number>;
   dominant_class?: string;
   dominant_percentage?: number;
+}
+
+interface AoiQuality {
+  status: string;
+  valid: boolean;
+  vertices?: number;
+  reasons?: string[];
+}
+
+interface ConfidenceRow {
+  label: string;
+  grade: 'high' | 'medium' | 'low';
+  reasons: string[];
 }
 
 interface AlertBreach {
@@ -317,6 +332,7 @@ interface LandcoverHistoryStats {
   source?: string;
   collection?: string;
   resolution_m?: number;
+  resolution_coarser_than_target?: boolean;
   window?: { start?: string; end?: string };
   requested_window?: { start?: string; end?: string };
   series?: LandcoverHistoryYear[];
@@ -734,6 +750,7 @@ function ReadingActions({
   onCsv,
   onJson,
   reportUrl,
+  onManifest,
   linkCopied,
   vegetationPending,
 }: {
@@ -743,6 +760,7 @@ function ReadingActions({
   onCsv: () => void;
   onJson: () => void;
   reportUrl?: string;
+  onManifest?: () => void;
   linkCopied?: boolean;
   vegetationPending?: boolean;
 }) {
@@ -829,6 +847,12 @@ function ReadingActions({
               <FileText className="h-3.5 w-3.5" />
               Download report (PDF)
             </a>
+          )}
+          {onManifest && (
+            <button type="button" role="menuitem" className={item} onClick={onManifest}>
+              <FileText className="h-3.5 w-3.5" />
+              Download evidence manifest
+            </button>
           )}
           {shareLink && (
             <code className="mx-2.5 mt-1.5 block truncate rounded-md border border-rule bg-void px-2 py-1 text-[0.75rem] text-ink-3">
@@ -1907,6 +1931,9 @@ export default function Home() {
   // clipboard API reports nothing, so this is the only honest confirmation.
   const [linkCopied, setLinkCopied] = useState(false);
   const [benchmark, setBenchmark] = useState<BenchmarkResponse | null>(null);
+  const [workspaceProjectId, setWorkspaceProjectId] = useState<string | null>(null);
+  const [aoiQuality, setAoiQuality] = useState<AoiQuality | null>(null);
+  const workspaceAttachRef = useRef<string>('');
   const [areaAlerts, setAreaAlerts] = useState<AlertsResponse | null>(null);
   const benchmarkKeyRef = useRef<string>('');
   const autoSeriesRef = useRef<Set<string>>(new Set());
@@ -3209,6 +3236,41 @@ export default function Home() {
     return layers;
   }, [activeCacheKey, syncKey, analysisSummary, overlayVisible, activeLayer, historyYear, aoiGeojson, layerOpacity, demStretch, ndviStretch]);
 
+  useEffect(() => {
+    if (!analysisSummary || resultPhase !== 'success' || !aoiGeojson) return;
+    const base = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
+    let cancelled = false;
+    fetch(`${base}/v1/aoi/quality`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ geometry: aoiGeojson }),
+    })
+      .then((response) => response.ok ? response.json() : null)
+      .then((body) => { if (!cancelled) setAoiQuality(body?.quality ?? null); })
+      .catch(() => { if (!cancelled) setAoiQuality(null); });
+    return () => { cancelled = true; };
+  }, [analysisSummary, resultPhase, aoiGeojson]);
+
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('workspace_project');
+    if (id) setWorkspaceProjectId(id);
+  }, []);
+
+  useEffect(() => {
+    if (!workspaceProjectId || !analysisSummary || resultPhase !== 'success') return;
+    const token = localStorage.getItem('geocontext_workspace_token');
+    if (!token) return;
+    const key = workspaceProjectId;
+    if (workspaceAttachRef.current === key) return;
+    workspaceAttachRef.current = key;
+    const base = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
+    void fetch(`${base}/v1/workspace/projects/${workspaceProjectId}/attach`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ summary: analysisSummary, cache_key: activeCacheKey }),
+    }).catch(() => undefined);
+  }, [workspaceProjectId, analysisSummary, resultPhase, activeCacheKey]);
+
   // A reading without its monthly context is only a snapshot. Rainfall and the
   // vegetation series are therefore started once automatically for a completed
   // area, rather than being an optional "build" a reader has to discover.
@@ -3341,6 +3403,47 @@ export default function Home() {
     ? `${resultWindow.start.slice(0, 10)} → ${resultWindow.end.slice(0, 10)}`
     : null;
 
+  const confidenceRows = useMemo<ConfidenceRow[]>(() => {
+    if (!analysisSummary) return [];
+    const rows: ConfidenceRow[] = [];
+    if (aoiQuality) {
+      rows.push({
+        label: 'Boundary',
+        grade: aoiQuality.valid ? 'high' : 'low',
+        reasons: aoiQuality.valid
+          ? [`Valid polygon with ${aoiQuality.vertices ?? '—'} vertices.`]
+          : (aoiQuality.reasons?.length ? aoiQuality.reasons : ['Boundary did not pass validation.']),
+      });
+    }
+    const selected = new Set(selectedDatasets);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- heterogenous summary payloads
+    const add = (id: DatasetId, label: string, payload: any, high = true, extra: string[] = []) => {
+      if (!selected.has(id)) return;
+      if (!payload || payload.status !== 'ok' || payload.error) {
+        rows.push({ label, grade: 'low', reasons: [payload?.warning || payload?.caveat || 'No usable result for this source.'] });
+        return;
+      }
+      const reasons = [...extra];
+      if (payload.warning) reasons.push(payload.warning);
+      if (payload.caveat) reasons.push(payload.caveat);
+      rows.push({ label, grade: high && reasons.length === 0 ? 'high' : 'medium',
+        reasons: reasons.length ? reasons : ['Source returned a complete result for the selected window.'] });
+    };
+    add('dem', 'Elevation', analysisSummary.dem, true,
+      analysisSummary.dem?.min_is_outlier || analysisSummary.dem?.max_is_outlier ? ['Elevation extrema are flagged as outliers.'] : []);
+    add('landcover', 'Land cover', analysisSummary.landcover,
+      (analysisSummary.landcover?.resolution_m ?? 10) <= 30,
+      (analysisSummary.landcover?.resolution_m ?? 10) > 30 ? [`Resolution is ${analysisSummary.landcover?.resolution_m} m.`] : []);
+    add('landcover_history', 'Land-cover history', analysisSummary.landcover_history,
+      !analysisSummary.landcover_history?.resolution_coarser_than_target,
+      analysisSummary.landcover_history?.resolution_coarser_than_target ? ['History had to use a coarser grid than requested.'] : []);
+    add('ndvi', 'Vegetation', analysisSummary.ndvi, true);
+    const rain = analysisSummary.rainfall;
+    const months = rain?.series?.length ?? 0;
+    add('rainfall', 'Rainfall', rain, months >= 10, months > 0 && months < 10 ? [`Only ${months} months are available in this window.`] : []);
+    return rows;
+  }, [analysisSummary, selectedDatasets, aoiQuality]);
+
   const meaningSignals = useMemo(() => {
     const items: Array<{
       label: string; value: string; note: string; rule: string;
@@ -3405,6 +3508,45 @@ export default function Home() {
     [analysisSummary?.caveats],
   );
 
+  async function downloadManifest() {
+    if (!analysisSummary) return;
+    const summaryText = JSON.stringify(analysisSummary);
+    let digest = '';
+    try {
+      const bytes = new TextEncoder().encode(summaryText);
+      const hash = await crypto.subtle.digest('SHA-256', bytes);
+      digest = Array.from(new Uint8Array(hash)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    } catch {
+      digest = 'unavailable';
+    }
+    const manifest = {
+      schema: 'geocontext.evidence-manifest.v1',
+      generated_at: new Date().toISOString(),
+      application_version: '1.22.0',
+      cache_key: activeCacheKey,
+      window: { start: startDate, end: endDate },
+      datasets: selectedDatasets,
+      area: {
+        geojson: currentGeojson(),
+        quality: aoiQuality,
+      },
+      sources: Object.fromEntries(
+        (['dem', 'landcover', 'landcover_history', 'ndvi', 'rainfall'] as DatasetId[])
+          .map((id) => {
+            const payload = analysisSummary[id as keyof Summary] as Record<string, unknown> | undefined;
+            return [id, payload ? {
+              status: payload.status, source: payload.source ?? payload.source_collection,
+              resolution_m: payload.resolution_m, window: payload.window ?? payload.requested_window,
+              warning: payload.warning, caveat: payload.caveat,
+            } : null];
+          }),
+      ),
+      confidence: confidenceRows,
+      summary_sha256: digest,
+    };
+    download('evidence-manifest.json', JSON.stringify(manifest, null, 2), 'application/json');
+  }
+
   return (
     <div className="min-h-screen bg-void text-ink">
       {/* The glow off the instrument. One radial in the signal hue, low enough
@@ -3434,8 +3576,20 @@ export default function Home() {
           </span>
 
           <a
-            href="/portfolio"
+            href="/pricing"
             className="btn btn-ghost h-8 px-3 text-[0.8125rem] sm:ml-auto"
+          >
+            Pricing
+          </a>
+          <a
+            href="/workspace"
+            className="btn btn-ghost h-8 px-3 text-[0.8125rem]"
+          >
+            Workspace
+          </a>
+          <a
+            href="/portfolio"
+            className="btn btn-ghost h-8 px-3 text-[0.8125rem]"
           >
             Portfolio
           </a>
@@ -3490,6 +3644,9 @@ export default function Home() {
             </ol>
           </div>
 
+          <div className="mt-8 max-w-[860px]">
+            <LeadMagnetCard />
+          </div>
         </section>
 
         {/* --------------------------------------------------------- workspace */}
@@ -4013,6 +4170,7 @@ export default function Home() {
                         }}
                         onCsv={() => download('monthly-series.csv', exportCsv(), 'text/csv')}
                         onJson={() => download('analysis.json', exportJson(), 'application/json')}
+                        onManifest={() => void downloadManifest()}
                         reportUrl={activeCacheKey ? `${(process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '')}/v1/report/${activeCacheKey}.pdf?window_start=${encodeURIComponent(startDate)}&window_end=${encodeURIComponent(endDate)}&product=${encodeURIComponent(rainProduct)}` : undefined}
                         vegetationPending={!!vegetationSeries && vegetationSeries.status !== 'ok'}
                       />
@@ -4211,6 +4369,25 @@ export default function Home() {
                                 {' · '}Esri 10 m
                               </p>
                             </div>
+                          )}
+                          {confidenceRows.length > 0 && (
+                            <section className="mb-7">
+                              <p className="label mb-2 text-ink-3">Confidence <span className="normal-case tracking-normal text-ink-3">· rule-based</span></p>
+                              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                {confidenceRows.map((row) => (
+                                  <div key={row.label} className="rounded-xl border border-rule bg-surface/60 p-3">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <p className="text-[0.8125rem] font-medium text-ink">{row.label}</p>
+                                      <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${
+                                        row.grade === 'high' ? 'bg-signal/10 text-signal'
+                                          : row.grade === 'medium' ? 'bg-caution/10 text-caution' : 'bg-stressed/10 text-stressed'
+                                      }`}>{row.grade}</span>
+                                    </div>
+                                    <p className="mt-1 text-[0.6875rem] leading-snug text-ink-3">{row.reasons[0]}</p>
+                                  </div>
+                                ))}
+                              </div>
+                            </section>
                           )}
                           {areaAlerts?.status === 'ok' && (
                             <section className="mb-7 rounded-xl border border-rule bg-surface/60 p-4">

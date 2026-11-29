@@ -164,7 +164,9 @@ export default function PortfolioPage() {
       <header className="sticky top-0 z-50 border-b border-rule/60 bg-void/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1300px] items-center gap-4 px-5 py-3 sm:px-8">
           <Link href="/" className="text-sm font-semibold tracking-tight">GeoContextualize</Link>
-          <Link href="/" className="btn btn-ghost ml-auto h-8 px-3 text-[0.8125rem]">Open the map</Link>
+          <Link href="/pricing" className="btn btn-ghost ml-auto h-8 px-3 text-[0.8125rem]">Pricing</Link>
+          <Link href="/workspace" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Workspace</Link>
+          <Link href="/" className="btn btn-primary h-8 px-3 text-[0.8125rem]">Open the map</Link>
         </div>
       </header>
       <main className="mx-auto max-w-[1300px] px-5 py-10 sm:px-8">
@@ -186,6 +188,17 @@ export default function PortfolioPage() {
           />
           <button type="button" className="btn btn-ghost h-9 px-3" onClick={() => input.current?.click()}>
             Choose GeoJSON
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost h-9 px-3"
+            onClick={async () => {
+              const response = await fetch('/lead-magnet/sample-portfolio.geojson');
+              const blob = await response.blob();
+              await onFile(new File([blob], 'sample-portfolio.geojson', { type: 'application/geo+json' }));
+            }}
+          >
+            Load sample
           </button>
           <span className="text-[0.8125rem] text-ink-3">{fileName ?? 'No file selected'}</span>
           <button type="button" className="btn btn-primary h-9 px-4" onClick={() => void analyse()} disabled={running || !rows.length}>

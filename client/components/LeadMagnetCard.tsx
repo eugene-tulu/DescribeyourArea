@@ -1,0 +1,93 @@
+'use client';
+
+import { useState } from 'react';
+
+interface LeadMagnetCardProps {
+  source?: string;
+  compact?: boolean;
+}
+
+export default function LeadMagnetCard({ source = 'playbook', compact = false }: LeadMagnetCardProps) {
+  const [email, setEmail] = useState('');
+  const [company, setCompany] = useState('');
+  const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const [download, setDownload] = useState<string | null>(null);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setState('sending');
+    setError(null);
+    const base = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
+    try {
+      const response = await fetch(`${base}/v1/leads`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, company: company || undefined, source }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.detail || 'Could not save your email.');
+      setDownload(body?.download_url ?? '/lead-magnet/portfolio-land-evidence-playbook.pdf');
+      setState('done');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save your email.');
+      setState('error');
+    }
+  }
+
+  return (
+    <div className={`rounded-2xl border border-signal/30 bg-signal/[0.06] ${compact ? 'p-4' : 'p-5 sm:p-6'}`}>
+      <p className="label text-signal">Free field guide</p>
+      <h2 className={`mt-1.5 font-semibold tracking-tight text-ink ${compact ? 'text-lg' : 'text-xl'}`}>
+        The portfolio land evidence playbook
+      </h2>
+      <p className="mt-2 max-w-[58ch] text-sm leading-relaxed text-ink-2">
+        Seven questions to ask before buying another map, dashboard or MRV report —
+        plus the evidence-pack checklist and a six-week pilot plan.
+      </p>
+      {state === 'done' ? (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <a
+            href={download ?? '/lead-magnet/portfolio-land-evidence-playbook.pdf'}
+            download
+            className="btn btn-primary h-9 px-4 text-[0.8125rem]"
+          >
+            Download the playbook (PDF)
+          </a>
+          <span className="text-[0.75rem] text-ink-3">Sent to {email}</span>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]">
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="Work email"
+            aria-label="Work email"
+            className="h-9 rounded-lg border border-rule bg-void/70 px-3 text-[0.8125rem] text-ink outline-none placeholder:text-ink-3 focus:border-signal"
+          />
+          <input
+            type="text"
+            value={company}
+            onChange={(event) => setCompany(event.target.value)}
+            placeholder="Organisation (optional)"
+            aria-label="Organisation"
+            className="h-9 rounded-lg border border-rule bg-void/70 px-3 text-[0.8125rem] text-ink outline-none placeholder:text-ink-3 focus:border-signal"
+          />
+          <button
+            type="submit"
+            disabled={state === 'sending'}
+            className="btn btn-primary h-9 px-4 text-[0.8125rem] font-semibold"
+          >
+            {state === 'sending' ? 'Sending…' : 'Send the playbook'}
+          </button>
+          {error && <p className="text-[0.75rem] text-bare sm:col-span-3">{error}</p>}
+          <p className="text-[0.6875rem] text-ink-3 sm:col-span-3">
+            We use your email to send the guide and occasional product notes. No spam; unsubscribe any time.
+          </p>
+        </form>
+      )}
+    </div>
+  );
+}

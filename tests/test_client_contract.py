@@ -831,3 +831,18 @@ class ReadingOutcomeContractTests(unittest.TestCase):
         page = (CLIENT_ROOT / "app" / "portfolio" / "page.tsx")
         self.assertTrue(page.exists())
         self.assertIn("FeatureCollection", page.read_text(encoding="utf-8"))
+
+
+class ProductSpineContractTests(unittest.TestCase):
+    def test_prospect_capture_replaces_a_demo_button(self):
+        page = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        magnet = (CLIENT_ROOT / "components" / "LeadMagnetCard.tsx").read_text(encoding="utf-8")
+        self.assertIn("LeadMagnetCard", page)
+        self.assertIn("/v1/leads", magnet)
+        self.assertNotIn("Book a demo", page)
+
+    def test_pricing_and_workspace_surfaces_exist(self):
+        self.assertTrue((CLIENT_ROOT / "app" / "pricing" / "page.tsx").exists())
+        self.assertTrue((CLIENT_ROOT / "app" / "workspace" / "page.tsx").exists())
+        self.assertTrue((CLIENT_ROOT / "public" / "lead-magnet" / "portfolio-land-evidence-playbook.pdf").exists())
+        self.assertTrue((CLIENT_ROOT / "public" / "lead-magnet" / "sample-portfolio.geojson").exists())
