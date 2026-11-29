@@ -3755,9 +3755,13 @@ def _change_tile_png(from_hrefs: list[str], to_hrefs: list[str], z: int, x: int,
         changed = valid & (from_array != to_array) & (to_array > 0)
         if not changed.any():
             return _TILE_TRANSPARENT_PNG
-        masked = np.ma.masked_array(to_array, mask=~changed)
+        # A single high-contrast change colour reads over imagery. Colouring by
+        # destination class made tree regrowth dark green and rangeland light
+        # green, both of which disappeared into the satellite basemap.
+        changed_class = np.ones_like(to_array, dtype="uint8")
+        masked = np.ma.masked_array(changed_class, mask=~changed)
         output = ImageData(masked[None, :, :], bounds=from_image.bounds, crs=from_image.crs)
-        return output.render(colormap=_LULC_RGBA, add_mask=True)
+        return output.render(colormap={1: (255, 122, 69, 255)}, add_mask=True)
     except Exception:
         return _TILE_TRANSPARENT_PNG
 

@@ -3288,26 +3288,14 @@ export default function Home() {
       };
     }
     if (activeLayer === 'landcover_change' && change?.status === 'ok') {
-      const destinations = new Map<string, { label: string; color: string; area: number }>();
-      for (const transition of change.transitions ?? []) {
-        const current = destinations.get(transition.to_label);
-        destinations.set(transition.to_label, {
-          label: transition.to_label,
-          color: LANDCOVER_COLOURS[String(transition.to_code)] || '#6b7280',
-          area: (current?.area ?? 0) + transition.area_km2,
-        });
-      }
-      const classes = [...destinations.values()]
-        .sort((a, b) => b.area - a.area)
-        .map((entry) => ({
-          label: entry.label,
-          color: entry.color,
-          value: `${formatNumber(entry.area, 1)} km²`,
-        }));
       return {
         title: `Land-cover change · ${change.from_year}–${change.to_year}`,
         subtitle: `${formatNumber(change.changed_pct, 1)}% changed · stable land is transparent`,
-        classes,
+        classes: [{
+          label: 'Changed cell',
+          color: '#ff7a45',
+          value: `${formatNumber(change.changed_area_km2, 1)} km²`,
+        }],
       };
     }
     return null;
