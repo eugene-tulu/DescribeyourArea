@@ -2802,7 +2802,7 @@ async def aoi_quality(payload: dict):
     return {"status": "ok", "quality": quality.aoi_quality(geometry)}
 
 
-@app.get("/v1/leads")
+@app.post("/v1/leads")
 async def capture_lead(payload: LeadRequest):
     import leads
 
