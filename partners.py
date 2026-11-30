@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import secrets
@@ -102,6 +103,40 @@ async def run(job_id: str) -> None:
             window_end=request["window_end"],
         )
         summary = result.get("summary", result) if isinstance(result, dict) else {}
+        geometry = ((request.get("geojson") or {}).get("geometry")
+                    if (request.get("geojson") or {}).get("type") == "Feature"
+                    else (request.get("geojson") or {}))
+        selected = request.get("datasets") or []
+        # A partner baseline is not complete with a single land-cover date or a
+        # rainfall module that has no stored series. The async job is exactly the
+        # place to pay those costs once, off the request path.
+        if geometry and "landcover_history" in selected:
+            try:
+                import indicators
+                from main import _feature_bbox
+                history = await indicators._compute_landcover_history(
+                    _feature_bbox({"type": "Feature", "properties": {}, "geometry": geometry}),
+                    geometry,
+                    request.get("window_start") or "2017-01-01",
+                    request.get("window_end") or datetime.now(timezone.utc).date().isoformat(),
+                )
+                summary["landcover_history"] = history
+            except Exception as exc:  # noqa: BLE001 - keep the rest of the reading
+                summary["landcover_history"] = {"status": "unavailable", "reason": type(exc).__name__}
+        if geometry and "rainfall" in selected:
+            try:
+                import rainfall
+                rain = await asyncio.to_thread(
+                    rainfall.build_and_cache,
+                    geometry,
+                    start=request.get("window_start") or "2025-01-01",
+                    source=request.get("product") or "rainfall",
+                    product=request.get("product") or "rainfall",
+                    label=None,
+                )
+                summary["rainfall"] = rain
+            except Exception as exc:  # noqa: BLE001
+                summary["rainfall"] = {"status": "unavailable", "reason": type(exc).__name__}
         _update(job_id, status="ready", summary=summary)
     except Exception as exc:  # noqa: BLE001 - report the job, never crash the API
         _update(job_id, status="failed", error=str(exc)[:500])
