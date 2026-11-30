@@ -33,6 +33,7 @@ interface WorkspaceProject {
 }
 
 interface Member { id: string; email: string; name?: string | null; role: string }
+interface ApiKey { id: string; name: string; prefix: string; created_at: string; last_used_at?: string | null }
 
 const TOKEN_KEY = 'geocontext_workspace_token';
 
@@ -58,6 +59,9 @@ export default function WorkspacePage() {
   const [inviteRole, setInviteRole] = useState('analyst');
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [inviteToken, setInviteToken] = useState<string | null>(null);
+  const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
+  const [newKeyName, setNewKeyName] = useState('R3WILD integration');
+  const [newKey, setNewKey] = useState<string | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
 
   const base = useMemo(() => (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, ''), []);
@@ -86,6 +90,9 @@ export default function WorkspacePage() {
         const membersResponse = await fetch(`${base}/v1/workspace/members`, { headers: { Authorization: `Bearer ${token}` } });
         const membersBody = await membersResponse.json().catch(() => ({}));
         if (!cancelled) setMembers(membersBody.members ?? []);
+        const keysResponse = await fetch(`${base}/v1/workspace/api-keys`, { headers: { Authorization: `Bearer ${token}` } });
+        const keysBody = await keysResponse.json().catch(() => ({}));
+        if (!cancelled) setApiKeys(keysBody.keys ?? []);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Could not load the workspace.');
@@ -221,6 +228,35 @@ export default function WorkspacePage() {
     if (response.ok) setProjects(body.projects ?? []);
   }
 
+  async function createApiKey() {
+    setError(null); setNewKey(null);
+    const response = await fetch(`${base}/v1/workspace/api-keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      body: JSON.stringify({ name: newKeyName }),
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) { setError(body?.detail || 'Could not create the API key.'); return; }
+    setNewKey(body.key.key);
+    setApiKeys((current) => [...current, body.key]);
+  }
+
+  async function revokeApiKey(id: string) {
+    const response = await fetch(`${base}/v1/workspace/api-keys/${id}`, { method: 'DELETE', headers: authHeaders });
+    if (response.ok) setApiKeys((current) => current.filter((key) => key.id !== id));
+  }
+
+  async function downloadManifest(id: string) {
+    const response = await fetch(`${base}/v1/workspace/projects/${id}/manifest`, { headers: authHeaders });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) { setError(body?.detail || 'Could not build the manifest.'); return; }
+    const blob = new Blob([JSON.stringify(body.manifest, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url; anchor.download = `evidence-manifest-${id}.json`; anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function refreshProject(id: string) {
     setError(null);
     const response = await fetch(`${base}/v1/workspace/projects/${id}/refresh`, { method: 'POST', headers: authHeaders });
@@ -342,6 +378,37 @@ export default function WorkspacePage() {
         </section>
 
         <section className="mt-4 rounded-xl border border-rule bg-surface p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="label text-ink-3">API access</p>
+            <a href="/api/docs" target="_blank" rel="noreferrer" className="text-[0.75rem] text-ink-3 underline">OpenAPI</a>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {apiKeys.map((key) => (
+              <span key={key.id} className="flex items-center gap-2 rounded-full border border-rule px-2.5 py-1 text-[0.75rem] text-ink-2">
+                {key.name} · {key.prefix}…
+                <button type="button" onClick={() => void revokeApiKey(key.id)} className="text-bare/80 hover:text-bare">revoke</button>
+              </span>
+            ))}
+            {apiKeys.length === 0 && <span className="text-[0.75rem] text-ink-3">No partner keys yet.</span>}
+          </div>
+          {(user.role === 'owner' || user.role === 'admin' || user.role === 'analyst') && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <input value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} placeholder="Key name" className="h-9 min-w-[220px] flex-1 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
+              <button type="button" onClick={() => void createApiKey()} className="btn btn-ghost h-9 px-3 text-[0.8125rem]">Create API key</button>
+            </div>
+          )}
+          {newKey && (
+            <div className="mt-2 rounded-lg border border-signal/30 bg-signal/5 p-2">
+              <p className="text-[0.6875rem] text-ink-3">Copy this key now; it is not shown again.</p>
+              <div className="mt-1 flex gap-2">
+                <code className="min-w-0 flex-1 truncate text-[0.75rem] text-ink-2">{newKey}</code>
+                <button type="button" onClick={() => navigator.clipboard?.writeText(newKey)} className="btn btn-ghost h-7 px-2 text-[0.6875rem]">Copy</button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="mt-4 rounded-xl border border-rule bg-surface p-4">
           <p className="label text-ink-3">Add sites</p>
           <form onSubmit={createProject} className="mt-3 grid gap-2 md:grid-cols-[1.1fr_1fr_auto_auto]">
             <input value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="Site name" className="h-9 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
@@ -387,6 +454,7 @@ export default function WorkspacePage() {
                   <button type="button" onClick={() => void refreshProject(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
                     {project.refresh_status === 'running' || project.refresh_status === 'queued' ? 'Checking…' : 'Check now'}
                   </button>
+                  <button type="button" onClick={() => void downloadManifest(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Manifest</button>
                 </div>
               </div>
               <div className="mt-3 grid gap-2 md:grid-cols-[1fr_auto]">

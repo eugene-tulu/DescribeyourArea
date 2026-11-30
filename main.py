@@ -2623,6 +2623,18 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class ApiKeyRequest(BaseModel):
+    name: str = "API key"
+
+
+class PartnerEvidenceRequest(BaseModel):
+    geojson: dict
+    window_start: Optional[str] = None
+    window_end: Optional[str] = None
+    datasets: Optional[list[str]] = None
+    product: str = "rainfall"
+
+
 class InviteRequest(BaseModel):
     email: str
     role: str = "analyst"
@@ -2720,6 +2732,94 @@ async def accept_invite(payload: AcceptInviteRequest):
         return workspace.accept_invite(payload.token, payload.password, payload.name)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/v1/workspace/api-keys")
+async def workspace_api_keys(authorization: Optional[str] = Header(None)):
+    import workspace
+
+    user = _workspace_user(authorization)
+    return {"status": "ok", "keys": workspace.list_api_keys(user)}
+
+
+@app.post("/v1/workspace/api-keys")
+async def workspace_create_api_key(payload: ApiKeyRequest,
+                                   authorization: Optional[str] = Header(None)):
+    import workspace
+
+    user = _workspace_user(authorization)
+    try:
+        return {"status": "ok", "key": workspace.create_api_key(user, payload.name)}
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@app.delete("/v1/workspace/api-keys/{key_id}")
+async def workspace_delete_api_key(key_id: str,
+                                   authorization: Optional[str] = Header(None)):
+    import workspace
+
+    user = _workspace_user(authorization)
+    try:
+        removed = workspace.delete_api_key(user, key_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    if not removed:
+        raise HTTPException(status_code=404, detail="API key not found.")
+    return {"status": "ok"}
+
+
+@app.post("/v1/partner/evidence", status_code=202)
+async def partner_evidence(payload: PartnerEvidenceRequest,
+                           authorization: Optional[str] = Header(None)):
+    import partners
+
+    user = _workspace_user(authorization)
+    job = partners.create(user["org"]["id"], payload.model_dump())
+    asyncio.create_task(partners.run(job["id"]))
+    return {"status": "accepted", "id": job["id"], "state": "queued"}
+
+
+@app.get("/v1/partner/evidence/{job_id}")
+async def partner_evidence_job(job_id: str,
+                               authorization: Optional[str] = Header(None)):
+    import partners
+
+    user = _workspace_user(authorization)
+    job = partners.get(user["org"]["id"], job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Evidence job not found.")
+    return {"status": "ok", "job": job}
+
+
+@app.get("/v1/partner/evidence/{job_id}/manifest")
+async def partner_evidence_manifest(job_id: str,
+                                    authorization: Optional[str] = Header(None)):
+    import hashlib
+    import json
+
+    import partners
+
+    user = _workspace_user(authorization)
+    job = partners.get(user["org"]["id"], job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Evidence job not found.")
+    if job.get("status") != "ready":
+        raise HTTPException(status_code=409, detail="Evidence is not ready yet.")
+    boundary = (job.get("request") or {}).get("geojson") or {}
+    summary = job.get("summary") or {}
+    manifest = {
+        "schema": "geocontext.partner-evidence.v1",
+        "evidence_id": job["id"],
+        "created_at": job.get("created_at"),
+        "window": {"start": (job.get("request") or {}).get("window_start"),
+                   "end": (job.get("request") or {}).get("window_end")},
+        "datasets": (job.get("request") or {}).get("datasets"),
+        "boundary_sha256": hashlib.sha256(json.dumps(boundary, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+        "summary_sha256": hashlib.sha256(json.dumps(summary, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+        "summary": summary,
+    }
+    return {"status": "ok", "manifest": manifest}
 
 
 @app.get("/v1/workspace/members")
@@ -2835,6 +2935,53 @@ async def workspace_delete_project(project_id: str,
     if not removed:
         raise HTTPException(status_code=404, detail="Project not found.")
     return {"status": "ok"}
+
+
+@app.get("/v1/workspace/projects/{project_id}/manifest")
+async def workspace_project_manifest(project_id: str,
+                                     authorization: Optional[str] = Header(None)):
+    import hashlib
+    import json
+
+    import workspace
+
+    user = _workspace_user(authorization)
+    row = workspace.project(user, project_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    summary = row.get("last_summary") or {}
+    boundary = row.get("geojson") or {}
+    boundary_hash = hashlib.sha256(
+        json.dumps(boundary, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    summary_hash = hashlib.sha256(
+        json.dumps(summary, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    manifest = {
+        "schema": "geocontext.evidence-manifest.v1",
+        "project_id": row["id"],
+        "name": row["name"],
+        "portfolio": row.get("portfolio"),
+        "version": row.get("version"),
+        "last_checked_at": row.get("last_checked_at"),
+        "window": {"start": row.get("window_start"), "end": row.get("window_end")},
+        "datasets": row.get("datasets") or [],
+        "boundary_sha256": boundary_hash,
+        "summary_sha256": summary_hash,
+        "quality": row.get("quality"),
+        "confidence": summary.get("confidence") if isinstance(summary.get("confidence"), dict) else None,
+        "sources": {
+            key: {
+                "status": (summary.get(key) or {}).get("status"),
+                "source": (summary.get(key) or {}).get("source")
+                or (summary.get(key) or {}).get("source_collection"),
+                "window": (summary.get(key) or {}).get("window"),
+            }
+            for key in ("dem", "landcover", "landcover_history", "ndvi", "rainfall")
+            if summary.get(key)
+        },
+    }
+    return {"status": "ok", "manifest": manifest}
 
 
 @app.post("/v1/workspace/projects/{project_id}/refresh")

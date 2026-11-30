@@ -35,7 +35,8 @@ def _now() -> str:
 
 
 def _empty() -> dict[str, Any]:
-    return {"orgs": {}, "users": {}, "sessions": {}, "projects": {}, "invites": {}}
+    return {"orgs": {}, "users": {}, "sessions": {}, "projects": {}, "invites": {},
+            "api_keys": {}}
 
 
 def _load() -> dict[str, Any]:
@@ -219,16 +220,25 @@ def auth_user(token: str) -> Optional[dict[str, Any]]:
     with _LOCK:
         data = _load()
         session = data["sessions"].get(_token_hash(token))
-        if not session:
-            return None
-        try:
-            if datetime.fromisoformat(session["expires_at"]) < datetime.now(timezone.utc):
+        if session:
+            try:
+                if datetime.fromisoformat(session["expires_at"]) < datetime.now(timezone.utc):
+                    return None
+            except Exception:
                 return None
-        except Exception:
+            user = data["users"].get(session["user_id"])
+            if not user:
+                return None
+            org = data["orgs"].get(user["org_id"]) or {}
+            return _user_view(user, org)
+        api_key = data.get("api_keys", {}).get(_token_hash(token))
+        if not api_key:
             return None
-        user = data["users"].get(session["user_id"])
+        user = data["users"].get(api_key["user_id"])
         if not user:
             return None
+        api_key["last_used_at"] = _now()
+        _save(data)
         org = data["orgs"].get(user["org_id"]) or {}
         return _user_view(user, org)
 
@@ -281,6 +291,45 @@ def create_project(user: dict[str, Any], payload: dict[str, Any]) -> dict[str, A
         data["projects"][project_id] = row
         _save(data)
     return row
+
+
+def create_api_key(user: dict[str, Any], name: str) -> dict[str, Any]:
+    if user.get("role") not in {"owner", "admin", "analyst"}:
+        raise PermissionError("Your role cannot create API keys.")
+    raw = "geocon_" + secrets.token_urlsafe(32)
+    key_id = f"key_{secrets.token_hex(6)}"
+    with _LOCK:
+        data = _load()
+        data.setdefault("api_keys", {})[_token_hash(raw)] = {
+            "id": key_id, "user_id": user["id"], "org_id": user["org"]["id"],
+            "name": (name or "API key")[:80], "prefix": raw[:14],
+            "created_at": _now(), "last_used_at": None,
+        }
+        _save(data)
+    return {"id": key_id, "name": name or "API key", "key": raw}
+
+
+def list_api_keys(user: dict[str, Any]) -> list[dict[str, Any]]:
+    data = _load()
+    return [
+        {"id": row["id"], "name": row["name"], "prefix": row["prefix"],
+         "created_at": row["created_at"], "last_used_at": row.get("last_used_at")}
+        for row in data.get("api_keys", {}).values()
+        if row.get("org_id") == user["org"]["id"]
+    ]
+
+
+def delete_api_key(user: dict[str, Any], key_id: str) -> bool:
+    if user.get("role") not in {"owner", "admin"}:
+        raise PermissionError("Only an owner or admin can revoke API keys.")
+    with _LOCK:
+        data = _load()
+        for token_hash, row in list(data.get("api_keys", {}).items()):
+            if row.get("id") == key_id and row.get("org_id") == user["org"]["id"]:
+                data["api_keys"].pop(token_hash, None)
+                _save(data)
+                return True
+    return False
 
 
 def raw_project(project_id: str) -> Optional[dict[str, Any]]:

@@ -3491,6 +3491,56 @@ export default function Home() {
     return items;
   }, [analysisSummary?.rainfall, vegetationSeries?.series, change]);
 
+  const evidenceVerdict = useMemo(() => {
+    if (!analysisSummary) return null;
+    const core: DatasetId[] = ['dem', 'landcover', 'ndvi', 'rainfall'];
+    const missing = core.filter((id) => {
+      const payload = analysisSummary[id as keyof Summary] as { status?: string } | undefined;
+      return selectedDatasets.includes(id) && payload?.status !== 'ok';
+    });
+    const boundaryBad = aoiQuality ? !aoiQuality.valid : false;
+    const low = confidenceRows.filter((row) => row.grade === 'low').map((row) => row.label);
+    const caveats = confidenceRows.filter((row) => row.grade === 'medium').map((row) => row.label);
+    let grade: 'defensible' | 'caveats' | 'not_yet' = 'defensible';
+    const reasons: string[] = [];
+    if (boundaryBad) {
+      grade = 'not_yet';
+      reasons.push('The boundary did not pass geometry validation.');
+    }
+    if (missing.length > 0) {
+      if (missing.includes('landcover') || missing.includes('ndvi')) grade = 'not_yet';
+      else if (grade === 'defensible') grade = 'caveats';
+      reasons.push(`No usable result from ${missing.map((id) => WORK_LABELS[id] || id).join(', ')}.`);
+    }
+    if (low.length > 0) {
+      grade = 'not_yet';
+      reasons.push(`Low confidence in ${low.join(', ')}.`);
+    }
+    if (caveats.length > 0 && grade === 'defensible') {
+      grade = 'caveats';
+      reasons.push(`Caveats remain for ${caveats.join(', ')}.`);
+    }
+    if (reasons.length === 0) {
+      reasons.push('The selected sources are complete for this window and the boundary is valid.');
+    }
+    const inspect: string[] = [];
+    for (const signal of meaningSignals) {
+      if (signal.tone === 'stressed') inspect.push(signal.label + ': ' + signal.note);
+    }
+    const change = analysisSummary.landcover_history?.change;
+    if (change?.status === 'ok' && change.changed_pct > 10) {
+      inspect.push('Large land-cover turnover: inspect the top transitions on the map.');
+    }
+    if (inspect.length === 0) inspect.push('No priority exception is flagged; review the change map at the next planning cycle.');
+    return {
+      grade,
+      title: grade === 'defensible' ? 'Defensible'
+        : grade === 'caveats' ? 'Defensible with caveats' : 'Not yet defensible',
+      reasons,
+      inspect,
+    };
+  }, [analysisSummary, selectedDatasets, aoiQuality, confidenceRows, meaningSignals]);
+
   const benchmarkTop = benchmark?.status === 'ok'
     ? landcoverEntries({ status: 'ok', classes: benchmark.landcover?.classes ?? {} } as LandcoverStats)[0] ?? null
     : null;
@@ -4308,6 +4358,33 @@ export default function Home() {
                     />
                   ) : prose ? (
                     <>
+                      {evidenceVerdict && (
+                        <section className={`mb-7 rounded-xl border p-4 sm:p-5 ${
+                          evidenceVerdict.grade === 'defensible'
+                            ? 'border-signal/35 bg-signal/[0.06]'
+                            : evidenceVerdict.grade === 'caveats'
+                              ? 'border-caution/35 bg-caution/[0.06]'
+                              : 'border-stressed/35 bg-stressed/[0.06]'
+                        }`}>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="label text-ink-3">Evidence verdict</p>
+                            <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${
+                              evidenceVerdict.grade === 'defensible' ? 'bg-signal/15 text-signal'
+                                : evidenceVerdict.grade === 'caveats' ? 'bg-caution/15 text-caution' : 'bg-stressed/15 text-stressed'
+                            }`}>{evidenceVerdict.grade.replace('_', ' ')}</span>
+                          </div>
+                          <h3 className="mt-1 text-xl font-semibold tracking-tight text-ink">{evidenceVerdict.title}</h3>
+                          <ul className="mt-2 space-y-1 text-[0.8125rem] leading-relaxed text-ink-2">
+                            {evidenceVerdict.reasons.map((reason) => <li key={reason}>· {reason}</li>)}
+                          </ul>
+                          <div className="mt-3 border-t border-current/10 pt-3">
+                            <p className="label mb-1 text-ink-3">What to inspect</p>
+                            <ul className="space-y-1 text-[0.8125rem] leading-relaxed text-ink-2">
+                              {evidenceVerdict.inspect.map((item) => <li key={item}>· {item}</li>)}
+                            </ul>
+                          </div>
+                        </section>
+                      )}
                       <div className="max-w-[68ch] text-[1.0625rem] leading-relaxed text-ink-2">
                         <h3 className="mb-2 text-sm font-semibold text-ink">Overview</h3>
                         {prose.split('\n').map((paragraph, index) => (
