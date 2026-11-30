@@ -8,6 +8,12 @@ interface WorkspaceUser {
   org: { id: string; name: string; plan: string; trial_ends?: string | null };
 }
 
+interface Feature {
+  type: 'Feature';
+  properties?: Record<string, unknown>;
+  geometry: unknown;
+}
+
 interface WorkspaceProject {
   id: string; name: string; portfolio: string; status: string;
   version: number; updated_at: string; created_at: string; owner: string;
@@ -17,7 +23,16 @@ interface WorkspaceProject {
   comments?: Array<{ id: string; text: string; by: string; at: string }>;
   project_id?: string | null; cache_key?: string | null;
   versions?: Array<{ version: number; at: string; event: string; by: string }>;
+  review_status?: string | null;
+  exception_reason?: string | null;
+  quality?: { valid?: boolean; reasons?: string[]; overlaps?: unknown[] } | null;
+  refresh_status?: string | null; refresh_error?: string | null;
+  last_checked_at?: string | null; next_check_at?: string | null;
+  last_digest?: string[] | null;
+  last_summary?: Record<string, unknown> | null;
 }
+
+interface Member { id: string; email: string; name?: string | null; role: string }
 
 const TOKEN_KEY = 'geocontext_workspace_token';
 
@@ -36,8 +51,13 @@ export default function WorkspacePage() {
   const [busy, setBusy] = useState(false);
   const [projectName, setProjectName] = useState('');
   const [portfolio, setPortfolio] = useState('My portfolio');
-  const [site, setSite] = useState<{ geojson: unknown; label: string } | null>(null);
+  const [site, setSite] = useState<{ features: Feature[]; label: string } | null>(null);
   const [commentDraft, setCommentDraft] = useState<Record<string, string>>({});
+  const [members, setMembers] = useState<Member[]>([]);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState('analyst');
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
 
   const base = useMemo(() => (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, ''), []);
@@ -46,6 +66,8 @@ export default function WorkspacePage() {
   useEffect(() => {
     const stored = localStorage.getItem(TOKEN_KEY);
     if (stored) setToken(stored);
+    const invite = new URLSearchParams(window.location.search).get('invite');
+    if (invite) setInviteToken(invite);
   }, []);
 
   useEffect(() => {
@@ -61,6 +83,9 @@ export default function WorkspacePage() {
         const list = await fetch(`${base}/v1/workspace/projects`, { headers: { Authorization: `Bearer ${token}` } });
         const listBody = await list.json();
         if (!cancelled) setProjects(listBody.projects ?? []);
+        const membersResponse = await fetch(`${base}/v1/workspace/members`, { headers: { Authorization: `Bearer ${token}` } });
+        const membersBody = await membersResponse.json().catch(() => ({}));
+        if (!cancelled) setMembers(membersBody.members ?? []);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Could not load the workspace.');
@@ -94,15 +119,59 @@ export default function WorkspacePage() {
     } finally { setBusy(false); }
   }
 
+  async function acceptInvite(event: React.FormEvent) {
+    event.preventDefault();
+    if (!inviteToken) return;
+    setBusy(true); setError(null);
+    try {
+      const response = await fetch(`${base}/v1/auth/accept-invite`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: inviteToken, password, name }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.detail || 'Could not accept the invitation.');
+      localStorage.setItem(TOKEN_KEY, body.token);
+      setToken(body.token); setUser(body.user); setPassword(''); setInviteToken(null);
+      window.history.replaceState({}, '', '/workspace');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not accept the invitation.'); }
+    finally { setBusy(false); }
+  }
+
+  async function sendInvite() {
+    setError(null); setInviteLink(null);
+    try {
+      const response = await fetch(`${base}/v1/workspace/invites`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.detail || 'Could not create the invitation.');
+      setInviteLink(window.location.origin + body.invite.invite_url);
+      setInviteEmail('');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not create the invitation.'); }
+  }
+
+  async function signOut() {
+    await fetch(`${base}/v1/auth/logout`, { method: 'POST', headers: authHeaders }).catch(() => undefined);
+    localStorage.removeItem(TOKEN_KEY);
+    setToken(null);
+  }
+
   async function onSite(file: File) {
     setError(null);
     try {
       const parsed = JSON.parse(await file.text());
-      const geometry = parsed?.type === 'Feature' ? parsed.geometry
-        : parsed?.type === 'FeatureCollection' ? parsed.features?.[0]?.geometry
-          : parsed?.type ? parsed : null;
-      if (!geometry) throw new Error('Upload a GeoJSON polygon or a feature with a polygon.');
-      setSite({ geojson: { type: 'Feature', properties: {}, geometry }, label: file.name });
+      const features: Feature[] = parsed?.type === 'FeatureCollection'
+        ? (parsed.features ?? [])
+        : parsed?.type === 'Feature'
+          ? [parsed]
+          : parsed?.type ? [{ type: 'Feature', properties: {}, geometry: parsed }] : [];
+      if (!features.length || features.some((feature) => !feature.geometry)) {
+        throw new Error('Upload a GeoJSON polygon or a FeatureCollection of polygons.');
+      }
+      setSite({ features, label: file.name });
       if (!projectName) setProjectName(file.name.replace(/\.(geojson|json)$/i, ''));
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not read that file.'); }
   }
@@ -114,19 +183,22 @@ export default function WorkspacePage() {
     const end = new Date();
     const start = new Date(end); start.setFullYear(start.getFullYear() - 1);
     try {
-      const response = await fetch(`${base}/v1/workspace/projects`, {
+      const response = await fetch(`${base}/v1/workspace/portfolios/import`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
-          name: projectName || 'Untitled site', portfolio,
-          geojson: site.geojson,
+          portfolio: portfolio || 'My portfolio',
+          geojson: { type: 'FeatureCollection', features: site.features },
           window_start: iso(start), window_end: iso(end),
           datasets: ['dem', 'landcover', 'landcover_history', 'ndvi', 'rainfall'],
         }),
       });
       const body = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(body?.detail || 'Could not create the site.');
-      setProjects((current) => [body.project, ...current]);
+      if (!response.ok) throw new Error(body?.detail || 'Could not create the portfolio.');
+      setProjects((current) => [...(body.created ?? []), ...current]);
+      if ((body.rejected ?? []).length) {
+        setError(`${body.rejected.length} site(s) were rejected: ${body.rejected[0].reasons?.join(' ')}`);
+      }
       setProjectName(''); setSite(null);
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not create the site.'); }
     finally { setBusy(false); }
@@ -143,6 +215,27 @@ export default function WorkspacePage() {
     setProjects((current) => current.map((row) => row.id === id ? body.project : row));
   }
 
+  async function reloadProjects() {
+    const response = await fetch(`${base}/v1/workspace/projects`, { headers: authHeaders });
+    const body = await response.json().catch(() => ({}));
+    if (response.ok) setProjects(body.projects ?? []);
+  }
+
+  async function refreshProject(id: string) {
+    setError(null);
+    const response = await fetch(`${base}/v1/workspace/projects/${id}/refresh`, { method: 'POST', headers: authHeaders });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) { setError(body?.detail || 'Could not start the refresh.'); return; }
+    setProjects((current) => current.map((row) => row.id === id ? { ...row, refresh_status: 'queued' } : row));
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      await reloadProjects();
+      const current = await fetch(`${base}/v1/workspace/projects/${id}`, { headers: authHeaders }).then((r) => r.json()).catch(() => null);
+      const state = current?.project?.refresh_status;
+      if (state === 'ready' || state === 'failed') break;
+    }
+  }
+
   function areaHref(project: WorkspaceProject) {
     const geometry = (project.geojson as { geometry?: unknown; coordinates?: unknown })?.geometry
       ?? project.geojson;
@@ -156,11 +249,20 @@ export default function WorkspacePage() {
           <Link href="/" className="text-sm font-semibold">GeoContextualize</Link>
           <p className="label mt-8 text-signal">Workspace</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight">
-            {mode === 'login' ? 'Sign in to your workspace' : 'Create your organisation'}
+            {inviteToken ? 'Accept the invitation' : mode === 'login' ? 'Sign in to your workspace' : 'Create your organisation'}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-ink-3">
-            Named sites, versions, notes and watches. Reading the map stays free.
+            {inviteToken ? 'Set a password to join your team.' : 'Named sites, versions, notes and watches. Reading the map stays free.'}
           </p>
+          {inviteToken ? (
+            <form onSubmit={acceptInvite} className="mt-6 space-y-3">
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className="h-10 w-full rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} placeholder="Choose a password" className="h-10 w-full rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
+              {error && <p className="text-[0.8125rem] text-bare">{error}</p>}
+              <button type="submit" disabled={busy} className="btn btn-primary h-10 w-full">{busy ? 'Joining…' : 'Join workspace'}</button>
+            </form>
+          ) : (
+          <>
           <form onSubmit={authenticate} className="mt-6 space-y-3">
             {mode === 'register' && (
               <>
@@ -178,6 +280,8 @@ export default function WorkspacePage() {
           <button type="button" onClick={() => setMode(mode === 'login' ? 'register' : 'login')} className="mt-4 text-[0.8125rem] text-ink-3 underline">
             {mode === 'login' ? 'Create an organisation' : 'I already have an account'}
           </button>
+          </>
+          )}
         </div>
       </div>
     );
@@ -192,7 +296,7 @@ export default function WorkspacePage() {
           <a href="/api/docs" target="_blank" rel="noreferrer" className="btn btn-ghost ml-auto h-8 px-3 text-[0.8125rem]">API</a>
           <Link href="/portfolio" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Portfolio</Link>
           <Link href="/" className="btn btn-primary h-8 px-3 text-[0.8125rem]">Open the map</Link>
-          <button type="button" onClick={() => { localStorage.removeItem(TOKEN_KEY); setToken(null); }} className="text-[0.75rem] text-ink-3 underline">Sign out</button>
+          <button type="button" onClick={() => void signOut()} className="text-[0.75rem] text-ink-3 underline">Sign out</button>
         </div>
       </header>
       <main className="mx-auto max-w-[1300px] px-5 py-9 sm:px-8">
@@ -207,13 +311,44 @@ export default function WorkspacePage() {
         {error && <p className="mt-4 rounded-lg border border-stressed/40 bg-stressed/10 p-3 text-sm text-stressed">{error}</p>}
 
         <section className="mt-8 rounded-xl border border-rule bg-surface p-4">
-          <p className="label text-ink-3">Add a site</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="label text-ink-3">Team</p>
+            <span className="text-[0.75rem] text-ink-3">{members.length} member{members.length === 1 ? '' : 's'}</span>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {members.map((member) => (
+              <span key={member.id} className="rounded-full border border-rule px-2.5 py-1 text-[0.75rem] text-ink-2">
+                {member.name || member.email} · {member.role}
+              </span>
+            ))}
+          </div>
+          {(user.role === 'owner' || user.role === 'admin') && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <input value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="colleague@example.com" className="h-9 min-w-[220px] flex-1 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
+              <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value)} className="h-9 rounded-lg border border-rule bg-raised px-2 text-sm text-ink-2">
+                <option value="analyst">Analyst</option>
+                <option value="viewer">Viewer</option>
+                <option value="admin">Admin</option>
+              </select>
+              <button type="button" onClick={() => void sendInvite()} className="btn btn-ghost h-9 px-3 text-[0.8125rem]">Create invite link</button>
+            </div>
+          )}
+          {inviteLink && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-signal/30 bg-signal/5 p-2">
+              <code className="min-w-0 flex-1 truncate text-[0.75rem] text-ink-2">{inviteLink}</code>
+              <button type="button" onClick={() => navigator.clipboard?.writeText(inviteLink)} className="btn btn-ghost h-7 px-2 text-[0.6875rem]">Copy</button>
+            </div>
+          )}
+        </section>
+
+        <section className="mt-4 rounded-xl border border-rule bg-surface p-4">
+          <p className="label text-ink-3">Add sites</p>
           <form onSubmit={createProject} className="mt-3 grid gap-2 md:grid-cols-[1.1fr_1fr_auto_auto]">
             <input value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="Site name" className="h-9 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
             <input value={portfolio} onChange={(e) => setPortfolio(e.target.value)} placeholder="Portfolio" className="h-9 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
             <input ref={input} type="file" accept=".geojson,.json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void onSite(file); }} />
-            <button type="button" onClick={() => input.current?.click()} className="btn btn-ghost h-9 px-3 text-[0.8125rem]">{site?.label ?? 'Choose polygon'}</button>
-            <button type="submit" disabled={busy || !site} className="btn btn-primary h-9 px-4 text-[0.8125rem]">Add site</button>
+            <button type="button" onClick={() => input.current?.click()} className="btn btn-ghost h-9 px-3 text-[0.8125rem]">{site ? `${site.features.length} site${site.features.length === 1 ? '' : 's'} · ${site.label}` : 'Choose portfolio'}</button>
+            <button type="submit" disabled={busy || !site} className="btn btn-primary h-9 px-4 text-[0.8125rem]">Add portfolio</button>
           </form>
         </section>
 
@@ -225,10 +360,19 @@ export default function WorkspacePage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-semibold text-ink">{project.name}</h2>
                     <span className="rounded-full border border-rule px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] text-ink-3">{project.status}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${
+                      project.review_status === 'needs_review' ? 'bg-caution/10 text-caution'
+                        : project.review_status === 'resolved' ? 'bg-signal/10 text-signal' : 'bg-surface text-ink-3'
+                    }`}>{project.review_status ?? 'clear'}</span>
                     {project.watch?.enabled && <span className="rounded-full bg-signal/10 px-2 py-0.5 text-[0.625rem] text-signal">watching</span>}
+                    {project.quality?.reasons?.length ? (
+                      <span title={project.quality?.reasons?.join(' ')} className="rounded-full bg-caution/10 px-2 py-0.5 text-[0.625rem] text-caution">QC</span>
+                    ) : null}
                   </div>
                   <p className="mt-1 text-[0.75rem] text-ink-3">
                     {project.portfolio} · v{project.version} · updated {project.updated_at.slice(0, 10)} · {project.owner}
+                    {project.last_checked_at ? ` · checked ${project.last_checked_at.slice(0, 10)}` : ''}
+                    {project.refresh_status && project.refresh_status !== 'ready' ? ` · ${project.refresh_status}` : ''}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -236,6 +380,12 @@ export default function WorkspacePage() {
                   {project.project_id && <Link href={`/d/${project.project_id}`} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Open dashboard</Link>}
                   <button type="button" onClick={() => void patchProject(project.id, { watch: { enabled: !project.watch?.enabled } })} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
                     {project.watch?.enabled ? 'Stop watching' : 'Watch'}
+                  </button>
+                  <button type="button" onClick={() => void patchProject(project.id, { review_status: project.review_status === 'resolved' ? 'clear' : 'resolved' })} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
+                    {project.review_status === 'resolved' ? 'Reopen' : 'Resolve'}
+                  </button>
+                  <button type="button" onClick={() => void refreshProject(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
+                    {project.refresh_status === 'running' || project.refresh_status === 'queued' ? 'Checking…' : 'Check now'}
                   </button>
                 </div>
               </div>
@@ -259,6 +409,11 @@ export default function WorkspacePage() {
                   Add note
                 </button>
               </div>
+              {(project.last_digest?.length ?? 0) > 0 && (
+                <ul className="mt-3 space-y-1 border-t border-rule/70 pt-3 text-[0.75rem] text-caution">
+                  {project.last_digest?.slice(0, 4).map((line) => <li key={line}>· {line}</li>)}
+                </ul>
+              )}
               {(project.comments?.length ?? 0) > 0 && (
                 <ul className="mt-3 space-y-1.5 border-t border-rule/70 pt-3 text-[0.8125rem] text-ink-2">
                   {project.comments?.slice(-3).map((comment) => (

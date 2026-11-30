@@ -2623,6 +2623,17 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class InviteRequest(BaseModel):
+    email: str
+    role: str = "analyst"
+
+
+class AcceptInviteRequest(BaseModel):
+    token: str
+    password: str
+    name: Optional[str] = None
+
+
 class WorkspaceProjectCreate(BaseModel):
     name: str
     portfolio: Optional[str] = None
@@ -2638,6 +2649,16 @@ class WorkspaceProjectPatch(BaseModel):
     status: Optional[str] = None
     comment: Optional[str] = None
     watch: Optional[dict] = None
+    datasets: Optional[list[str]] = None
+    review_status: Optional[str] = None
+    exception_reason: Optional[str] = None
+
+
+class WorkspacePortfolioCreate(BaseModel):
+    portfolio: str
+    geojson: dict
+    window_start: Optional[str] = None
+    window_end: Optional[str] = None
     datasets: Optional[list[str]] = None
 
 
@@ -2682,6 +2703,46 @@ async def login_account(payload: LoginRequest):
         raise HTTPException(status_code=401, detail=str(exc)) from exc
 
 
+@app.post("/v1/auth/logout")
+async def logout_account(authorization: Optional[str] = Header(None)):
+    import workspace
+
+    token = _bearer(authorization) or ""
+    workspace.logout(token)
+    return {"status": "ok"}
+
+
+@app.post("/v1/auth/accept-invite")
+async def accept_invite(payload: AcceptInviteRequest):
+    import workspace
+
+    try:
+        return workspace.accept_invite(payload.token, payload.password, payload.name)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/v1/workspace/members")
+async def workspace_members(authorization: Optional[str] = Header(None)):
+    import workspace
+
+    user = _workspace_user(authorization)
+    return {"status": "ok", "members": workspace.members(user)}
+
+
+@app.post("/v1/workspace/invites")
+async def workspace_invite(payload: InviteRequest,
+                           authorization: Optional[str] = Header(None)):
+    import workspace
+
+    user = _workspace_user(authorization)
+    try:
+        return {"status": "ok", "invite": workspace.invite(user, payload.email, payload.role)}
+    except (ValueError, PermissionError) as exc:
+        raise HTTPException(status_code=403 if isinstance(exc, PermissionError) else 422,
+                            detail=str(exc)) from exc
+
+
 @app.get("/v1/auth/me")
 async def account_me(authorization: Optional[str] = Header(None)):
     import workspace
@@ -2709,6 +2770,30 @@ async def workspace_create_project(payload: WorkspaceProjectCreate,
         raise HTTPException(status_code=403 if isinstance(exc, PermissionError) else 422,
                             detail=str(exc)) from exc
     return {"status": "ok", "project": row}
+
+
+@app.post("/v1/workspace/portfolios/import")
+async def workspace_import_portfolio(payload: WorkspacePortfolioCreate,
+                                     authorization: Optional[str] = Header(None)):
+    import workspace
+
+    user = _workspace_user(authorization)
+    geojson = payload.geojson or {}
+    if geojson.get("type") != "FeatureCollection":
+        raise HTTPException(status_code=422, detail="Upload a GeoJSON FeatureCollection.")
+    try:
+        result = workspace.create_portfolio(user, {
+            "features": geojson.get("features") or [],
+            "portfolio": payload.portfolio,
+            "window_start": payload.window_start,
+            "window_end": payload.window_end,
+            "datasets": payload.datasets,
+        })
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"status": "ok", **result}
 
 
 @app.get("/v1/workspace/projects/{project_id}")
@@ -2750,6 +2835,23 @@ async def workspace_delete_project(project_id: str,
     if not removed:
         raise HTTPException(status_code=404, detail="Project not found.")
     return {"status": "ok"}
+
+
+@app.post("/v1/workspace/projects/{project_id}/refresh")
+async def workspace_refresh_project(project_id: str,
+                                    authorization: Optional[str] = Header(None)):
+    import refresh
+    import workspace
+
+    user = _workspace_user(authorization)
+    row = workspace.project(user, project_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    if user.get("role") not in {"owner", "admin", "analyst"}:
+        raise HTTPException(status_code=403, detail="Your role is read-only.")
+    workspace.set_refresh_state(project_id, "queued")
+    asyncio.create_task(refresh.refresh_project(project_id))
+    return {"status": "ok", "state": "queued"}
 
 
 @app.post("/v1/workspace/projects/{project_id}/attach")

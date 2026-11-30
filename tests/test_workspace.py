@@ -48,3 +48,17 @@ class WorkspaceTests(unittest.TestCase):
         workspace.register("owner@example.com", "password123", "Owner", "Org")
         with self.assertRaises(ValueError):
             workspace.login("owner@example.com", "wrong-password")
+
+    def test_portfolio_import_flags_overlap_and_keeps_sites(self):
+        account = workspace.register("owner@example.com", "password123", "Owner", "Org")
+        user = workspace.auth_user(account["token"])
+        features = [
+            {"type": "Feature", "properties": {"name": "A"},
+             "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]]}},
+            {"type": "Feature", "properties": {"name": "B"},
+             "geometry": {"type": "Polygon", "coordinates": [[[0.5, 0.5], [1.5, 0.5], [1.5, 1.5], [0.5, 1.5], [0.5, 0.5]]]}},
+        ]
+        result = workspace.create_portfolio(user, {"features": features, "portfolio": "Test"})
+        self.assertEqual(len(result["created"]), 2)
+        self.assertEqual(result["quality"]["overlapping"], 2)
+        self.assertTrue(result["created"][0]["quality"]["reasons"])

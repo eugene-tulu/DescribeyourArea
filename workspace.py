@@ -35,7 +35,7 @@ def _now() -> str:
 
 
 def _empty() -> dict[str, Any]:
-    return {"orgs": {}, "users": {}, "sessions": {}, "projects": {}}
+    return {"orgs": {}, "users": {}, "sessions": {}, "projects": {}, "invites": {}}
 
 
 def _load() -> dict[str, Any]:
@@ -137,6 +137,82 @@ def login(email: str, password: str) -> dict[str, Any]:
         return {"token": token, "user": _user_view(user, org)}
 
 
+def logout(token: str) -> None:
+    with _LOCK:
+        data = _load()
+        data["sessions"].pop(_token_hash(token), None)
+        _save(data)
+
+
+def members(user: dict[str, Any]) -> list[dict[str, Any]]:
+    data = _load()
+    return [
+        {"id": row["id"], "email": row["email"], "name": row.get("name"),
+         "role": row["role"], "created_at": row.get("created_at")}
+        for row in data["users"].values()
+        if row.get("org_id") == user["org"]["id"]
+    ]
+
+
+def invite(user: dict[str, Any], email: str, role: str) -> dict[str, Any]:
+    if user.get("role") not in {"owner", "admin"}:
+        raise PermissionError("Only an owner or admin can invite people.")
+    email = (email or "").strip().lower()
+    if not _EMAIL.match(email):
+        raise ValueError("Enter a valid email address.")
+    if role not in _ROLES or role == "owner":
+        raise ValueError("Choose analyst, viewer or admin.")
+    with _LOCK:
+        data = _load()
+        if any(row.get("email") == email and row.get("org_id") == user["org"]["id"]
+               for row in data["users"].values()):
+            raise ValueError("That person is already in your organisation.")
+        token = secrets.token_urlsafe(24)
+        data.setdefault("invites", {})[_token_hash(token)] = {
+            "org_id": user["org"]["id"], "email": email, "role": role,
+            "invited_by": user["email"], "created_at": _now(),
+            "expires_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
+        }
+        _save(data)
+    return {"token": token, "email": email, "role": role,
+            "invite_url": f"/workspace?invite={token}"}
+
+
+def accept_invite(token: str, password: str, name: Optional[str]) -> dict[str, Any]:
+    if len(password or "") < 8:
+        raise ValueError("Use a password of at least 8 characters.")
+    with _LOCK:
+        data = _load()
+        key = _token_hash(token or "")
+        invite = data.get("invites", {}).get(key)
+        if not invite:
+            raise ValueError("This invitation is invalid or has already been used.")
+        try:
+            if datetime.fromisoformat(invite["expires_at"]) < datetime.now(timezone.utc):
+                raise ValueError("This invitation has expired.")
+        except ValueError:
+            raise
+        org = data["orgs"].get(invite["org_id"])
+        if not org:
+            raise ValueError("The organisation no longer exists.")
+        user_id = f"usr_{secrets.token_hex(8)}"
+        salt = secrets.token_bytes(16)
+        data["users"][user_id] = {
+            "id": user_id, "org_id": org["id"], "email": invite["email"],
+            "name": (name or "").strip()[:120] or None, "role": invite["role"],
+            "salt": salt.hex(), "password": _hash_password(password, salt),
+            "created_at": _now(),
+        }
+        data["invites"].pop(key, None)
+        raw_token = secrets.token_urlsafe(32)
+        data["sessions"][_token_hash(raw_token)] = {
+            "user_id": user_id, "created_at": _now(),
+            "expires_at": (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+        }
+        _save(data)
+        return {"token": raw_token, "user": _user_view(data["users"][user_id], org)}
+
+
 def auth_user(token: str) -> Optional[dict[str, Any]]:
     if not token:
         return None
@@ -189,6 +265,9 @@ def create_project(user: dict[str, Any], payload: dict[str, Any]) -> dict[str, A
         "window_end": payload.get("window_end"),
         "datasets": payload.get("datasets") or ["dem", "landcover", "landcover_history", "ndvi", "rainfall"],
         "watch": {"enabled": False, "email": user["email"], "rules": "rainfall,vegetation,landcover"},
+        "quality": payload.get("quality"),
+        "review_status": "clear",
+        "exception_reason": None,
         "version": 1,
         "comments": [],
         "cache_key": None,
@@ -202,6 +281,124 @@ def create_project(user: dict[str, Any], payload: dict[str, Any]) -> dict[str, A
         data["projects"][project_id] = row
         _save(data)
     return row
+
+
+def raw_project(project_id: str) -> Optional[dict[str, Any]]:
+    data = _load()
+    return data["projects"].get(project_id)
+
+
+def due_watches(limit: int = 3) -> list[dict[str, Any]]:
+    now = datetime.now(timezone.utc)
+    due = []
+    for row in _load()["projects"].values():
+        watch = row.get("watch") or {}
+        if not watch.get("enabled"):
+            continue
+        next_check = watch.get("next_check_at")
+        try:
+            stale = not next_check or datetime.fromisoformat(next_check) <= now
+        except Exception:
+            stale = True
+        if stale:
+            due.append(row)
+    due.sort(key=lambda row: row.get("updated_at", ""))
+    return due[:limit]
+
+
+def set_refresh_state(project_id: str, status: str, reason: Optional[str] = None) -> None:
+    with _LOCK:
+        data = _load()
+        row = data["projects"].get(project_id)
+        if not row:
+            return
+        row["refresh_status"] = status
+        row["refresh_error"] = reason
+        row["updated_at"] = _now()
+        _save(data)
+
+
+def record_refresh(project_id: str, summary: dict) -> Optional[dict[str, Any]]:
+    """Store a refreshed reading and the changes since the prior one."""
+    with _LOCK:
+        data = _load()
+        row = data["projects"].get(project_id)
+        if not row:
+            return None
+        previous = row.get("last_summary") or {}
+        changes: list[str] = []
+        def value(payload, key, default=None):
+            return (payload or {}).get(key, default)
+        old_rain = (previous.get("rainfall") or {}).get("summary") or {}
+        new_rain = (summary.get("rainfall") or {}).get("summary") or {}
+        old_anom = old_rain.get("latest_anomaly_pct")
+        new_anom = new_rain.get("latest_anomaly_pct")
+        if old_anom is not None and new_anom is not None and abs(new_anom - old_anom) >= 5:
+            changes.append(f"Rainfall anomaly moved from {old_anom:.1f}% to {new_anom:.1f}%.")
+        old_ndvi = (previous.get("ndvi") or {}).get("mean")
+        new_ndvi = (summary.get("ndvi") or {}).get("mean")
+        if old_ndvi is not None and new_ndvi is not None and abs(new_ndvi - old_ndvi) >= 0.02:
+            changes.append(f"Mean NDVI moved from {old_ndvi:.2f} to {new_ndvi:.2f}.")
+        old_change = ((previous.get("landcover_history") or {}).get("change") or {}).get("changed_pct")
+        new_change = ((summary.get("landcover_history") or {}).get("change") or {}).get("changed_pct")
+        if old_change is not None and new_change is not None and abs(new_change - old_change) >= 1:
+            changes.append(f"Land-cover change moved from {old_change:.1f}% to {new_change:.1f}%.")
+        for indicator, label in (("rainfall", "Rainfall"), ("ndvi", "Vegetation")):
+            if (summary.get(indicator) or {}).get("status") not in (None, "ok"):
+                changes.append(f"{label} is unavailable in the refresh.")
+        now = _now()
+        row["previous_summary"] = previous
+        row["last_summary"] = summary
+        row["refresh_status"] = "ready"
+        row["refresh_error"] = None
+        row["last_checked_at"] = now
+        row["last_digest"] = changes
+        row["next_check_at"] = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+        row["review_status"] = "needs_review" if changes else "clear"
+        row["version"] = int(row.get("version", 1)) + 1
+        row["updated_at"] = now
+        row.setdefault("versions", []).append({
+            "version": row["version"], "at": now, "event": "refreshed",
+            "by": "scheduler", "changes": changes,
+        })
+        if isinstance(row.get("watch"), dict):
+            row["watch"]["last_checked_at"] = now
+            row["watch"]["next_check_at"] = row["next_check_at"]
+        data["projects"][project_id] = row
+        _save(data)
+        return row
+
+
+def create_portfolio(user: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    """Create many sites at once, with portfolio-level quality checks."""
+    if not _can_write(user):
+        raise PermissionError("Your role is read-only.")
+    features = payload.get("features")
+    if not isinstance(features, list) or not features:
+        raise ValueError("Upload a FeatureCollection with at least one site.")
+    import quality
+
+    report = quality.portfolio_quality(features)
+    created = []
+    rejected = []
+    for index, feature in enumerate(features):
+        row = report["features"][index]
+        if not row["valid"]:
+            rejected.append({"index": index, "name": row["name"], "reasons": row["reasons"]})
+            continue
+        created.append(create_project(user, {
+            "name": row["name"],
+            "portfolio": payload.get("portfolio"),
+            "geojson": {"type": "Feature", "properties": feature.get("properties") or {},
+                        "geometry": feature.get("geometry")},
+            "window_start": payload.get("window_start"),
+            "window_end": payload.get("window_end"),
+            "datasets": payload.get("datasets"),
+            "quality": {"valid": row["valid"], "reasons": row["reasons"],
+                        "overlaps": row["overlaps"]},
+        }))
+    return {"created": created, "rejected": rejected, "quality": report,
+            "portfolio": payload.get("portfolio") or "My portfolio"}
 
 
 def project(user: dict[str, Any], project_id: str) -> Optional[dict[str, Any]]:
@@ -221,13 +418,16 @@ def update_project(user: dict[str, Any], project_id: str, patch: dict[str, Any])
         raise PermissionError("Your role is read-only.")
     now = _now()
     changed = False
-    for field in ("name", "portfolio", "status", "window_start", "window_end", "datasets"):
+    for field in ("name", "portfolio", "status", "window_start", "window_end", "datasets",
+                  "review_status", "exception_reason"):
         if field in patch and patch[field] is not None:
             row[field] = patch[field]
             changed = True
     if "watch" in patch:
         watch = row.get("watch") or {}
         watch.update(patch["watch"] or {})
+        if watch.get("enabled") and not watch.get("next_check_at"):
+            watch["next_check_at"] = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
         row["watch"] = watch
         changed = True
     if patch.get("comment"):

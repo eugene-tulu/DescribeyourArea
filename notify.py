@@ -172,6 +172,27 @@ def send_email(message: dict, timeout: float = DEFAULT_TIMEOUT) -> int:
     return sent
 
 
+def send_email_to(recipient: str, subject: str, body: str,
+                  timeout: float = DEFAULT_TIMEOUT) -> bool:
+    """Send one deliberately addressed message, not a broadcast."""
+    if not recipient or not (os.getenv("AGENTMAIL_API_KEY") or "").strip() \
+            or not (os.getenv("AGENTMAIL_INBOX_ID") or "").strip():
+        return False
+    payload = {"to": recipient, "subject": subject, "text": body}
+    request = urllib.request.Request(
+        _agentmail_endpoint(),
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "authorization": f"Bearer {(os.getenv('AGENTMAIL_API_KEY') or '').strip()}",
+            "content-type": "application/json",
+            "user-agent": USER_AGENT,
+        },
+    )
+    with urllib.request.urlopen(request, timeout=timeout):  # noqa: S310 - fixed host
+        pass
+    return True
+
+
 def dispatch(
     message: dict,
     channels: Optional[tuple[Callable[..., Any], ...]] = None,

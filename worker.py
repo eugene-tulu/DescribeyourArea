@@ -161,6 +161,10 @@ def run_forever(
                     not in ("0", "false", "no", "off", ""))
     refresh_seconds = float(os.getenv("CHIRPS_STORE_REFRESH_SECONDS", "21600"))
     last_refresh = time.monotonic()
+    workspace_refresh = (os.getenv("WORKSPACE_AUTO_REFRESH", "1").strip().lower()
+                         not in ("0", "false", "no", "off", ""))
+    workspace_refresh_every = float(os.getenv("WORKSPACE_REFRESH_SECONDS", "1800"))
+    last_workspace_refresh = 0.0
 
     with worker_lock() as acquired:
         if not acquired:
@@ -175,6 +179,16 @@ def run_forever(
                 idle_failures = 0
                 for key in ("processed", "ready", "failed", "alerts", "skipped"):
                     totals[key] += outcome.get(key, 0)
+                if workspace_refresh and time.monotonic() - last_workspace_refresh >= workspace_refresh_every:
+                    last_workspace_refresh = time.monotonic()
+                    try:
+                        import refresh
+                        refreshed = refresh.refresh_due_sync(limit=1)
+                        if refreshed and progress:
+                            progress(f"Refreshed workspace project {refreshed[0].get('name')}")
+                    except Exception as exc:  # noqa: BLE001 - a bad project must not stop the queue
+                        if progress:
+                            progress(f"Workspace refresh skipped: {type(exc).__name__}")
             except Exception as exc:  # noqa: BLE001 - an environment failure
                 idle_failures += 1
                 if progress:
