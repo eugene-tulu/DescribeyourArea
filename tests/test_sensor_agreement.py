@@ -23,6 +23,9 @@ AOI = {
 
 
 def _network() -> bool:
+    import os
+    if os.getenv("RUN_NETWORK_TESTS") != "1":
+        return False
     try:
         import pystac_client
 
@@ -35,6 +38,8 @@ def _network() -> bool:
 
 
 AVAILABLE = _network()
+
+pytestmark = __import__("pytest").mark.network
 
 
 @unittest.skipUnless(AVAILABLE, "Planetary Computer is unreachable")

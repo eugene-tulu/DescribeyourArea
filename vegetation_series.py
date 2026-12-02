@@ -291,7 +291,8 @@ def plan(bbox_area_km2: float, start: str = "2010-01-01", end: Optional[str] = N
     landsat_reads = len([m for m in _month_range(start[:7] + "-01", baseline_start[:7] + "-01") if _needs_landsat(m)])
     # Landsat pre-2000 months cost one scene read each (red + nir + qa_pixel),
     # so feed them into the estimate instead of silently understating it.
-    seconds = estimate_seconds(reads) + (landsat_reads * SECONDS_PER_READ / 2.0 if landsat_reads else 0.0)
+    seconds = int(round(estimate_seconds(reads)
+                        + (landsat_reads * SECONDS_PER_READ / 2.0 if landsat_reads else 0.0)))
     uses_landsat = start[:10] < "2000-02"
     source = ("MODIS MOD13Q1 (250 m, 16-day) + Landsat (30 m) pre-2000 via Planetary Computer"
               if uses_landsat else

@@ -165,7 +165,7 @@ class CacheContractTests(unittest.TestCase):
         )
         self.assertEqual(context["status"], "not_computed")
         self.assertEqual(context["reason"], "no_precomputed_series")
-        self.assertIn("20 seconds", context["message"])
+        self.assertIn("requested reading is complete", context["message"])
 
     def test_context_returns_a_cached_series(self):
         geom = {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]]}
@@ -237,6 +237,8 @@ class CellSelectionTests(unittest.TestCase):
 
 
 class RealEra5Tests(unittest.TestCase):
+    pytestmark = __import__("pytest").mark.network
+
     """Live checks against the public ERA5 store. Skipped when offline."""
 
     AOI = {"type": "Polygon",

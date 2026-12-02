@@ -169,3 +169,18 @@ limits.
 
 See [DEPLOYMENT.md](DEPLOYMENT.md). The Compose configuration binds app ports
 only to loopback and expects Nginx to proxy the frontend and `/api/` route.
+
+
+## Testing
+
+The core suite is offline and must terminate on its own:
+
+```bash
+pytest -q -m "not network" tests
+```
+
+Live Planetary Computer / STAC integration tests are marked and run explicitly:
+
+```bash
+RUN_NETWORK_TESTS=1 pytest -q -m network tests
+```

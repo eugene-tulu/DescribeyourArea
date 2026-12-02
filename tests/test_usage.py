@@ -377,9 +377,12 @@ class EmitSiteTests(unittest.TestCase):
 
     def setUp(self):
         self.previous = os.environ.get("USAGE_EVENTS_PATH")
+        self.previous_admin = os.environ.get("ADMIN_API_KEY")
         self.tmp = tempfile.TemporaryDirectory()
         self.path = Path(self.tmp.name) / "events.jsonl"
         os.environ["USAGE_EVENTS_PATH"] = str(self.path)
+        os.environ["ADMIN_API_KEY"] = "qa-key"
+        self.headers = {"X-Admin-Key": "qa-key"}
         os.environ["RAINFALL_CACHE_DIR"] = self.tmp.name
 
     def tearDown(self):
@@ -539,9 +542,12 @@ class SummaryEndpointTests(unittest.TestCase):
 
     def setUp(self):
         self.previous = os.environ.get("USAGE_EVENTS_PATH")
+        self.previous_admin = os.environ.get("ADMIN_API_KEY")
         self.tmp = tempfile.TemporaryDirectory()
         self.path = Path(self.tmp.name) / "events.jsonl"
         os.environ["USAGE_EVENTS_PATH"] = str(self.path)
+        os.environ["ADMIN_API_KEY"] = "qa-key"
+        self.headers = {"X-Admin-Key": "qa-key"}
         from fastapi.testclient import TestClient
 
         import main
@@ -555,6 +561,10 @@ class SummaryEndpointTests(unittest.TestCase):
             os.environ.pop("USAGE_EVENTS_PATH", None)
         else:
             os.environ["USAGE_EVENTS_PATH"] = self.previous
+        if self.previous_admin is None:
+            os.environ.pop("ADMIN_API_KEY", None)
+        else:
+            os.environ["ADMIN_API_KEY"] = self.previous_admin
 
     def _emit(self, count=3, **overrides):
         for _ in range(count):
@@ -569,7 +579,7 @@ class SummaryEndpointTests(unittest.TestCase):
 
     def test_it_aggregates_by_module_and_dataset(self):
         self._emit()
-        body = self.client.get("/analytics/summary").json()
+        body = self.client.get("/analytics/summary", headers=self.headers).json()
         self.assertEqual(body["events"], 3)
         self.assertEqual(body["by_module"]["ndvi"], {"skipped": 3})
         self.assertEqual(body["datasets_requested"], {"dem": 3, "ndvi": 3})
@@ -577,12 +587,12 @@ class SummaryEndpointTests(unittest.TestCase):
 
     def test_it_reports_latency_percentiles(self):
         self._emit()
-        body = self.client.get("/analytics/summary").json()
+        body = self.client.get("/analytics/summary", headers=self.headers).json()
         self.assertEqual(body["total_ms"]["p50"], 2000)
 
     def test_it_never_returns_individual_rows(self):
         self._emit()
-        body = self.client.get("/analytics/summary").json()
+        body = self.client.get("/analytics/summary", headers=self.headers).json()
         for key in ("events_list", "rows", "records", "items"):
             self.assertNotIn(key, body, "per-event rows must not be exposed")
         # No field anywhere in the response may carry a timestamp of its own beyond
@@ -591,12 +601,12 @@ class SummaryEndpointTests(unittest.TestCase):
 
     def test_the_response_carries_no_area_value(self):
         self._emit()
-        raw = self.client.get("/analytics/summary").text
+        raw = self.client.get("/analytics/summary", headers=self.headers).text
         self.assertNotIn("60.0", raw, "a raw area leaked into the aggregate view")
         self.assertIn("10-100", raw, "the area band is what should appear")
 
     def test_it_is_empty_and_harmless_before_any_traffic(self):
-        body = self.client.get("/analytics/summary").json()
+        body = self.client.get("/analytics/summary", headers=self.headers).json()
         self.assertEqual(body["events"], 0)
         self.assertIsNone(body["total_ms"]["p50"])
         self.assertIsNone(body["window"]["from"])

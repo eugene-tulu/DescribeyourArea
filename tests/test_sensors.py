@@ -318,6 +318,8 @@ if __name__ == "__main__":
 
 
 class SceneSelectionTests(unittest.TestCase):
+    pytestmark = __import__("pytest").mark.network
+
     """The candidate pool must exceed the number of scenes composited.
 
     Capping the pool at ``max_scenes`` made the cloud-cover sort decorative: the

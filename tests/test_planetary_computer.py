@@ -90,6 +90,8 @@ def _network_available() -> bool:
 
 AVAILABLE = _network_available()
 
+pytestmark = __import__("pytest").mark.network
+
 
 @unittest.skipUnless(AVAILABLE, "Planetary Computer is unreachable")
 class RealElevationTests(unittest.TestCase):
