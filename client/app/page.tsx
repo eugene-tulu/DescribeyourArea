@@ -1903,18 +1903,29 @@ export default function Home() {
   // reachable. Legacy exact start/end links are honoured too, so shared links
   // keep working.
   const [customStart, setCustomStart] = useState('');
+  // The prerendered page must not bake in the build day. If it does, a page
+  // built on the 30th and hydrated on the 2nd renders two different windows and
+  // React tears the tree down. Both dates start empty on the server and are set
+  // from the browser clock after mount.
+  const [defaultEnd, setDefaultEnd] = useState('');
+  const [today, setToday] = useState('');
   function todayISO(): string {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
+  useEffect(() => {
+    const value = todayISO();
+    setToday(value);
+    setDefaultEnd(value);
+  }, []);
   // The inclusive end of the window, in YYYY-MM-DD. A set value wins; otherwise
   // the window ends at today.
-  const endDate = customEnd || todayISO();
+  const endDate = customEnd || defaultEnd;
   // The start is derived from the end + lookback unless the reader set one.
-  const startDate = customStart || computeStartDate(endDate, periodAmount, periodUnit);
+  const startDate = customStart || (endDate ? computeStartDate(endDate, periodAmount, periodUnit) : '');
   // Stopped before the request rather than surprised: the window must end at or
   // before today, and the start must not be after the end.
-  const customRangeValid = endDate <= todayISO() && startDate <= endDate;
+  const customRangeValid = !!endDate && !!today && endDate <= today && startDate <= endDate;
     const [selectedSensor, setSelectedSensor] = useState('auto');
   // Which precipitation product. Two providers for one measure, differing in
   // resolution, freshness and evidence class -- so it is a choice with a reason,
