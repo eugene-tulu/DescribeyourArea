@@ -2274,6 +2274,13 @@ async def generate_context(
     try:
         requested = _requested_datasets(datasets)
         aoi = await asyncio.to_thread(validate_aoi, request.geojson)
+        # The map needs a short address for this outline. A 73 KB MultiPolygon
+        # in even one tile URL is over nginx's and Cloudflare's request-URI
+        # limits, so the outline is stored under its hash and every layer uses
+        # area_key= instead of geom=.
+        import areacache
+        area_key = await asyncio.to_thread(
+            areacache.save, aoi["feature"]["geometry"], aoi["bbox"])
         geojson = aoi["feature"]
         geom = geojson["geometry"]
         bbox = aoi["bbox"]
@@ -2490,6 +2497,9 @@ async def generate_context(
                 "bbox": [round(v, 6) for v in aoi["bbox"]],
                 "datasets": sorted(requested),
                 "mode": "synchronous",
+                # Stable short address for tiles; the geometry itself stays
+                # out of the response and out of the URL.
+                "area_key": area_key,
             },
             "measures": measures if measures else None,
             "caveats": _caveats(aoi, dem, landcover, ndvi_stats, rainfall_context),
@@ -4813,10 +4823,33 @@ def _tile_headers(png: bytes, *, immutable: bool = True) -> dict[str, str]:
                               if immutable else "public, max-age=86400")}
 
 
+def _tile_geometry(geom: Optional[str], area_key: Optional[str]) -> dict:
+    """The outline for one tile, preferably from the short-lived area cache.
+
+    A 73 KB GeoJSON in a query string is refused with 414 by nginx and by
+    Cloudflare long before the backend sees it, so the map silently loses its
+    overlay for a detailed boundary. The analysis writes the outline under its
+    geometry hash and the layer is addressed by that key instead.
+    """
+    if area_key:
+        import areacache
+
+        saved = areacache.load(area_key)
+        if saved is None:
+            raise HTTPException(status_code=404,
+                                detail="no stored outline for this area key")
+        return saved["geometry"]
+    if not geom:
+        raise HTTPException(status_code=422,
+                            detail="geom or area_key is required to render a safely clipped tile")
+    return _geometry_from_param(geom)
+
+
 @app.get("/tiles/bbox/{indicator}/{z}/{x}/{y}.png")
 async def tile_png_bbox(indicator: str, z: int, x: int, y: int,
                         bbox: str, year: Optional[int] = None,
                         geom: Optional[str] = None,
+                        area_key: Optional[str] = None,
                         min_value: Optional[float] = Query(None, alias="min"),
                         max_value: Optional[float] = Query(None, alias="max")):
     """Tiles for a synchronous read, addressed by its bounding box.
@@ -4836,9 +4869,7 @@ async def tile_png_bbox(indicator: str, z: int, x: int, y: int,
         raise HTTPException(status_code=422, detail="bbox must be minLon,minLat,maxLon,maxLat")
     if len(bounds) != 4:
         raise HTTPException(status_code=422, detail="bbox must be minLon,minLat,maxLon,maxLat")
-    if not geom:
-        raise HTTPException(status_code=422, detail="geom is required to render a safely clipped tile")
-    geometry = _geometry_from_param(geom)
+    geometry = _tile_geometry(geom, area_key)
     stretch = _parse_stretch(indicator, min_value, max_value)
 
     asset_key = f"bbox:{bbox}:{indicator}:{year}"
@@ -4869,6 +4900,7 @@ async def tile_png_bbox(indicator: str, z: int, x: int, y: int,
 @app.get("/tiles/sync/{sync_key}/ndvi/{z}/{x}/{y}.png")
 async def tile_png_sync_ndvi(sync_key: str, z: int, x: int, y: int,
                              geom: Optional[str] = None,
+                             area_key: Optional[str] = None,
                              min_value: Optional[float] = Query(None, alias="min"),
                              max_value: Optional[float] = Query(None, alias="max")):
     """NDVI tiles for a synchronous read.
@@ -4884,9 +4916,7 @@ async def tile_png_sync_ndvi(sync_key: str, z: int, x: int, y: int,
     path = f"/app/.rainfall-cache/tiles/sync/{sync_key}/ndvi.tif"
     if not os.path.exists(path):
         raise HTTPException(status_code=404, detail="NDVI raster not computed for this area")
-    if not geom:
-        raise HTTPException(status_code=422, detail="geom is required to render a safely clipped tile")
-    geometry = _geometry_from_param(geom)
+    geometry = _tile_geometry(geom, area_key)
     stretch = _parse_stretch("ndvi", min_value, max_value)
     key = ("sync", sync_key, z, x, y, _geometry_hash(geometry), stretch)
     png = await asyncio.to_thread(

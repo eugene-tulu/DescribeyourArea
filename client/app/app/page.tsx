@@ -392,6 +392,8 @@ interface AnalysisMetadata {
   bbox?: number[];
   datasets?: string[];
   mode?: string;
+  /** Short-lived key for the stored outline, so tiles do not carry geometry. */
+  area_key?: string;
   applied_resolution_m?: Record<string, number>;
 }
 
@@ -3205,14 +3207,23 @@ export default function Home() {
       : '';
     // Synchronous reads have no artefact; the AOI geometry travels with the tile
     // request so the server can alpha-clip to it.
+    // A detailed outline cannot travel in a tile URL: nginx and Cloudflare cap
+    // request URIs below the size of a 1,600-vertex MultiPolygon, so the layer
+    // silently disappeared. The analysis returns an area_key pointing at the
+    // stored outline; use it when present and keep the inline form only for
+    // results created before the key existed.
+    const areaKey = (analysisSummary?.analysis as { area_key?: string } | null | undefined)?.area_key;
     const geomQuery = useBboxRoute && aoiGeojson
       ? `geom=${encodeURIComponent(JSON.stringify(aoiGeojson))}`
       : '';
+    const areaQuery = useBboxRoute && areaKey
+      ? `area_key=${encodeURIComponent(areaKey)}`
+      : geomQuery;
     const tileUrl = (indicator: string, year?: number,
                      stretch?: [number, number] | null) => {
       const query: string[] = [];
       if (bboxQuery) query.push(bboxQuery);
-      if (geomQuery) query.push(geomQuery);
+      if (areaQuery) query.push(areaQuery);
       if (year) query.push(`year=${year}`);
       const range = rangeQuery(stretch);
       if (range) query.push(range);
@@ -3237,7 +3248,7 @@ export default function Home() {
         const syncRange = rangeQuery(ndviStretch);
         layers.push({
           id: 'ndvi',
-          url: `${backendUrl}/tiles/sync/${syncKey}/ndvi/{z}/{x}/{y}.png?${[geomQuery, syncRange].filter(Boolean).join('&')}`,
+          url: `${backendUrl}/tiles/sync/${syncKey}/ndvi/{z}/{x}/{y}.png?${[areaQuery, syncRange].filter(Boolean).join('&')}`,
           attribution: 'NDVI',
           opacity: layerOpacity,
           zIndex: 420,
