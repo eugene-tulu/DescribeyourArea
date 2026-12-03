@@ -5,14 +5,42 @@ from __future__ import annotations
 from typing import Any, Optional
 
 
+def _vertex_count(obj) -> int:
+    """Positions in one geometry, including every part of a MultiPolygon."""
+    exterior = getattr(obj, "exterior", None)
+    if exterior is not None:
+        return len(exterior.coords)
+    return sum(_vertex_count(part) for part in getattr(obj, "geoms", ()))
+
+
 def aoi_quality(geometry: dict) -> dict[str, Any]:
     from shapely.geometry import mapping, shape
+    from shapely.ops import unary_union
     from shapely.validation import explain_validity
 
     if not geometry:
         return {"status": "unavailable", "valid": False, "reasons": ["No boundary geometry supplied."]}
     try:
-        obj = shape(geometry)
+        kind = str(geometry.get("type") or "").lower()
+        if kind == "featurecollection":
+            # The rectangle tool sends the drawn FeatureCollection, not one
+            # Feature. Shapely has no FeatureCollection geometry, so the old
+            # code refused every drawn rectangle with "Unknown geometry type"
+            # while the analysis itself succeeded and rendered four modules.
+            parts = [
+                shape(feature.get("geometry"))
+                for feature in geometry.get("features") or []
+                if isinstance(feature, dict)
+                and isinstance(feature.get("geometry"), dict)
+                and str(feature["geometry"].get("type") or "").lower() != "geometrycollection"
+            ]
+            if not parts:
+                raise ValueError("FeatureCollection has no polygonal features")
+            obj = unary_union(parts)
+        elif kind == "feature":
+            obj = shape(geometry.get("geometry") or {})
+        else:
+            obj = shape(geometry)
     except Exception as exc:
         return {"status": "unavailable", "valid": False, "reasons": [f"Geometry could not be parsed: {exc}"]}
     valid = bool(obj.is_valid)
@@ -23,8 +51,7 @@ def aoi_quality(geometry: dict) -> dict[str, Any]:
         reasons.append("Boundary is empty.")
     if obj.area <= 0:
         reasons.append("Boundary has no area.")
-    points = getattr(obj, "exterior", None)
-    vertices = len(points.coords) if points is not None else 0
+    vertices = _vertex_count(obj)
     if vertices < 4:
         reasons.append("Boundary has fewer than four vertices.")
     if not obj.is_simple and obj.is_valid:
