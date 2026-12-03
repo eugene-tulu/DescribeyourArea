@@ -994,7 +994,8 @@ def _hist_value(hist: np.ndarray, q: float, low: float, step: float) -> Optional
 
 
 def _terrain_summary(slope_hist, slope_total, slope_count,
-                     aspect_counts, rugged_hist, rugged_total, rugged_count) -> dict:
+                     aspect_counts, rugged_hist, rugged_total, rugged_count,
+                     pixel_size_m: float) -> dict:
     """Human-scale terrain context from the DEM gradients.
 
     These are the numbers a reviewer actually asks for: how steep is the site,
@@ -1106,7 +1107,7 @@ def _terrain_derivatives(values: np.ndarray, transform, crs, nodata):
     total = np.nansum(diffs, axis=0)
     rugged = np.divide(total, count, out=np.full(filled.shape, np.nan),
                        where=count > 0)
-    return slope, aspect, rugged, valid
+    return slope, aspect, rugged, valid, (xres + yres) / 2.0
 
 
 def compute_raster_stats(asset_hrefs: list[str], geojson: dict, *,
@@ -1126,6 +1127,7 @@ def compute_raster_stats(asset_hrefs: list[str], geojson: dict, *,
     rugged_hist = np.zeros(1000, dtype=np.int64)
     rugged_total = 0.0
     rugged_count = 0
+    terrain_resolution: Optional[float] = None
     try:
         for src, clipped, out_transform in _equal_area_masked_tiles(
                 asset_hrefs, geojson,
@@ -1150,7 +1152,7 @@ def compute_raster_stats(asset_hrefs: list[str], geojson: dict, *,
             derivatives = _terrain_derivatives(masked, out_transform, src.crs,
                                                 src.nodata)
             if derivatives is not None:
-                slope, aspect, rugged, mask = derivatives
+                slope, aspect, rugged, mask, terrain_resolution = derivatives
                 finite_slope = slope[np.isfinite(slope)]
                 if finite_slope.size:
                     slope_total += float(finite_slope.sum())
@@ -1227,7 +1229,8 @@ def compute_raster_stats(asset_hrefs: list[str], geojson: dict, *,
         "valid_pixel_count": count,
         "valid_pixel_fraction": round(count / sampled, 4) if sampled else 0.0,
         **_terrain_summary(slope_hist, slope_total, slope_count,
-                           aspect_counts, rugged_hist, rugged_total, rugged_count),
+                           aspect_counts, rugged_hist, rugged_total, rugged_count,
+                           terrain_resolution or 30.0),
     }
 
 
@@ -2830,6 +2833,15 @@ def _caveats(aoi, dem, landcover, ndvi, rain):
                 f"Elevation: {zero_fraction * 100:.0f}% of the source pixels were "
                 "0 m void/water and were excluded; the terrain is based on the "
                 "remaining land."
+            )
+        terrain_products = dem.get("terrain") or {}
+        if terrain_products.get("slope_mean_deg") is not None:
+            notes.append(
+                "Terrain: slope, aspect and ruggedness are modelled from the 30 m "
+                "Copernicus DEM (about 4 m vertical accuracy). That grid cannot "
+                "resolve a gully, cut slope or stockpile edge; use it to screen "
+                "and describe, not to certify site stability. Aspect is only "
+                "named where at least 1% of the area is steeper than 2°."
             )
     if isinstance(rain, dict) and rain.get("status") == "ok":
         series = rain.get("series") or []
