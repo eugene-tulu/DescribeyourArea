@@ -1325,9 +1325,21 @@ function DatasetResultCard({
       );
     }
     const demCoverage: number | null = dem.valid_pixel_fraction ?? null;
+    // The map is stretched from p05 to p95 so one void pixel cannot flatten the
+    // terrain. The headline must use the same basis: a raw min-max range that
+    // includes a flagged 0 m void tells the reader 5,159 m while the map and the
+    // terrain label describe the middle 90% (602 m). Keep the full range as a
+    // row for anyone who wants it, but lead with what the map shows.
+    const demOutlier = !!(dem.min_is_outlier || dem.max_is_outlier);
+    const headlineRange = demOutlier && dem.robust_range_m != null
+      ? dem.robust_range_m
+      : dem.elevation_range_m;
     return (
       <ModuleBlock title={option.label} description={option.description}>
-        <Headline value={`${formatNumber(dem.elevation_range_m ?? 0, 0)} m`} caption="elevation range" />
+        <Headline
+          value={`${formatNumber(headlineRange ?? 0, 0)} m`}
+          caption={demOutlier ? 'elevation range · middle 90%' : 'elevation range'}
+        />
         <dl className="rows">
           <Figure term="mean elevation" value={`${formatNumber(dem.mean, 0)} m`} />
           <Figure
@@ -1339,6 +1351,7 @@ function DatasetResultCard({
             value={dem.max == null ? '—' : `${formatNumber(dem.max, 0)} m${dem.max_is_outlier ? ' (flagged)' : ''}`}
           />
           <Figure term="variation" value={dem.std == null ? '—' : `σ ${formatNumber(dem.std, 0)} m`} />
+          <Figure term="full range" value={dem.elevation_range_m == null ? '—' : `${formatNumber(dem.elevation_range_m, 0)} m`} />
           <Figure term="terrain" value={dem.terrain_type || '—'} />
         </dl>
         {(dem.min_is_outlier || dem.max_is_outlier) && (

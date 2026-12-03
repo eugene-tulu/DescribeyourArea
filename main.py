@@ -2451,9 +2451,13 @@ async def generate_context(
         measures = _build_measures(
             dem, landcover, rainfall_context, round(aoi["bbox_area_km2"], 2))
         summary = {
-            "dem": _with_dem_evidence(dem),
-            "ndvi": _with_vegetation_evidence(ndvi_stats),
-            "landcover": _with_landcover_evidence(landcover),
+            # The same boundary as /context and /rainfall: the reading carries
+            # numbers and evidence, never the server-side artefact path it was
+            # read from. The rectangle path used to return ndvi.tile_path as an
+            # absolute container path.
+            "dem": _public_module(_with_dem_evidence(dem)),
+            "ndvi": _public_module(_with_vegetation_evidence(ndvi_stats)),
+            "landcover": _public_module(_with_landcover_evidence(landcover)),
             # The resolution actually read, next to the one asked for. The
             # contract has declared this field since it was added and only the
             # worker populated it, so a synchronous caller had no way to tell a
