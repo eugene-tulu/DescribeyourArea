@@ -45,7 +45,11 @@ amplification and the duplicate `/API` proxy bypass are closed; MODIS fill and
 tile mosaicking, Sentinel-2 BOA offset, CRS inheritance and geodesic polygon area
 are corrected; report labels are XML-escaped; nginx sends security headers and
 uses the real client address; PostHog strips URLs and is consent-gated; and
-`deploy/backup.sh` snapshots both state volumes.
+`deploy/backup.sh` snapshots both state volumes. A detailed MultiPolygon no
+longer travels in tile query strings: the analysis stores the outline under a
+short-lived area key and the map addresses tiles by that key, so a 20-feature,
+1,604-vertex upload renders its DEM and land-cover overlays instead of a blank
+map with 414s on every tile.
 
 **Why** — the audit found the project API was anonymously writable, which made
 the stored-XSS popup an account takeover, and called out several evidence paths
