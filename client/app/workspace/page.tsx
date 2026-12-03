@@ -1,7 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { SiteHeader } from '@/components/SiteHeader';
+import { useToast } from '@/hooks/use-toast';
 
 interface WorkspaceUser {
   id: string; email: string; name?: string | null; role: string;
@@ -234,7 +237,7 @@ function PortfolioFootprint({ projects }: { projects: WorkspaceProject[] }) {
     height - (offsetY + (lat - minLat) * scale),
   ] as const;
   return (
-    <div className="overflow-hidden rounded-xl border border-rule bg-[#0d1526]">
+    <div className="overflow-hidden rounded-xl border border-rule bg-void">
       <div className="flex items-center justify-between border-b border-rule/60 px-3 py-2">
         <p className="label text-ink-3">Portfolio footprint</p>
         <span className="fig text-[0.625rem] text-ink-3">{shapes.length} site{shapes.length === 1 ? '' : 's'}</span>
@@ -247,8 +250,8 @@ function PortfolioFootprint({ projects }: { projects: WorkspaceProject[] }) {
         </defs>
         <rect width={width} height={height} fill="url(#portfolio-grid)" />
         {shapes.map(({ rings, project: row }, index) => {
-          const tone = row.review_status === 'needs_review' ? '#ffd166'
-            : row.review_status === 'resolved' ? '#c3f24e' : '#b8c7ff';
+          const tone = row.review_status === 'needs_review' ? 'var(--stressed)'
+            : row.review_status === 'resolved' ? 'var(--vigour)' : 'var(--signal)';
           return (
             <g key={`${row.id}-${index}`}>
               <title>{row.name}</title>
@@ -260,7 +263,7 @@ function PortfolioFootprint({ projects }: { projects: WorkspaceProject[] }) {
                   <path
                     key={ringIndex}
                     d={d}
-                    fill={ringIndex === 0 ? tone : '#0d1526'}
+                    fill={ringIndex === 0 ? tone : 'var(--void)'}
                     fillOpacity={ringIndex === 0 ? 0.22 : 1}
                     stroke={tone}
                     strokeWidth="1"
@@ -273,9 +276,9 @@ function PortfolioFootprint({ projects }: { projects: WorkspaceProject[] }) {
         })}
       </svg>
       <div className="flex flex-wrap items-center gap-3 border-t border-rule/60 px-3 py-2 text-[0.625rem] text-ink-3">
-        <span className="flex items-center gap-1"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#ffd166]" />needs review</span>
-        <span className="flex items-center gap-1"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#c3f24e]" />resolved</span>
-        <span className="flex items-center gap-1"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#b8c7ff]" />clear</span>
+        <span className="flex items-center gap-1"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--stressed)]" />needs review</span>
+        <span className="flex items-center gap-1"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--vigour)]" />resolved</span>
+        <span className="flex items-center gap-1"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--signal)]" />clear</span>
       </div>
     </div>
   );
@@ -333,6 +336,7 @@ function groupPortfolios(projects: WorkspaceProject[]): PortfolioGroup[] {
 }
 
 export default function WorkspacePage() {
+  const { toast } = useToast();
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<WorkspaceUser | null>(null);
   const [projects, setProjects] = useState<WorkspaceProject[]>([]);
@@ -357,6 +361,14 @@ export default function WorkspacePage() {
   const [filter, setFilter] = useState<'all' | 'review' | 'watching'>('all');
   const [newKey, setNewKey] = useState<string | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
+
+  // Errors are shown in place and as a toast, so a rejected action is not a
+  // silent one on a long page. The toast is the durable signal; the inline line
+  // keeps the message attached to the form that produced it.
+  const showError = useCallback((message: string) => {
+    setError(message);
+    toast({ title: 'That did not go through', description: message, variant: 'destructive' });
+  }, [toast]);
 
   const base = useMemo(() => (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, ''), []);
 
@@ -402,13 +414,13 @@ export default function WorkspacePage() {
         if (!cancelled) setApiKeys(keysBody.keys ?? []);
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Could not load the workspace.');
+          showError(err instanceof Error ? err.message : 'Could not load the workspace.');
           setToken(null);
         }
       }
     })();
     return () => { cancelled = true; };
-  }, [token, base]);
+  }, [token, base, showError]);
 
   async function authenticate(event: React.FormEvent) {
     event.preventDefault();
@@ -428,7 +440,7 @@ export default function WorkspacePage() {
       setUser(body.user);
       setPassword('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not sign in.');
+      showError(err instanceof Error ? err.message : 'Could not sign in.');
     } finally { setBusy(false); }
   }
 
@@ -447,7 +459,7 @@ export default function WorkspacePage() {
       if (!response.ok) throw new Error(body?.detail || 'Could not accept the invitation.');
       setToken('cookie'); setUser(body.user); setPassword(''); setInviteToken(null);
       window.history.replaceState({}, '', '/workspace');
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not accept the invitation.'); }
+    } catch (err) { showError(err instanceof Error ? err.message : 'Could not accept the invitation.'); }
     finally { setBusy(false); }
   }
 
@@ -464,7 +476,8 @@ export default function WorkspacePage() {
       if (!response.ok) throw new Error(body?.detail || 'Could not create the invitation.');
       setInviteLink(window.location.origin + body.invite.invite_url);
       setInviteEmail('');
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not create the invitation.'); }
+      toast({ title: 'Invite link ready', description: 'Copy it now and send it to your colleague.' });
+    } catch (err) { showError(err instanceof Error ? err.message : 'Could not create the invitation.'); }
   }
 
   async function signOut() {
@@ -486,12 +499,12 @@ export default function WorkspacePage() {
       }
       setSite({ features, label: file.name });
       if (!projectName) setProjectName(file.name.replace(/\.(geojson|json)$/i, ''));
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not read that file.'); }
+    } catch (err) { showError(err instanceof Error ? err.message : 'Could not read that file.'); }
   }
 
   async function createProject(event: React.FormEvent) {
     event.preventDefault();
-    if (!site) { setError('Choose a site polygon first.'); return; }
+    if (!site) { showError('Choose a site polygon first.'); return; }
     setBusy(true); setError(null);
     const end = new Date();
     const start = new Date(end); start.setFullYear(start.getFullYear() - 1);
@@ -511,10 +524,12 @@ export default function WorkspacePage() {
       if (!response.ok) throw new Error(body?.detail || 'Could not create the portfolio.');
       setProjects((current) => [...(body.created ?? []), ...current]);
       if ((body.rejected ?? []).length) {
-        setError(`${body.rejected.length} site(s) were rejected: ${body.rejected[0].reasons?.join(' ')}`);
+        showError(`${body.rejected.length} site(s) were rejected: ${body.rejected[0].reasons?.join(' ')}`);
+      } else {
+        toast({ title: 'Portfolio added', description: 'Open the map to attach a reading.' });
       }
       setProjectName(''); setSite(null);
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not create the site.'); }
+    } catch (err) { showError(err instanceof Error ? err.message : 'Could not create the site.'); }
     finally { setBusy(false); }
   }
 
@@ -526,7 +541,7 @@ export default function WorkspacePage() {
       body: JSON.stringify(patch),
     });
     const body = await response.json().catch(() => null);
-    if (!response.ok) { setError(body?.detail || 'Could not update the site.'); return; }
+    if (!response.ok) { showError(body?.detail || 'Could not update the site.'); return; }
     setProjects((current) => current.map((row) => row.id === id ? body.project : row));
   }
 
@@ -545,8 +560,9 @@ export default function WorkspacePage() {
       body: JSON.stringify({ name: newKeyName }),
     });
     const body = await response.json().catch(() => null);
-    if (!response.ok) { setError(body?.detail || 'Could not create the API key.'); return; }
+    if (!response.ok) { showError(body?.detail || 'Could not create the API key.'); return; }
     setNewKey(body.key.key);
+    toast({ title: 'API key created', description: 'Copy it now; it is not shown again.' });
     setApiKeys((current) => [...current, body.key]);
   }
 
@@ -558,7 +574,7 @@ export default function WorkspacePage() {
   async function downloadManifest(id: string) {
     const response = await fetch(`${base}/v1/workspace/projects/${id}/manifest`, { credentials: 'include' });
     const body = await response.json().catch(() => null);
-    if (!response.ok) { setError(body?.detail || 'Could not build the manifest.'); return; }
+    if (!response.ok) { showError(body?.detail || 'Could not build the manifest.'); return; }
     const blob = new Blob([JSON.stringify(body.manifest, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
@@ -570,7 +586,7 @@ export default function WorkspacePage() {
     setError(null);
     const response = await fetch(`${base}/v1/workspace/projects/${id}/refresh`, { method: 'POST', credentials: 'include' });
     const body = await response.json().catch(() => null);
-    if (!response.ok) { setError(body?.detail || 'Could not start the refresh.'); return; }
+    if (!response.ok) { showError(body?.detail || 'Could not start the refresh.'); return; }
     setProjects((current) => current.map((row) => row.id === id ? { ...row, refresh_status: 'queued' } : row));
     for (let attempt = 0; attempt < 20; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 5000));
@@ -589,10 +605,11 @@ export default function WorkspacePage() {
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-void px-5 py-12 text-ink">
+      <div className="min-h-screen bg-void text-ink">
+        <SiteHeader />
+        <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-5 py-12">
         <div className="w-full max-w-[460px] rounded-2xl border border-rule bg-surface p-6">
-          <Link href="/" className="text-sm font-semibold">GeoContextualize</Link>
-          <p className="label mt-8 text-signal">Workspace</p>
+          <p className="label text-signal">Workspace</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight">
             {inviteToken ? 'Accept the invitation' : mode === 'login' ? 'Sign in to your workspace' : 'Create your organisation'}
           </h1>
@@ -628,6 +645,7 @@ export default function WorkspacePage() {
           </>
           )}
         </div>
+        </div>
       </div>
     );
   }
@@ -651,16 +669,7 @@ export default function WorkspacePage() {
 
   return (
     <div className="min-h-screen bg-void text-ink">
-      <header className="sticky top-0 z-50 border-b border-rule/60 bg-void/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1300px] flex-wrap items-center gap-3 px-5 py-3 sm:px-8">
-          <Link href="/" className="text-sm font-semibold">GeoContextualize</Link>
-          <span className="rounded-full border border-rule px-2 py-0.5 text-[0.6875rem] text-ink-3">{user.org.plan}</span>
-          <a href="/api/docs" target="_blank" rel="noreferrer" className="btn btn-ghost ml-auto h-8 px-3 text-[0.8125rem]">API</a>
-          <Link href="/portfolio" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Portfolio</Link>
-          <Link href="/app" className="btn btn-primary h-8 px-3 text-[0.8125rem]">Open the map</Link>
-          <button type="button" onClick={() => void signOut()} className="text-[0.75rem] text-ink-3 underline">Sign out</button>
-        </div>
-      </header>
+      <SiteHeader plan={user.org.plan} signedIn onSignOut={() => void signOut()} />
       <main className="mx-auto max-w-[1300px] px-5 py-9 sm:px-8">
         <section className="relative overflow-hidden rounded-2xl border border-rule bg-surface px-5 py-6 sm:px-7 sm:py-7">
               <div aria-hidden className="pointer-events-none absolute -right-24 -top-32 h-72 w-72 rounded-full bg-signal/10 blur-3xl" />
@@ -706,67 +715,71 @@ export default function WorkspacePage() {
 
         {error && <p className="mt-4 rounded-lg border border-stressed/40 bg-stressed/10 p-3 text-sm text-stressed">{error}</p>}
 
-        <section className="mt-8 rounded-xl border border-rule bg-surface p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <details className="mt-8 rounded-xl border border-rule bg-surface">
+          <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3 text-left">
+            <span className="label text-ink-3">Organisation</span>
+            <span className="fig text-[0.75rem] text-ink-3">
+              {members.length} member{members.length === 1 ? '' : 's'} · {apiKeys.length} API key{apiKeys.length === 1 ? '' : 's'}
+            </span>
+            <ChevronDown aria-hidden className="h-4 w-4 text-ink-3" />
+          </summary>
+          <div className="border-t border-rule px-4 py-4">
             <p className="label text-ink-3">Team</p>
-            <span className="text-[0.75rem] text-ink-3">{members.length} member{members.length === 1 ? '' : 's'}</span>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {members.map((member) => (
-              <span key={member.id} className="rounded-full border border-rule px-2.5 py-1 text-[0.75rem] text-ink-2">
-                {member.name || member.email} · {member.role}
-              </span>
-            ))}
-          </div>
-          {(user.role === 'owner' || user.role === 'admin') && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <input value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="colleague@example.com" className="h-9 min-w-[220px] flex-1 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
-              <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value)} className="h-9 rounded-lg border border-rule bg-raised px-2 text-sm text-ink-2">
-                <option value="analyst">Analyst</option>
-                <option value="viewer">Viewer</option>
-                <option value="admin">Admin</option>
-              </select>
-              <button type="button" onClick={() => void sendInvite()} className="btn btn-ghost h-9 px-3 text-[0.8125rem]">Create invite link</button>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {members.map((member) => (
+                <span key={member.id} className="rounded-full border border-rule px-2.5 py-1 text-[0.75rem] text-ink-2">
+                  {member.name || member.email} · {member.role}
+                </span>
+              ))}
             </div>
-          )}
-          {inviteLink && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-signal/30 bg-signal/5 p-2">
-              <code className="min-w-0 flex-1 truncate text-[0.75rem] text-ink-2">{inviteLink}</code>
-              <button type="button" onClick={() => navigator.clipboard?.writeText(inviteLink)} className="btn btn-ghost h-7 px-2 text-[0.6875rem]">Copy</button>
-            </div>
-          )}
-        </section>
-
-        <section className="mt-4 rounded-xl border border-rule bg-surface p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="label text-ink-3">API access</p>
-            <a href="/api/docs" target="_blank" rel="noreferrer" className="text-[0.75rem] text-ink-3 underline">OpenAPI</a>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {apiKeys.map((key) => (
-              <span key={key.id} className="flex items-center gap-2 rounded-full border border-rule px-2.5 py-1 text-[0.75rem] text-ink-2">
-                {key.name} · {key.prefix}…
-                <button type="button" onClick={() => void revokeApiKey(key.id)} className="text-bare/80 hover:text-bare">revoke</button>
-              </span>
-            ))}
-            {apiKeys.length === 0 && <span className="text-[0.75rem] text-ink-3">No partner keys yet.</span>}
-          </div>
-          {(user.role === 'owner' || user.role === 'admin' || user.role === 'analyst') && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <input value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} placeholder="Key name" className="h-9 min-w-[220px] flex-1 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
-              <button type="button" onClick={() => void createApiKey()} className="btn btn-ghost h-9 px-3 text-[0.8125rem]">Create API key</button>
-            </div>
-          )}
-          {newKey && (
-            <div className="mt-2 rounded-lg border border-signal/30 bg-signal/5 p-2">
-              <p className="text-[0.6875rem] text-ink-3">Copy this key now; it is not shown again.</p>
-              <div className="mt-1 flex gap-2">
-                <code className="min-w-0 flex-1 truncate text-[0.75rem] text-ink-2">{newKey}</code>
-                <button type="button" onClick={() => navigator.clipboard?.writeText(newKey)} className="btn btn-ghost h-7 px-2 text-[0.6875rem]">Copy</button>
+            {(user.role === 'owner' || user.role === 'admin') && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <input value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="colleague@example.com" className="h-9 min-w-[220px] flex-1 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
+                <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value)} className="h-9 rounded-lg border border-rule bg-raised px-2 text-sm text-ink-2">
+                  <option value="analyst">Analyst</option>
+                  <option value="viewer">Viewer</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <button type="button" onClick={() => void sendInvite()} className="btn btn-ghost h-9 px-3 text-[0.8125rem]">Create invite link</button>
               </div>
+            )}
+            {inviteLink && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-signal/30 bg-signal/5 p-2">
+                <code className="min-w-0 flex-1 truncate text-[0.75rem] text-ink-2">{inviteLink}</code>
+                <button type="button" onClick={() => navigator.clipboard?.writeText(inviteLink)} className="btn btn-ghost h-7 px-2 text-[0.6875rem]">Copy</button>
+              </div>
+            )}
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-4">
+              <p className="label text-ink-3">API access</p>
+              <a href="/api/docs" target="_blank" rel="noreferrer" className="text-[0.75rem] text-ink-3 underline">OpenAPI</a>
             </div>
-          )}
-        </section>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {apiKeys.map((key) => (
+                <span key={key.id} className="flex items-center gap-2 rounded-full border border-rule px-2.5 py-1 text-[0.75rem] text-ink-2">
+                  {key.name} · {key.prefix}…
+                  <button type="button" onClick={() => void revokeApiKey(key.id)} className="text-bare/80 hover:text-bare">revoke</button>
+                </span>
+              ))}
+              {apiKeys.length === 0 && <span className="text-[0.75rem] text-ink-3">No partner keys yet.</span>}
+            </div>
+            {(user.role === 'owner' || user.role === 'admin' || user.role === 'analyst') && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <input value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} placeholder="Key name" className="h-9 min-w-[220px] flex-1 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
+                <button type="button" onClick={() => void createApiKey()} className="btn btn-ghost h-9 px-3 text-[0.8125rem]">Create API key</button>
+              </div>
+            )}
+            {newKey && (
+              <div className="mt-2 rounded-lg border border-signal/30 bg-signal/5 p-2">
+                <p className="text-[0.6875rem] text-ink-3">Copy this key now; it is not shown again.</p>
+                <div className="mt-1 flex gap-2">
+                  <code className="min-w-0 flex-1 truncate text-[0.75rem] text-ink-2">{newKey}</code>
+                  <button type="button" onClick={() => navigator.clipboard?.writeText(newKey)} className="btn btn-ghost h-7 px-2 text-[0.6875rem]">Copy</button>
+                </div>
+              </div>
+            )}
+          </div>
+        </details>
 
         <section className="mt-4 rounded-xl border border-rule bg-surface p-4">
           <p className="label text-ink-3">Add sites</p>
@@ -867,61 +880,70 @@ export default function WorkspacePage() {
                 </div>
               </dl>
 
-              <div className="px-4 py-3 sm:px-5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" onClick={() => void patchProject(project.id, { watch: { enabled: !project.watch?.enabled } })} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
-                    {project.watch?.enabled ? 'Stop watching' : 'Watch'}
-                  </button>
-                  <button type="button" onClick={() => void patchProject(project.id, { review_status: project.review_status === 'resolved' ? 'clear' : 'resolved' })} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
-                    {project.review_status === 'resolved' ? 'Reopen' : 'Mark resolved'}
-                  </button>
-                  <button type="button" onClick={() => void refreshProject(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
-                    {project.refresh_status === 'running' || project.refresh_status === 'queued' ? 'Checking…' : 'Check now'}
-                  </button>
-                  <span className="ml-auto text-[0.6875rem] text-ink-3">{project.watch?.email ?? user.email}</span>
-                </div>
-
-                {digest.length > 0 && (
-                  <div className="mt-3 rounded-lg border border-caution/30 bg-caution/5 px-3 py-2.5">
-                    <p className="label text-caution">What changed</p>
-                    <ul className="mt-1 space-y-1 text-[0.75rem] leading-relaxed text-ink-2">
-                      {digest.slice(0, 4).map((line) => <li key={line}>{line}</li>)}
-                    </ul>
+              <details className="border-t border-rule/60 px-4 sm:px-5">
+                <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 py-3">
+                  <span className="label text-ink-3">Review, watch and notes</span>
+                  <span className="fig text-[0.6875rem] text-ink-3">
+                    {comments.length} note{comments.length === 1 ? '' : 's'}
+                    {digest.length > 0 ? ` · ${digest.length} change${digest.length === 1 ? '' : 's'}` : ''}
+                  </span>
+                </summary>
+                <div className="pb-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => void patchProject(project.id, { watch: { enabled: !project.watch?.enabled } })} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
+                      {project.watch?.enabled ? 'Stop watching' : 'Watch'}
+                    </button>
+                    <button type="button" onClick={() => void patchProject(project.id, { review_status: project.review_status === 'resolved' ? 'clear' : 'resolved' })} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
+                      {project.review_status === 'resolved' ? 'Reopen' : 'Mark resolved'}
+                    </button>
+                    <button type="button" onClick={() => void refreshProject(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
+                      {project.refresh_status === 'running' || project.refresh_status === 'queued' ? 'Checking…' : 'Check now'}
+                    </button>
+                    <span className="ml-auto text-[0.6875rem] text-ink-3">{project.watch?.email ?? user.email}</span>
                   </div>
-                )}
 
-                <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
-                  <input
-                    value={commentDraft[project.id] ?? ''}
-                    onChange={(e) => setCommentDraft((current) => ({ ...current, [project.id]: e.target.value }))}
-                    placeholder="Add a note for the review…"
-                    className="h-9 rounded-lg border border-rule bg-void/50 px-3 text-sm outline-none focus:border-signal"
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-ghost h-9 px-3 text-[0.75rem]"
-                    onClick={() => {
-                      const comment = commentDraft[project.id]?.trim();
-                      if (!comment) return;
-                      void patchProject(project.id, { comment });
-                      setCommentDraft((current) => ({ ...current, [project.id]: '' }));
-                    }}
-                  >
-                    Add note
-                  </button>
+                  {digest.length > 0 && (
+                    <div className="mt-3 rounded-lg border border-caution/30 bg-caution/5 px-3 py-2.5">
+                      <p className="label text-caution">What changed</p>
+                      <ul className="mt-1 space-y-1 text-[0.75rem] leading-relaxed text-ink-2">
+                        {digest.slice(0, 4).map((line) => <li key={line}>{line}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
+                    <input
+                      value={commentDraft[project.id] ?? ''}
+                      onChange={(e) => setCommentDraft((current) => ({ ...current, [project.id]: e.target.value }))}
+                      placeholder="Add a note for the review…"
+                      className="h-9 rounded-lg border border-rule bg-void/50 px-3 text-sm outline-none focus:border-signal"
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-ghost h-9 px-3 text-[0.75rem]"
+                      onClick={() => {
+                        const comment = commentDraft[project.id]?.trim();
+                        if (!comment) return;
+                        void patchProject(project.id, { comment });
+                        setCommentDraft((current) => ({ ...current, [project.id]: '' }));
+                      }}
+                    >
+                      Add note
+                    </button>
+                  </div>
+
+                  {comments.length > 0 && (
+                    <ul className="mt-3 space-y-2 border-t border-rule/70 pt-3">
+                      {comments.slice(-3).map((comment) => (
+                        <li key={comment.id} className="border-l-2 border-rule pl-3 text-[0.8125rem] leading-relaxed text-ink-2">
+                          <span className="block text-[0.6875rem] text-ink-3">{comment.by} · {comment.at.slice(0, 10)}</span>
+                          {comment.text}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
-
-                {comments.length > 0 && (
-                  <ul className="mt-3 space-y-2 border-t border-rule/70 pt-3">
-                    {comments.slice(-3).map((comment) => (
-                      <li key={comment.id} className="border-l-2 border-rule pl-3 text-[0.8125rem] leading-relaxed text-ink-2">
-                        <span className="block text-[0.6875rem] text-ink-3">{comment.by} · {comment.at.slice(0, 10)}</span>
-                        {comment.text}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              </details>
             </section>
             );
           })}

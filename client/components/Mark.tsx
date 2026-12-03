@@ -52,15 +52,17 @@ export function Mark({ size = 18, className }: { size?: number; className?: stri
   );
 }
 
-/* Keep the wordmark in the same sans-serif as the interface. */
+/* Keep the wordmark in the same sans-serif as the interface. The mark and the
+   accent both come from the design tokens, so the logo cannot drift from the
+   accent the rest of the page is built on. */
 import { Globe } from 'lucide-react';
 
 export function Wordmark({ className }: { className?: string }) {
   return (
     <span className={`flex items-center gap-3 ${className ?? ''}`}>
-      <Globe aria-hidden="true" className="h-12 w-12 shrink-0 text-blue-400" />
-      <span className="text-4xl font-bold leading-none tracking-tight text-white">
-        Geo<span className="text-blue-400">Contextualize</span>
+      <Globe aria-hidden="true" className="h-9 w-9 shrink-0 text-signal" />
+      <span className="text-2xl font-semibold leading-none tracking-tight text-ink">
+        Geo<span className="text-signal">Contextualize</span>
       </span>
     </span>
   );

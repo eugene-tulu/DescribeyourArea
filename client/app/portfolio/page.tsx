@@ -1,7 +1,7 @@
 'use client';
 
-import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
+import { SiteHeader } from '@/components/SiteHeader';
 
 interface PortfolioRow {
   id: string;
@@ -161,14 +161,7 @@ export default function PortfolioPage() {
 
   return (
     <div className="min-h-screen bg-void text-ink">
-      <header className="sticky top-0 z-50 border-b border-rule/60 bg-void/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1300px] items-center gap-4 px-5 py-3 sm:px-8">
-          <Link href="/" className="text-sm font-semibold tracking-tight">GeoContextualize</Link>
-          <Link href="/pricing" className="btn btn-ghost ml-auto h-8 px-3 text-[0.8125rem]">Pricing</Link>
-          <Link href="/workspace" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Workspace</Link>
-          <Link href="/app" className="btn btn-primary h-8 px-3 text-[0.8125rem]">Open the map</Link>
-        </div>
-      </header>
+      <SiteHeader />
       <main className="mx-auto max-w-[1300px] px-5 py-10 sm:px-8">
         <p className="label text-ink-3">Portfolio</p>
         <h1 className="display display-md mt-2">Read a portfolio</h1>

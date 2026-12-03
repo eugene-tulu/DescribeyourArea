@@ -4,6 +4,14 @@ import { useEffect, useState } from 'react';
 
 const CONSENT_KEY = 'geocontext_analytics_consent';
 
+/** A consent note that looks like part of the instrument.
+ *
+ * The first version rendered a full-width white banner on a dark page, with
+ * slate and emerald buttons borrowed from another design system. It was the
+ * first thing a reader saw and it read as a bolted-on widget. This is the same
+ * choice, stated plainly, in the product's own materials and placed where it
+ * does not cover the reading.
+ */
 export function ConsentGate() {
   const [visible, setVisible] = useState(false);
 
@@ -19,26 +27,26 @@ export function ConsentGate() {
 
   if (!visible) return null;
   return (
-    <div className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white/95 p-4 shadow-lg backdrop-blur">
-      <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-3 text-sm text-slate-700">
-        <p className="flex-1">
+    <div
+      role="dialog"
+      aria-label="Analytics consent"
+      data-print-hide
+      className="fixed inset-x-4 bottom-4 z-[1200] sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-[24rem]"
+    >
+      <div className="rounded-xl border border-rule bg-raised/95 p-4 leading-relaxed text-ink-2 shadow-2xl shadow-black/40 backdrop-blur-xl">
+        <p className="label text-signal">Analytics</p>
+        <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-ink-2">
           We use privacy-preserving product analytics. Area geometry, map URLs and
-          invitation tokens are never sent; you can decline without losing any feature.
+          invitation tokens are never sent. You can decline without losing any feature.
         </p>
-        <button
-          type="button"
-          onClick={() => decide(false)}
-          className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
-        >
-          Decline
-        </button>
-        <button
-          type="button"
-          onClick={() => decide(true)}
-          className="rounded-md bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-800"
-        >
-          Allow analytics
-        </button>
+        <div className="mt-3 flex items-center gap-2">
+          <button type="button" onClick={() => decide(false)} className="btn btn-ghost h-8 px-3 text-[0.8125rem]">
+            Decline
+          </button>
+          <button type="button" onClick={() => decide(true)} className="btn btn-primary h-8 px-3 text-[0.8125rem] font-semibold">
+            Allow analytics
+          </button>
+        </div>
       </div>
     </div>
   );

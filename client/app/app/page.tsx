@@ -2,19 +2,18 @@
 
 import { useState, useRef, useCallback, useEffect, useMemo, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import {
   MapPin, Loader2, Globe, Satellite, Download,
   Link2, FileText, Info, Upload, Share2, ChevronDown, Check, X, Copy, Bell
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { SiteHeader } from '@/components/SiteHeader';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Label } from '@/components/ui/label';
 import { FeatureCollection, Geometry, GeoJsonObject } from "geojson";
 import TimeSection, { type RainPoint, type VegPoint } from '@/components/TimeSection';
 import { FieldDataPanel } from '@/components/FieldDataPanel';
-import { Wordmark } from '@/components/Mark';
 import { useToast } from '@/hooks/use-toast';
 import { computeStartDate } from '@/lib/window';
 import { fractionOfEstimate, secondsSince } from '@/lib/elapsed';
@@ -2744,6 +2743,11 @@ export default function Home() {
     setResultError(detail ? { headline, detail } : { headline });
     setResultPhase('error');
     setAnalysisSummary(null);
+    toast({
+      title: headline,
+      description: detail,
+      variant: 'destructive',
+    });
   };
 
   // Poll a queued area and describe what the worker is actually doing. The job
@@ -3691,46 +3695,7 @@ export default function Home() {
         }}
       />
 
-      {/* ------------------------------------------------------------- top bar */}
-      <header
-        data-print-hide
-        className="sticky top-0 z-[900] border-b border-rule/60 bg-void/85 backdrop-blur-xl"
-      >
-        <div className="mx-auto flex max-w-[1440px] items-center gap-5 px-5 py-3 sm:px-8">
-          <a href="#top" className="flex items-center gap-2.5">
-            <Wordmark />
-          </a>
-
-          <span className="fig ml-auto hidden text-[0.75rem] tracking-[0.08em] text-ink-3 md:block">
-            Copernicus DEM · Esri 10 m · Sentinel-2 / Landsat · ERA5 / CHIRPS
-          </span>
-
-          <a
-            href="/pricing"
-            className="btn btn-ghost h-8 px-3 text-[0.8125rem] sm:ml-auto"
-          >
-            Pricing
-          </a>
-          <a
-            href="/workspace"
-            className="btn btn-ghost h-8 px-3 text-[0.8125rem]"
-          >
-            Workspace
-          </a>
-          <a
-            href="/portfolio"
-            className="btn btn-ghost h-8 px-3 text-[0.8125rem]"
-          >
-            Portfolio
-          </a>
-          <Link
-            href="/"
-            className="btn btn-ghost h-8 px-3 text-[0.8125rem]"
-          >
-            Home
-          </Link>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main className="relative z-10">
         {/* --------------------------------------------------------- workspace */}
@@ -4241,6 +4206,20 @@ export default function Home() {
                   </div>
                   {analysisSummary && resultPhase === 'success' && (
                     <div data-print-hide className="flex flex-wrap items-center gap-2">
+                      {activeCacheKey && (
+                        <Button asChild size="sm" className="font-semibold">
+                          <a
+                            href={`${(process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '')}/v1/report/${activeCacheKey}.pdf?window_start=${encodeURIComponent(startDate)}&window_end=${encodeURIComponent(endDate)}&product=${encodeURIComponent(rainProduct)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <FileText className="h-4 w-4" /> Report (PDF)
+                          </a>
+                        </Button>
+                      )}
+                      <Button variant="outline" size="sm" onClick={() => void downloadManifest()}>
+                        <Download className="h-4 w-4" /> Manifest
+                      </Button>
                       <ReadingActions
                         shareLink={shareLink}
                         summaryText={prose}

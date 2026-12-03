@@ -1,9 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
+import { Download, FileText } from 'lucide-react';
+import { SiteHeader } from '@/components/SiteHeader';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
 import type { FeatureCollection, GeoJsonObject } from 'geojson';
 import TimeSection, { type RainPoint, type VegPoint } from '@/components/TimeSection';
 import MapLegend, { type LegendClass } from '@/components/MapLegend';
@@ -81,6 +84,11 @@ interface ProjectView {
   cache_key?: string | null;
   records: ProjectRecord[];
   snapshot?: ProjectSnapshot | null;
+  version?: number;
+  versions?: Array<{ version: number; at: string; event: string; by: string }>;
+  comments?: Array<{ id: string; text: string; by: string; at: string }>;
+  review_status?: string | null;
+  watch?: { enabled?: boolean } | null;
 }
 
 function formatNumber(value: number | null | undefined, digits = 1): string {
@@ -159,6 +167,7 @@ const MapComponent = dynamic(() => import('@/components/MapComponent'), {
 });
 
 export default function DashboardPage() {
+  const { toast } = useToast();
   const params = useParams();
   const id = typeof params.id === 'string' ? params.id : Array.isArray(params.id) ? params.id[0] : '';
   const [project, setProject] = useState<ProjectView | null>(null);
@@ -196,8 +205,11 @@ export default function DashboardPage() {
     fetch(`/api/v1/projects/${id}`)
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error('Project not found'))))
       .then((data: ProjectView) => setProject(data))
-      .catch((err: Error) => setError(err.message));
-  }, [id]);
+      .catch((err: Error) => {
+        setError(err.message);
+        toast({ title: 'Could not open this dashboard', description: err.message, variant: 'destructive' });
+      });
+  }, [id, toast]);
 
   useEffect(() => {
     if (!project?.cache_key || !project.window_start || !project.window_end) return;
@@ -320,6 +332,43 @@ export default function DashboardPage() {
     );
   }
 
+  async function downloadManifest() {
+    if (!project) return;
+    const summaryText = JSON.stringify(project.snapshot ?? {});
+    let digest = '';
+    try {
+      const bytes = new TextEncoder().encode(summaryText);
+      const hash = await crypto.subtle.digest('SHA-256', bytes);
+      digest = Array.from(new Uint8Array(hash)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    } catch {
+      digest = 'unavailable';
+    }
+    const manifest = {
+      schema: 'geocontext.evidence-manifest.v1',
+      generated_at: new Date().toISOString(),
+      application_version: '1.22.0',
+      cache_key: project.cache_key ?? null,
+      window: { start: project.window_start ?? null, end: project.window_end ?? null },
+      datasets: ['dem', 'landcover', 'landcover_history', 'ndvi', 'rainfall'],
+      area: { geojson: project.geojson, quality: null },
+      sources: Object.fromEntries(
+        (['dem', 'landcover', 'landcover_history', 'ndvi', 'rainfall'] as const).map((id) => {
+          const payload = (project.snapshot as Record<string, unknown> | null | undefined)?.[id] as
+            | Record<string, unknown>
+            | undefined;
+          return [id, payload ? {
+            status: payload.status, source: payload.source ?? payload.source_collection,
+            resolution_m: payload.resolution_m, window: payload.window ?? payload.requested_window,
+            warning: payload.warning, caveat: payload.caveat,
+          } : null];
+        }),
+      ),
+      summary_sha256: digest,
+    };
+    download('evidence-manifest.json', JSON.stringify(manifest, null, 2), 'application/json');
+    toast({ title: 'Manifest downloaded', description: 'Source, method and version for every figure.' });
+  }
+
   const stats = [
     { label: 'Area', value: `${formatNumber(project.bbox_area_km2, 0)} km²`, caption: project.type },
     { label: 'Elevation', value: `${formatNumber(project.snapshot?.dem?.mean, 0)} m`, caption: 'mean' },
@@ -339,18 +388,33 @@ export default function DashboardPage() {
   ];
 
   return (
+    <div className="min-h-screen bg-void text-ink">
+    <SiteHeader signedIn />
     <main className="mx-auto max-w-[1440px] px-5 py-8 sm:px-8">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-5">
         <div>
-          <Link href="/" className="label text-ink-3">GeoContextualize</Link>
+          <p className="label text-ink-3">The reading</p>
           <h1 className="mt-2 text-3xl font-semibold tracking-[-0.02em] text-ink">{project.name}</h1>
           <p className="mt-1 text-sm text-ink-3">
             {project.type} · {project.window_start?.slice(0, 10)} → {project.window_end?.slice(0, 10)} · {project.records.length} observations
           </p>
         </div>
-        <div className="flex items-center gap-2" data-print-hide>
-          <Link href="/workspace" className="btn btn-ghost h-9 px-3 text-sm">Workspace</Link>
-          <button type="button" onClick={() => window.print()} className="btn btn-ghost h-9 px-3 text-sm">Print</button>
+        <div className="flex flex-wrap items-center gap-2" data-print-hide>
+          {project.cache_key && (
+            <Button asChild size="sm" className="font-semibold">
+              <a
+                href={`${(process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '')}/v1/report/${project.cache_key}.pdf?window_start=${encodeURIComponent(project.window_start ?? '')}&window_end=${encodeURIComponent(project.window_end ?? '')}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <FileText className="h-4 w-4" /> Download report (PDF)
+              </a>
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => void downloadManifest()}>
+            <Download className="h-4 w-4" /> Evidence manifest
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => window.print()}>Print</Button>
         </div>
       </header>
 
@@ -521,6 +585,46 @@ export default function DashboardPage() {
           </table>
         </div>
       </section>
+
+      {((project.versions?.length ?? 0) > 0 || (project.comments?.length ?? 0) > 0) && (
+        <details className="mt-6 rounded-xl border border-rule bg-surface" data-print-hide>
+          <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <span className="label text-ink-3">History and notes</span>
+            <span className="fig text-[0.6875rem] text-ink-3">
+              v{project.version ?? 1} · {project.versions?.length ?? 0} event{(project.versions?.length ?? 0) === 1 ? '' : 's'} · {project.comments?.length ?? 0} note{(project.comments?.length ?? 0) === 1 ? '' : 's'}
+            </span>
+          </summary>
+          <div className="grid gap-5 border-t border-rule px-4 py-4 lg:grid-cols-2">
+            <div>
+              <p className="label text-ink-3">Versions</p>
+              <ul className="mt-2 space-y-2">
+                {(project.versions ?? []).slice(-6).reverse().map((event) => (
+                  <li key={`${event.version}-${event.at}`} className="border-l-2 border-rule pl-3 text-[0.8125rem] leading-relaxed text-ink-2">
+                    <span className="block text-[0.6875rem] text-ink-3">v{event.version} · {event.at.slice(0, 10)} · {event.by}</span>
+                    {event.event}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <p className="label text-ink-3">Notes</p>
+              {(project.comments?.length ?? 0) === 0 ? (
+                <p className="mt-2 text-[0.8125rem] text-ink-3">No notes yet. Add one from the workspace.</p>
+              ) : (
+                <ul className="mt-2 space-y-2">
+                  {(project.comments ?? []).slice(-6).map((comment) => (
+                    <li key={comment.id} className="border-l-2 border-rule pl-3 text-[0.8125rem] leading-relaxed text-ink-2">
+                      <span className="block text-[0.6875rem] text-ink-3">{comment.by} · {comment.at.slice(0, 10)}</span>
+                      {comment.text}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </details>
+      )}
     </main>
+    </div>
   );
 }

@@ -1,75 +1,75 @@
 import Link from 'next/link';
-import LeadMagnetCard from '@/components/LeadMagnetCard';
+import { ArrowRight, Download, FileCheck2, Layers, MapPin, ShieldCheck } from 'lucide-react';
+import { SiteHeader } from '@/components/SiteHeader';
+import { Button } from '@/components/ui/button';
 
 const buyers = [
   {
-    title: 'Conservation developers',
-    copy: 'Test whether a landscape is worth pursuing before you spend the capital and months a full feasibility study demands.',
+    title: 'EIA practitioners',
+    copy: 'Ground the assessment in sourced land-cover change, terrain and rainfall before the report is signed, and attach a manifest a regulator can follow back.',
   },
   {
-    title: 'Nature-finance platforms',
-    copy: 'Give every project in your portfolio the same baseline, evidence pack and API contract.',
+    title: 'Nature-finance and diligence teams',
+    copy: 'Give every project in a portfolio the same baseline, in the same units, with the confidence and caveats stated rather than implied.',
   },
   {
-    title: 'MRV and EIA teams',
-    copy: 'Start with a consistent desk-study baseline for screening, scoping and investor diligence.',
+    title: 'Conservancy and project operators',
+    copy: 'See what changed on the ground between site visits — and have the evidence ready before a funder or verifier asks.',
   },
 ];
 
 const pack = [
-  ['Land-cover baseline', 'Current classes, historical change, transition matrix and a change map.'],
-  ['Terrain context', 'Elevation, slope and low-lying areas for the site and its analysis buffer.'],
-  ['Climate seasonality', 'Monthly rainfall against the 1991–2020 normal and wet/dry-season context.'],
-  ['Vegetation condition', 'NDVI series, anomalies and a comparison with the area’s own history.'],
-  ['Evidence trail', 'Source, resolution, window, confidence, caveats, version and manifest.'],
+  ['Land-cover baseline', 'Current classes, annual change and a transition matrix, at 10 m.'],
+  ['Terrain context', 'Elevation, slope, aspect and ruggedness for the site and its buffer.'],
+  ['Climate seasonality', 'Monthly rainfall against the 1991–2020 normal, with dry months named.'],
+  ['Vegetation condition', 'NDVI series and anomalies against the area’s own history.'],
+  ['Evidence trail', 'Source, resolution, window, method, confidence, caveats and version.'],
+];
+
+const answers = [
+  'What is actually on the ground inside this boundary?',
+  'How has land cover changed, and by how much?',
+  'Was the season dry against its own normal?',
+  'Is the vegetation signal real or an artefact of the window?',
+  'Can a reviewer trace every number back to its source?',
 ];
 
 const steps = [
-  ['01', 'Define the site', 'Draw, search or upload a boundary. Add a portfolio of sites if you need one.'],
-  ['02', 'Generate the baseline', 'Get a review-ready evidence pack: condition, change, climate, terrain and confidence.'],
-  ['03', 'Use it', 'Share a controlled link, download the PDF, inspect the manifest or pull the evidence through the API.'],
+  ['01', 'Define the site', 'Draw, search or upload a boundary. One area is free; a portfolio is a workspace.'],
+  ['02', 'Read the sources', 'Land cover, terrain, rainfall and vegetation are read at their native resolution.'],
+  ['03', 'Take it with you', 'Download the PDF, the JSON and the evidence manifest, or pull it through the API.'],
 ];
 
 export default function HomePage() {
   return (
     <div className="min-h-screen bg-void text-ink">
-      <header className="sticky top-0 z-50 border-b border-rule/60 bg-void/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1280px] items-center gap-4 px-5 py-3.5 sm:px-8">
-          <Link href="/" className="text-sm font-semibold tracking-tight">GeoContextualize</Link>
-          <nav className="ml-auto hidden items-center gap-1 md:flex">
-            <Link href="/app" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Product</Link>
-            <Link href="/d/90cc189147f16d63" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Sample</Link>
-            <Link href="/pricing" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Pricing</Link>
-            <Link href="/workspace" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Sign in</Link>
-          </nav>
-          <Link href="/app" className="btn btn-primary ml-auto h-8 px-3 text-[0.8125rem] md:ml-0">
-            Generate a baseline
-          </Link>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main>
-        <section className="mx-auto grid max-w-[1280px] gap-12 px-5 pb-16 pt-16 sm:px-8 sm:pt-24 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-16">
+        <section className="mx-auto grid max-w-[1280px] gap-12 px-5 pb-16 pt-14 sm:px-8 sm:pt-20 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-16">
           <div>
-            <p className="label text-signal">Environmental evidence for capital</p>
-            <h1 className="display display-xl mt-5 max-w-[14ch]">
-              Know the ground before you raise capital.
+            <p className="label text-signal">Environmental evidence for EIA and diligence</p>
+            <h1 className="display display-xl mt-5 max-w-[16ch]">
+              A defensible land baseline before the EIA is signed.
             </h1>
             <p className="mt-6 max-w-[54ch] text-[1.0625rem] leading-relaxed text-ink-2">
-              Turn a conservation site into a defensible environmental baseline:
-              land-cover change, rainfall seasonality, terrain context, confidence
-              and provenance. Built for project developers and nature-finance teams.
+              Turn a boundary into a sourced, repeatable reading: land-cover change,
+              rainfall seasonality, terrain context, vegetation condition, confidence
+              and provenance. Printable, exportable, and traceable to the public
+              datasets behind every figure.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link href="/app" className="btn btn-primary h-10 px-5 text-sm font-semibold">
-                Generate a baseline
-              </Link>
-              <Link href="/d/90cc189147f16d63" className="btn btn-ghost h-10 px-4 text-sm">
-                See the Mara sample
-              </Link>
+              <Button asChild size="lg" className="font-semibold">
+                <Link href="/app">
+                  Read your area <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="lg">
+                <Link href="/sample">See the Mara sample</Link>
+              </Button>
             </div>
             <p className="mt-4 text-[0.75rem] text-ink-3">
-              No account needed for one area. Workspace and API for portfolios.
+              No account needed for one area. Workspace, portfolio and API for recurring work.
             </p>
           </div>
 
@@ -79,11 +79,9 @@ export default function HomePage() {
                 <p className="label text-signal">Sample baseline</p>
                 <p className="mt-1 text-sm font-semibold">Greater Mara · 16,706 km²</p>
               </div>
-              <span className="rounded-full border border-signal/40 bg-signal/10 px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] text-signal">
-                Defensible with caveats
-              </span>
+              <span className="status status-modelled">Defensible with caveats</span>
             </div>
-            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-rule bg-rule mt-4">
+            <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-rule bg-rule">
               {[
                 ['Land cover', 'Rangeland', '80.3% of area'],
                 ['Vegetation', '0.37', 'mean NDVI'],
@@ -103,17 +101,17 @@ export default function HomePage() {
                 <span className="text-[0.6875rem] text-ink-3">cell-by-cell</span>
               </div>
               <div className="mt-3 flex h-2 gap-1">
-                <span className="h-2 flex-1 rounded-full bg-[#b4dc78]" />
-                <span className="h-2 w-16 rounded-full bg-[#005000]" />
-                <span className="h-2 w-8 rounded-full bg-[#966400]" />
-                <span className="h-2 w-4 rounded-full bg-[#c80032]" />
+                <span className="h-2 flex-1 rounded-full bg-[var(--vigour)]" />
+                <span className="h-2 w-16 rounded-full bg-[var(--deep)]" />
+                <span className="h-2 w-8 rounded-full bg-[var(--stressed)]" />
+                <span className="h-2 w-4 rounded-full bg-[var(--bare)]" />
               </div>
               <p className="mt-2 text-[0.6875rem] leading-relaxed text-ink-3">
                 Every class, transition and caveat stays traceable to its source and version.
               </p>
             </div>
-            <Link href="/d/90cc189147f16d63" className="mt-4 inline-flex text-[0.75rem] text-ink-3 underline">
-              Open the full sample →
+            <Link href="/sample" className="mt-4 inline-flex items-center gap-1.5 text-[0.75rem] text-ink-3 underline">
+              Open the full sample <ArrowRight className="h-3 w-3" />
             </Link>
           </div>
         </section>
@@ -143,9 +141,14 @@ export default function HomePage() {
                 One review-ready pack for a site or a portfolio, with the findings,
                 the numbers, the evidence and the method in one place.
               </p>
-              <Link href="/app" className="btn btn-ghost mt-6 h-9 px-4 text-[0.8125rem]">
-                See it on your own area
-              </Link>
+              <ul className="mt-6 space-y-2 text-sm leading-relaxed text-ink-2">
+                {answers.map((answer) => (
+                  <li key={answer} className="flex gap-2.5">
+                    <FileCheck2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
+                    {answer}
+                  </li>
+                ))}
+              </ul>
             </div>
             <div className="divide-y divide-rule rounded-xl border border-rule bg-surface">
               {pack.map(([title, copy]) => (
@@ -173,53 +176,63 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="mx-auto grid max-w-[1280px] gap-8 px-5 py-16 sm:px-8 lg:grid-cols-[1fr_0.9fr] lg:items-start">
-          <div>
-            <p className="label text-signal">For platforms</p>
-            <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-              Embed the evidence layer.
-            </h2>
-            <p className="mt-4 max-w-[54ch] text-sm leading-relaxed text-ink-2">
-              Nature-finance platforms can request a baseline, poll for the result
-              and pull the summary, manifest and report through an API. Your
-              platform owns the relationship; the evidence layer stays standardised
-              and traceable.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Link href="/api/docs" className="btn btn-ghost h-9 px-4 text-[0.8125rem]">API documentation</Link>
-              <Link href="/workspace" className="btn btn-ghost h-9 px-4 text-[0.8125rem]">Create API key</Link>
+        <section className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8">
+          <div className="grid gap-6 lg:grid-cols-3">
+            <article className="rounded-xl border border-rule bg-surface p-5">
+              <Layers aria-hidden className="h-5 w-5 text-signal" />
+              <h2 className="mt-3 text-lg font-semibold">Free for one area</h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
+                Draw a boundary and read it live. No account, no card, no sales call.
+              </p>
+              <Button asChild variant="outline" size="sm" className="mt-4">
+                <Link href="/app">Open the map</Link>
+              </Button>
+            </article>
+            <article className="rounded-xl border border-signal/40 bg-signal/[0.06] p-5">
+              <ShieldCheck aria-hidden className="h-5 w-5 text-signal" />
+              <h2 className="mt-3 text-lg font-semibold">Pilot, from $500 / month</h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
+                A readable evidence pack for the site in front of you, delivered inside
+                one working day. Cancel if the pack is not usable.
+              </p>
+              <Button asChild size="sm" className="mt-4">
+                <Link href="/pricing">See the pilot</Link>
+              </Button>
+            </article>
+            <article className="rounded-xl border border-rule bg-surface p-5">
+              <Download aria-hidden className="h-5 w-5 text-signal" />
+              <h2 className="mt-3 text-lg font-semibold">Portfolio and API</h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
+                Named sites, versions, watches and a partner API so recurring readings
+                arrive without a person re-running them.
+              </p>
+              <div className="mt-4 flex gap-2">
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/workspace">Workspace</Link>
+                </Button>
+                <Button asChild variant="ghost" size="sm">
+                  <a href="/api/docs" target="_blank" rel="noreferrer">API docs</a>
+                </Button>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-4 border-t border-rule px-5 py-10 sm:px-8">
+          <div className="flex items-start gap-3">
+            <MapPin aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-signal" />
+            <div>
+              <h2 className="text-lg font-semibold">Start with the site in front of you.</h2>
+              <p className="mt-1 text-sm text-ink-2">
+                Free for one area. A pilot when the pack has to stand up to a reviewer.
+              </p>
             </div>
           </div>
-          <div className="rounded-xl border border-rule bg-void/60 p-4">
-            <p className="label text-ink-3">Example request</p>
-            <pre className="mt-3 overflow-x-auto text-[0.75rem] leading-relaxed text-ink-2">
-{`POST /v1/partner/evidence
-Authorization: Bearer geocon_...
-
-{
-  "geojson": { "type": "Polygon", ... },
-  "window_start": "2025-01-01",
-  "window_end": "2026-01-01"
-}
-
-→ 202 { "id": "ev_...", "state": "queued" }`}
-            </pre>
-          </div>
-        </section>
-
-        <section className="border-y border-rule bg-surface/30">
-          <div className="mx-auto max-w-[900px] px-5 py-16 sm:px-8">
-            <LeadMagnetCard />
-          </div>
-        </section>
-
-        <section className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-4 px-5 py-12 sm:px-8">
-          <div>
-            <p className="label text-ink-3">Pricing</p>
-            <h2 className="mt-1 text-xl font-semibold">Start with a paid pilot.</h2>
-            <p className="mt-1 text-sm text-ink-2">A baseline pack, a portfolio, or an API integration.</p>
-          </div>
-          <Link href="/pricing" className="btn btn-primary h-9 px-4 text-[0.8125rem]">See pricing</Link>
+          <Button asChild size="lg" className="font-semibold">
+            <Link href="/app">
+              Read a boundary <ArrowRight className="h-4 w-4" />
+            </Link>
+          </Button>
         </section>
       </main>
 
@@ -227,6 +240,7 @@ Authorization: Bearer geocon_...
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-4 text-[0.75rem] text-ink-3">
           <span className="font-medium text-ink-2">GeoContextualize</span>
           <Link href="/app" className="hover:text-ink-2">Product</Link>
+          <Link href="/sample" className="hover:text-ink-2">Sample</Link>
           <Link href="/pricing" className="hover:text-ink-2">Pricing</Link>
           <Link href="/workspace" className="hover:text-ink-2">Workspace</Link>
           <Link href="/api/docs" className="hover:text-ink-2">API</Link>

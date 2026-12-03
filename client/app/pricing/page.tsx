@@ -1,5 +1,7 @@
 import Link from 'next/link';
-import LeadMagnetCard from '@/components/LeadMagnetCard';
+import { Check, Clock, FileText, ShieldCheck } from 'lucide-react';
+import { SiteHeader } from '@/components/SiteHeader';
+import { Button } from '@/components/ui/button';
 
 const plans = [
   {
@@ -23,25 +25,40 @@ const plans = [
   },
 ];
 
+const included = [
+  ['Field data, enriched', 'Upload Survey123, Kobo, ODK or CSV points and attach elevation, land cover, NDVI and rainfall to each.'],
+  ['A version you can point at', 'Every project carries a version, an owner, a window and a manifest, so a reviewer can follow the number back.'],
+  ['Watches that do the re-reading', 'A site you are watching is re-read on schedule and the change digest arrives without anyone logging in.'],
+  ['Exports that survive the meeting', 'PDF for the file, JSON and CSV for the model, manifest for the audit trail.'],
+];
+
 export default function PricingPage() {
   return (
     <div className="min-h-screen bg-void text-ink">
-      <header className="sticky top-0 z-50 border-b border-rule/60 bg-void/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1250px] items-center gap-4 px-5 py-3 sm:px-8">
-          <Link href="/" className="text-sm font-semibold tracking-tight">GeoContextualize</Link>
-          <a href="/api/docs" target="_blank" rel="noreferrer" className="btn btn-ghost ml-auto h-8 px-3 text-[0.8125rem]">API</a>
-          <Link href="/workspace" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Workspace</Link>
-          <Link href="/portfolio" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Portfolio</Link>
-          <Link href="/app" className="btn btn-primary h-8 px-3 text-[0.8125rem]">Open the map</Link>
-        </div>
-      </header>
+      <SiteHeader />
+
       <main className="mx-auto max-w-[1250px] px-5 py-12 sm:px-8">
         <p className="label text-signal">Pricing</p>
         <h1 className="display display-lg mt-2 max-w-[18ch]">Evidence, not a map subscription.</h1>
         <p className="mt-4 max-w-[65ch] text-[1.0625rem] leading-relaxed text-ink-2">
-          Every plan produces the same thing: a sourced, repeatable reading of a portfolio,
-          with the method and confidence attached. Start with a six-week pilot if you need to prove it.
+          Every plan produces the same thing: a sourced, repeatable reading of a site or a
+          portfolio, with the method and confidence attached. Reading one area stays free.
         </p>
+
+        <div className="mt-8 grid gap-3 rounded-xl border border-signal/30 bg-signal/[0.06] p-4 sm:grid-cols-3 sm:p-5">
+          <p className="flex items-start gap-2.5 text-sm leading-relaxed text-ink-2">
+            <Clock aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
+            <span><span className="font-semibold text-ink">One working day.</span> The first pilot pack arrives inside one working day, or the pilot is free.</span>
+          </p>
+          <p className="flex items-start gap-2.5 text-sm leading-relaxed text-ink-2">
+            <FileText aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
+            <span><span className="font-semibold text-ink">The pack is the deliverable.</span> PDF, JSON, CSV and a manifest — not a login to another dashboard.</span>
+          </p>
+          <p className="flex items-start gap-2.5 text-sm leading-relaxed text-ink-2">
+            <ShieldCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
+            <span><span className="font-semibold text-ink">A failed read is not a charge.</span> If a source cannot be read for your boundary, you get the reason and the remedy.</span>
+          </p>
+        </div>
 
         <div className="mt-10 grid gap-4 lg:grid-cols-3">
           {plans.map((plan) => (
@@ -53,17 +70,29 @@ export default function PricingPage() {
               <p className="fig mt-3 text-2xl text-ink">{plan.price}</p>
               <p className="mt-1 text-[0.8125rem] text-ink-3">{plan.note}</p>
               <ul className="mt-5 space-y-2 text-[0.875rem] text-ink-2">
-                {plan.features.map((feature) => <li key={feature} className="flex gap-2"><span className="text-signal">·</span>{feature}</li>)}
+                {plan.features.map((feature) => (
+                  <li key={feature} className="flex gap-2">
+                    <Check aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-signal" />
+                    {feature}
+                  </li>
+                ))}
               </ul>
-              <a href="#pilot" className={`btn mt-6 h-9 w-full ${plan.featured ? 'btn-primary' : 'btn-ghost'}`}>
-                {plan.name === 'Enterprise' ? 'Talk to us' : 'Start a pilot'}
-              </a>
+              <Button asChild variant={plan.featured ? 'default' : 'outline'} className="mt-6 w-full">
+                <Link href={plan.name === 'Enterprise' ? '/workspace' : '/app'}>
+                  {plan.name === 'Enterprise' ? 'Create a workspace' : 'Start a pilot'}
+                </Link>
+              </Button>
             </section>
           ))}
         </div>
 
-        <section id="pilot" className="mt-12 max-w-[900px]">
-          <LeadMagnetCard source="pilot" />
+        <section className="mt-12 grid gap-4 border-t border-rule pt-8 sm:grid-cols-2 lg:grid-cols-4">
+          {included.map(([title, copy]) => (
+            <div key={title}>
+              <p className="label text-ink-3">{title}</p>
+              <p className="mt-2 text-sm leading-relaxed text-ink-2">{copy}</p>
+            </div>
+          ))}
         </section>
 
         <section className="mt-12 grid gap-6 border-t border-rule pt-8 md:grid-cols-3">
