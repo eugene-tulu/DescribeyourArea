@@ -130,19 +130,22 @@ function siteCount(project: WorkspaceProject): number {
   return project.geojson?.features?.length || 1;
 }
 
+const EVIDENCE_SOURCES = ['dem', 'landcover', 'ndvi', 'rainfall', 'landcover_history'] as const;
+
+function evidenceReady(project: WorkspaceProject): number {
+  const summary = project.last_summary as Record<string, unknown> | null | undefined;
+  if (!summary) return 0;
+  return EVIDENCE_SOURCES.filter((key) => {
+    const product = summary[key];
+    return !!(product && typeof product === 'object' && (product as Record<string, unknown>).status === 'ok');
+  }).length;
+}
+
 type Ring = Array<[number, number]>;
 
 function geometryPolygons(geometry: unknown): Ring[][] {
   const shape = geometry as { type?: string; coordinates?: unknown } | null;
-  if (!shape?.coordinates) return [];
-  if (shape.type === "Polygon") {
-    const rings = shape.coordinates as Ring[];
-    return Array.isArray(rings) && rings.length ? [rings] : [];
-  }
-  if (shape.type === "MultiPolygon") {
-    const polygons = shape.coordinates as Ring[][];
-    return Array.isArray(polygons) ? polygons.filter((rings) => rings?.length) : [];
-  }
+  if (!shape) return [];
   if (shape.type === "FeatureCollection") {
     try {
       const features = (shape as { features?: Feature[] }).features || [];
@@ -150,6 +153,15 @@ function geometryPolygons(geometry: unknown): Ring[][] {
     } catch {
       return [];
     }
+  }
+  if (!shape.coordinates) return [];
+  if (shape.type === "Polygon") {
+    const rings = shape.coordinates as Ring[];
+    return Array.isArray(rings) && rings.length ? [rings] : [];
+  }
+  if (shape.type === "MultiPolygon") {
+    const polygons = shape.coordinates as Ring[][];
+    return Array.isArray(polygons) ? polygons.filter((rings) => rings?.length) : [];
   }
   return [];
 }
@@ -244,6 +256,51 @@ function reviewTone(status?: string | null): string {
   return 'bg-surface text-ink-3';
 }
 
+function isRead(project: WorkspaceProject): boolean {
+  const summary = project.last_summary;
+  if (!summary) return false;
+  return ['dem', 'landcover', 'ndvi', 'rainfall'].some((key) => {
+    const product = (summary as Record<string, unknown>)[key];
+    return !!(product && typeof product === 'object' && (product as Record<string, unknown>).status === 'ok');
+  });
+}
+
+interface PortfolioGroup {
+  name: string;
+  rows: WorkspaceProject[];
+  area: number | null;
+  sites: number;
+  needsReview: number;
+  watching: number;
+  unread: number;
+  lastChecked: string | null;
+}
+
+function groupPortfolios(projects: WorkspaceProject[]): PortfolioGroup[] {
+  const groups = new Map<string, WorkspaceProject[]>();
+  for (const project of projects) {
+    const key = project.portfolio || 'My portfolio';
+    groups.set(key, [...(groups.get(key) || []), project]);
+  }
+  return [...groups.entries()].map(([name, rows]) => {
+    const checked = rows
+      .map((row) => row.last_checked_at || row.updated_at)
+      .filter(Boolean)
+      .sort()
+      .at(-1) || null;
+    return {
+      name,
+      rows: rows.sort((a, b) => (a.name || '').localeCompare(b.name || '')),
+      area: rows.reduce((sum, row) => sum + (projectAreaKm2(row) ?? 0), 0),
+      sites: rows.reduce((sum, row) => sum + siteCount(row), 0),
+      needsReview: rows.filter((row) => row.review_status === 'needs_review').length,
+      watching: rows.filter((row) => row.watch?.enabled).length,
+      unread: rows.filter((row) => !isRead(row)).length,
+      lastChecked: checked,
+    };
+  }).sort((a, b) => (b.lastChecked || '').localeCompare(a.lastChecked || '') || a.name.localeCompare(b.name));
+}
+
 export default function WorkspacePage() {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<WorkspaceUser | null>(null);
@@ -266,6 +323,7 @@ export default function WorkspacePage() {
   const [inviteToken, setInviteToken] = useState<string | null>(null);
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
   const [newKeyName, setNewKeyName] = useState('R3WILD integration');
+  const [filter, setFilter] = useState<'all' | 'review' | 'watching'>('all');
   const [newKey, setNewKey] = useState<string | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
 
@@ -543,6 +601,23 @@ export default function WorkspacePage() {
     );
   }
 
+  const totalArea = projects.reduce((sum, project) => sum + (projectAreaKm2(project) ?? 0), 0);
+  const totalSites = projects.reduce((sum, project) => sum + siteCount(project), 0);
+  const portfolioCount = new Set(projects.map((project) => project.portfolio)).size;
+  const needsReview = projects.filter((project) => project.review_status === 'needs_review').length;
+  const watching = projects.filter((project) => project.watch?.enabled).length;
+  const groups = groupPortfolios(projects);
+  const visibleGroups = groups
+    .map((group) => ({
+      ...group,
+      rows: group.rows.filter((project) => {
+        if (filter === 'review') return project.review_status === 'needs_review';
+        if (filter === 'watching') return !!project.watch?.enabled;
+        return true;
+      }),
+    }))
+    .filter((group) => group.rows.length > 0);
+
   return (
     <div className="min-h-screen bg-void text-ink">
       <header className="sticky top-0 z-50 border-b border-rule/60 bg-void/90 backdrop-blur-xl">
@@ -556,14 +631,7 @@ export default function WorkspacePage() {
         </div>
       </header>
       <main className="mx-auto max-w-[1300px] px-5 py-9 sm:px-8">
-        {(() => {
-          const totalArea = projects.reduce((sum, project) => sum + (projectAreaKm2(project) ?? 0), 0);
-          const totalSites = projects.reduce((sum, project) => sum + siteCount(project), 0);
-          const portfolioCount = new Set(projects.map((project) => project.portfolio)).size;
-          const needsReview = projects.filter((project) => project.review_status === 'needs_review').length;
-          const watching = projects.filter((project) => project.watch?.enabled).length;
-          return (
-            <section className="relative overflow-hidden rounded-2xl border border-rule bg-surface px-5 py-6 sm:px-7 sm:py-7">
+        <section className="relative overflow-hidden rounded-2xl border border-rule bg-surface px-5 py-6 sm:px-7 sm:py-7">
               <div aria-hidden className="pointer-events-none absolute -right-24 -top-32 h-72 w-72 rounded-full bg-signal/10 blur-3xl" />
               <div className="relative flex flex-wrap items-start justify-between gap-6">
                 <div className="max-w-xl">
@@ -604,8 +672,6 @@ export default function WorkspacePage() {
                 </div>
               </div>
             </section>
-          );
-        })()}
 
         {error && <p className="mt-4 rounded-lg border border-stressed/40 bg-stressed/10 p-3 text-sm text-stressed">{error}</p>}
 
@@ -682,8 +748,39 @@ export default function WorkspacePage() {
           </form>
         </section>
 
-        <div className="mt-6 space-y-3">
-          {projects.map((project, index) => {
+        <section className="mt-6 flex flex-wrap items-center gap-2" aria-label="Filter sites">
+          {([
+            ['all', `All sites (${projects.length})`],
+            ['review', `Needs review (${needsReview})`],
+            ['watching', `Watching (${watching})`],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={filter === id}
+              onClick={() => setFilter(id)}
+              className={`rounded-full border px-3 py-1.5 text-[0.75rem] transition ${
+                filter === id
+                  ? 'border-signal bg-signal/15 text-signal'
+                  : 'border-rule bg-surface text-ink-2 hover:border-ink-3'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </section>
+
+        <div className="mt-4 space-y-7">
+          {visibleGroups.map((group) => (
+          <div key={group.name} className="space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-rule/70 pb-2">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <h2 className="text-lg font-semibold tracking-tight text-ink">{group.name}</h2>
+                <span className="text-[0.75rem] text-ink-3">{group.sites} site{group.sites === 1 ? '' : 's'}{group.area != null ? ` · ${formatNumber(group.area, 0)} km²` : ''}</span>
+              </div>
+              {group.needsReview > 0 && <span className="rounded-full bg-caution/10 px-2 py-0.5 text-[0.625rem] text-caution">{group.needsReview} need review</span>}
+            </div>
+          {group.rows.map((project: WorkspaceProject, index: number) => {
             const area = projectAreaKm2(project);
             const sites = siteCount(project);
             const checked = project.last_checked_at || project.updated_at;
@@ -796,9 +893,13 @@ export default function WorkspacePage() {
             </section>
             );
           })}
-          {projects.length === 0 && (
+          </div>
+          ))}
+          {visibleGroups.length === 0 && (
             <p className="rounded-xl border border-dashed border-rule p-8 text-center text-sm text-ink-3">
-              No sites yet. Upload a polygon above, then open it on the map to attach a reading.
+              {projects.length === 0
+                ? 'No sites yet. Upload a polygon above, then open it on the map to attach a reading.'
+                : 'Nothing in this filter. Switch back to all sites.'}
             </p>
           )}
         </div>
