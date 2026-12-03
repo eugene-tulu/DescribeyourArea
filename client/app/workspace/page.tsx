@@ -143,6 +143,14 @@ function geometryPolygons(geometry: unknown): Ring[][] {
     const polygons = shape.coordinates as Ring[][];
     return Array.isArray(polygons) ? polygons.filter((rings) => rings?.length) : [];
   }
+  if (shape.type === "FeatureCollection") {
+    try {
+      const features = (shape as { features?: Feature[] }).features || [];
+      return features.flatMap((feature) => geometryPolygons(feature.geometry));
+    } catch {
+      return [];
+    }
+  }
   return [];
 }
 
@@ -551,6 +559,7 @@ export default function WorkspacePage() {
         {(() => {
           const totalArea = projects.reduce((sum, project) => sum + (projectAreaKm2(project) ?? 0), 0);
           const totalSites = projects.reduce((sum, project) => sum + siteCount(project), 0);
+          const portfolioCount = new Set(projects.map((project) => project.portfolio)).size;
           const needsReview = projects.filter((project) => project.review_status === 'needs_review').length;
           const watching = projects.filter((project) => project.watch?.enabled).length;
           return (
@@ -564,7 +573,7 @@ export default function WorkspacePage() {
                   </h1>
                   <p className="mt-2 text-sm leading-relaxed text-ink-3">
                     {projects.length > 0
-                      ? `${totalSites} site${totalSites === 1 ? '' : 's'} across ${projects.length} portfolio${projects.length === 1 ? '' : 's'}. Every reading carries its source, method and version so a reviewer can follow the number back.`
+                      ? `${totalSites} site${totalSites === 1 ? '' : 's'} across ${portfolioCount} portfolio${portfolioCount === 1 ? '' : 's'}. Every reading carries its source, method and version so a reviewer can follow the number back.`
                       : 'Upload a mine or conservation boundary. You get a named, versioned baseline — land cover, rainfall, terrain and NDVI — that holds up when a funder asks how you know.'}
                   </p>
                   <div className="mt-4 flex flex-wrap gap-2">
