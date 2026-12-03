@@ -29,8 +29,34 @@ RUN_NETWORK_TESTS=1 ~/miniconda3/envs/ndvi/bin/python -m pytest -q -m network te
 cd client && npx tsc --noEmit && npm run lint && npm run build
 ```
 
-Current baseline: **714 core tests passing**, 6 skipped, 30 live-network tests
+Current baseline: **720 core tests passing**, 6 skipped, 30 live-network tests
 deselected, plus 177 subtests. Live network tests are opt-in.
+
+---
+
+## Unreleased — Security and evidence fixes · 2026-12-03
+
+**What** — the full audit remediation: project reads and writes are now
+authenticated and org-scoped; the public project list and connector-secret reads
+are gone; sessions are HttpOnly cookies and the map popup no longer renders
+record ids as HTML; connector fetches block private and link-local addresses and
+redirects; viewer writes, attach pre-writes, regex ReDoS, rainfall spawn
+amplification and the duplicate `/API` proxy bypass are closed; MODIS fill and
+tile mosaicking, Sentinel-2 BOA offset, CRS inheritance and geodesic polygon area
+are corrected; report labels are XML-escaped; nginx sends security headers and
+uses the real client address; PostHog strips URLs and is consent-gated; and
+`deploy/backup.sh` snapshots both state volumes.
+
+**Why** — the audit found the project API was anonymously writable, which made
+the stored-XSS popup an account takeover, and called out several evidence paths
+that returned plausible but wrong numbers. The server was updated in place and
+the two existing Spaces and admin keys were deliberately left unchanged.
+
+**Evidence** — `720 passed, 6 skipped` in the offline suite; `tsc`, ESLint and
+`next build` pass; live `/api/health` is 200 with CSP/HSTS/XFO headers,
+`GET /api/v1/projects` is 405, unauthenticated `POST /api/v1/projects` is 401 and
+an empty `/api/areas/resolve` is 422. A 41 MB backup of `usage-events` and
+`rainfall-cache` was written before the rebuild.
 
 ---
 
