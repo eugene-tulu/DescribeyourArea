@@ -43,6 +43,17 @@ function formatNumber(value: number | null | undefined, digits = 1): string {
   return new Intl.NumberFormat(undefined, { maximumFractionDigits: digits }).format(value);
 }
 
+/** One decimal below 100 km2, whole numbers above it.
+ *
+ * The Galana parcels are 0.67 km2 each; rounding them all to "1 km2" made a
+ * twenty-site portfolio look like twenty identical sites and hid the fact that
+ * the total is 13.55 km2, not 20.
+ */
+function formatArea(km2: number | null | undefined): string {
+  if (typeof km2 !== 'number' || !Number.isFinite(km2)) return '—';
+  return `${formatNumber(km2, km2 < 100 ? 1 : 0)} km²`;
+}
+
 /** Area of a drawn or uploaded outline, in km2.
  *
  * The browser already holds the polygon and common exporters (GeoJSON.io, QGIS)
@@ -141,6 +152,20 @@ function evidenceReady(project: WorkspaceProject): number {
   }).length;
 }
 
+function EvidenceBar({ project }: { project: WorkspaceProject }) {
+  const ready = evidenceReady(project);
+  const missing = EVIDENCE_SOURCES.length - ready;
+  const tone = missing === 0 ? 'bg-signal' : ready === 0 ? 'bg-caution' : 'bg-caution/60';
+  return (
+    <div className="mt-2 flex items-center gap-2" title={`${ready} of ${EVIDENCE_SOURCES.length} sources have results`}>
+      <span aria-hidden className="flex h-1.5 w-24 overflow-hidden rounded-full bg-rule/60">
+        <span className={`h-full ${tone}`} style={{ width: `${(ready / EVIDENCE_SOURCES.length) * 100}%` }} />
+      </span>
+      <span className="fig text-[0.625rem] text-ink-3">{ready}/{EVIDENCE_SOURCES.length} sources</span>
+    </div>
+  );
+}
+
 type Ring = Array<[number, number]>;
 
 function geometryPolygons(geometry: unknown): Ring[][] {
@@ -226,6 +251,7 @@ function PortfolioFootprint({ projects }: { projects: WorkspaceProject[] }) {
             : row.review_status === 'resolved' ? '#c3f24e' : '#b8c7ff';
           return (
             <g key={`${row.id}-${index}`}>
+              <title>{row.name}</title>
               {rings.map((ring, ringIndex) => {
                 const points = ring.map(project);
                 if (points.length < 3) return null;
@@ -246,6 +272,11 @@ function PortfolioFootprint({ projects }: { projects: WorkspaceProject[] }) {
           );
         })}
       </svg>
+      <div className="flex flex-wrap items-center gap-3 border-t border-rule/60 px-3 py-2 text-[0.625rem] text-ink-3">
+        <span className="flex items-center gap-1"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#ffd166]" />needs review</span>
+        <span className="flex items-center gap-1"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#c3f24e]" />resolved</span>
+        <span className="flex items-center gap-1"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#b8c7ff]" />clear</span>
+      </div>
     </div>
   );
 }
@@ -776,7 +807,7 @@ export default function WorkspacePage() {
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-rule/70 pb-2">
               <div className="flex flex-wrap items-baseline gap-2">
                 <h2 className="text-lg font-semibold tracking-tight text-ink">{group.name}</h2>
-                <span className="text-[0.75rem] text-ink-3">{group.sites} site{group.sites === 1 ? '' : 's'}{group.area != null ? ` · ${formatNumber(group.area, 0)} km²` : ''}</span>
+                <span className="text-[0.75rem] text-ink-3">{group.sites} site{group.sites === 1 ? '' : 's'}{group.area != null ? ` · ${formatArea(group.area)}` : ''}</span>
               </div>
               {group.needsReview > 0 && <span className="rounded-full bg-caution/10 px-2 py-0.5 text-[0.625rem] text-caution">{group.needsReview} need review</span>}
             </div>
@@ -807,6 +838,7 @@ export default function WorkspacePage() {
                       {project.portfolio} · v{project.version} · updated {project.updated_at.slice(0, 10)} · {project.owner}
                       {project.refresh_status && project.refresh_status !== 'ready' ? ` · ${project.refresh_status}` : ''}
                     </p>
+                    <EvidenceBar project={project} />
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -819,7 +851,7 @@ export default function WorkspacePage() {
               <dl className="grid grid-cols-2 gap-px border-y border-rule/70 bg-rule/50 sm:grid-cols-4">
                 <div className="bg-surface px-4 py-2.5">
                   <dt className="label text-ink-3">Area</dt>
-                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{area == null ? '—' : `${formatNumber(area, 0)} km²`}</dd>
+                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{formatArea(area)}</dd>
                 </div>
                 <div className="bg-surface px-4 py-2.5">
                   <dt className="label text-ink-3">Sites</dt>
