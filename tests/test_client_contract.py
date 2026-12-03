@@ -835,7 +835,7 @@ class ReadingOutcomeContractTests(unittest.TestCase):
 
 class ProductSpineContractTests(unittest.TestCase):
     def test_prospect_capture_replaces_a_demo_button(self):
-        page = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        page = (CLIENT_ROOT / "app" / "home" / "page.tsx").read_text(encoding="utf-8")
         magnet = (CLIENT_ROOT / "components" / "LeadMagnetCard.tsx").read_text(encoding="utf-8")
         self.assertIn("LeadMagnetCard", page)
         self.assertIn("/v1/leads", magnet)
