@@ -1387,24 +1387,6 @@ function DatasetResultCard({
               value={`TRI ${formatNumber(dem.terrain.ruggedness_mean_m, 1)} m mean`}
             />
           )}
-          {dem.terrain?.slope_mean_deg != null && (
-            <Figure
-              term="slope"
-              value={`${formatNumber(dem.terrain.slope_mean_deg, 1)}° mean · ${formatNumber(dem.terrain.slope_p95_deg ?? 0, 1)}° p95`}
-            />
-          )}
-          {dem.terrain?.aspect_dominant && (
-            <Figure
-              term="aspect"
-              value={`${dem.terrain.aspect_dominant} · ${formatNumber(dem.terrain.aspect_dominant_pct ?? 0, 0)}% of sloped ground`}
-            />
-          )}
-          {dem.terrain?.ruggedness_mean_m != null && (
-            <Figure
-              term="ruggedness"
-              value={`TRI ${formatNumber(dem.terrain.ruggedness_mean_m, 1)} m mean`}
-            />
-          )}
         </dl>
         {(dem.min_is_outlier || dem.max_is_outlier) && (
           <p className="fig mt-2 text-xs text-caution">
