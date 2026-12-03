@@ -45,7 +45,13 @@ amplification and the duplicate `/API` proxy bypass are closed; MODIS fill and
 tile mosaicking, Sentinel-2 BOA offset, CRS inheritance and geodesic polygon area
 are corrected; report labels are XML-escaped; nginx sends security headers and
 uses the real client address; PostHog strips URLs and is consent-gated; and
-`deploy/backup.sh` snapshots both state volumes. A detailed MultiPolygon no
+The DEM now carries slope, aspect and Riley ruggedness, not just elevation
+statistics: `dem.terrain` reports mean and p95 slope in degrees, a five-class
+slope profile, the dominant aspect and north/south-facing shares where at least
+1% of the area is steeper than 2°, and mean/p95 TRI. Voids and nodata are masked
+before the gradient so a flat site cannot report a 70° p95. The map and copy
+both read the same number. `deploy/backup.sh` snapshots both state volumes. A
+detailed MultiPolygon no
 longer travels in tile query strings: the analysis stores the outline under a
 short-lived area key and the map addresses tiles by that key, so a 20-feature,
 1,604-vertex upload renders its DEM and land-cover overlays instead of a blank
