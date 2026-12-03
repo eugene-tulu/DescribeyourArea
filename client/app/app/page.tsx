@@ -169,6 +169,18 @@ interface ModuleEvidence {
   retrieved?: string | null;
 }
 
+interface TerrainStats {
+  slope_mean_deg?: number | null;
+  slope_p95_deg?: number | null;
+  slope_classes_pct?: Record<string, number> | null;
+  aspect_dominant?: string | null;
+  aspect_dominant_pct?: number | null;
+  north_facing_pct?: number | null;
+  south_facing_pct?: number | null;
+  ruggedness_mean_m?: number | null;
+  ruggedness_p95_m?: number | null;
+}
+
 interface DemStats {
   status: ModuleStatus;
   evidence?: ModuleEvidence;
@@ -186,6 +198,7 @@ interface DemStats {
   robust_range_m?: number;
   terrain_range_basis?: string;
   terrain_type?: string;
+  terrain?: TerrainStats | null;
   error?: string;
 }
 
@@ -210,6 +223,7 @@ interface DemStats {
   max?: number;
   std?: number;
   terrain_type?: string;
+  terrain?: TerrainStats | null;
   valid_pixel_fraction?: number;
   tiles?: string[];
   [key: string]: unknown;
@@ -1355,6 +1369,42 @@ function DatasetResultCard({
           <Figure term="variation" value={dem.std == null ? '—' : `σ ${formatNumber(dem.std, 0)} m`} />
           <Figure term="full range" value={dem.elevation_range_m == null ? '—' : `${formatNumber(dem.elevation_range_m, 0)} m`} />
           <Figure term="terrain" value={dem.terrain_type || '—'} />
+          {dem.terrain?.slope_mean_deg != null && (
+            <Figure
+              term="slope"
+              value={`${formatNumber(dem.terrain.slope_mean_deg, 1)}° mean · ${formatNumber(dem.terrain.slope_p95_deg ?? 0, 1)}° p95`}
+            />
+          )}
+          {dem.terrain?.aspect_dominant && (
+            <Figure
+              term="aspect"
+              value={`${dem.terrain.aspect_dominant} · ${formatNumber(dem.terrain.aspect_dominant_pct ?? 0, 0)}% of sloped ground`}
+            />
+          )}
+          {dem.terrain?.ruggedness_mean_m != null && (
+            <Figure
+              term="ruggedness"
+              value={`TRI ${formatNumber(dem.terrain.ruggedness_mean_m, 1)} m mean`}
+            />
+          )}
+          {dem.terrain?.slope_mean_deg != null && (
+            <Figure
+              term="slope"
+              value={`${formatNumber(dem.terrain.slope_mean_deg, 1)}° mean · ${formatNumber(dem.terrain.slope_p95_deg ?? 0, 1)}° p95`}
+            />
+          )}
+          {dem.terrain?.aspect_dominant && (
+            <Figure
+              term="aspect"
+              value={`${dem.terrain.aspect_dominant} · ${formatNumber(dem.terrain.aspect_dominant_pct ?? 0, 0)}% of sloped ground`}
+            />
+          )}
+          {dem.terrain?.ruggedness_mean_m != null && (
+            <Figure
+              term="ruggedness"
+              value={`TRI ${formatNumber(dem.terrain.ruggedness_mean_m, 1)} m mean`}
+            />
+          )}
         </dl>
         {(dem.min_is_outlier || dem.max_is_outlier) && (
           <p className="fig mt-2 text-xs text-caution">
@@ -1370,6 +1420,12 @@ function DatasetResultCard({
             ['valid pixels', dem.valid_pixel_count?.toLocaleString()],
             ['coverage', demCoverage == null ? null : `${formatNumber(demCoverage * 100, 1)}%`],
             ['middle 90%', dem.p05 == null || dem.p95 == null ? null : `${formatNumber(dem.p05, 0)}–${formatNumber(dem.p95, 0)} m`],
+            ['slope profile', dem.terrain?.slope_classes_pct == null ? null :
+              Object.entries(dem.terrain.slope_classes_pct)
+                .map(([name, pct]) => `${name} ${formatNumber(pct, 0)}%`).join(' · ')],
+            ['slope basis', 'Horn gradient on Copernicus GLO-30; p95 includes cliffs'],
+            ['ruggedness', dem.terrain?.ruggedness_p95_m == null ? null :
+              `Riley TRI, p95 ${formatNumber(dem.terrain.ruggedness_p95_m, 1)} m`],
             ['source product', 'Copernicus DEM GLO-30 30 m'],
           ]}
         />
@@ -2367,6 +2423,14 @@ export default function Home() {
       if (dem && !dem.error && dem.mean != null) {
         const terrain = dem.terrain_type ? ` and the terrain is ${dem.terrain_type.toLowerCase()}` : '';
         lines.push(`Elevation averages ${formatNumber(dem.mean, 0)} m${terrain}.`);
+        const slope = dem.terrain?.slope_mean_deg;
+        const aspect = dem.terrain?.aspect_dominant;
+        const rugged = dem.terrain?.ruggedness_mean_m;
+        if (slope != null) {
+          const aspectText = aspect ? `, mostly ${aspect}-facing` : '';
+          const ruggedText = rugged != null ? `, TRI ${formatNumber(rugged, 1)} m` : '';
+          lines.push(`Mean slope is ${formatNumber(slope, 1)}°${aspectText}${ruggedText}.`);
+        }
       }
     }
 

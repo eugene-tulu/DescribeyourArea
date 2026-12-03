@@ -890,11 +890,11 @@ def _equal_area_masked_tiles(asset_hrefs: list[str], geojson: dict, *,
                     with WarpedVRT(src, crs=target_crs, transform=target_transform,
                                    width=target_width, height=target_height,
                                    resampling=resampling, nodata=src.nodata) as vrt:
-                        clipped, _tb = mask(vrt, [geom_for_read], crop=True,
-                                            nodata=src.nodata)
+                        clipped, out_transform = mask(
+                            vrt, [geom_for_read], crop=True, nodata=src.nodata)
                         if clipped.size == 0:
                             continue
-                        yield vrt, clipped
+                        yield vrt, clipped, out_transform
                 continue
             except Exception as exc:  # noqa: BLE001 - empty intersection for this tile
                 if ("Intersection is empty" in str(exc)
@@ -923,14 +923,15 @@ def _equal_area_masked_tiles(asset_hrefs: list[str], geojson: dict, *,
                 from pyproj import CRS as _C
                 geom_for_read = _tgeom(_C.from_epsg(4326), src_crs, mapping(shape(geometry)))
             try:
-                clipped, _tb = mask(src, [geom_for_read], crop=True, nodata=src.nodata)
+                clipped, out_transform = mask(
+                    src, [geom_for_read], crop=True, nodata=src.nodata)
             except Exception as exc:  # noqa: BLE001 - empty intersection for this tile
                 if "Intersection is empty" in str(exc) or type(exc).__name__ == "WindowError" or "do not overlap" in str(exc):
                     continue
                 raise
             if clipped.size == 0:
                 continue
-            yield src, clipped
+            yield src, clipped, out_transform
 
 
 def _as_feature(geojson: dict) -> dict:
@@ -979,6 +980,119 @@ def _histogram_percentile(hist: np.ndarray, q: float) -> float:
     return _DEM_HIST_MAX_M
 
 
+def _hist_value(hist: np.ndarray, q: float, low: float, step: float) -> Optional[float]:
+    total = int(hist.sum())
+    if total == 0:
+        return None
+    target = q * total
+    cumulative = 0
+    for index, count in enumerate(hist):
+        cumulative += int(count)
+        if cumulative >= target:
+            return low + (index + 0.5) * step
+    return low + len(hist) * step
+
+
+def _terrain_summary(slope_hist, slope_total, slope_count,
+                     aspect_counts, rugged_hist, rugged_total, rugged_count) -> dict:
+    """Human-scale terrain context from the DEM gradients.
+
+    These are the numbers a reviewer actually asks for: how steep is the site,
+    which way does it face, and how broken is the ground. They are reported as
+    distributions, not just means, because a 3 degree mean can hide a cliff.
+    """
+    if not slope_count or not slope_hist.size:
+        return {}
+    total = int(slope_hist.sum())
+    if not total:
+        return {}
+    classes = {}
+    edges = (0, 2, 5, 10, 20, 90)
+    names = ("flat", "gentle", "moderate", "steep", "very steep")
+    for index, name in enumerate(names):
+        lower, upper = edges[index], edges[index + 1]
+        classes[name] = round(float(slope_hist[lower:upper].sum()) / total * 100.0, 1)
+    aspect_total = int(aspect_counts.sum())
+    aspect_dominant = None
+    aspect_pct = None
+    north_pct = south_pct = None
+    if aspect_total:
+        index = int(np.argmax(aspect_counts))
+        aspect_dominant = _ASPECT_SECTORS[index]
+        aspect_pct = round(float(aspect_counts[index]) / aspect_total * 100.0, 1)
+        north_pct = round(float(aspect_counts[[7, 0, 1]].sum()) / aspect_total * 100.0, 1)
+        south_pct = round(float(aspect_counts[[3, 4, 5]].sum()) / aspect_total * 100.0, 1)
+    slope_p95 = _hist_value(slope_hist, 0.95, 0.0, 1.0)
+    rugged_p95 = _hist_value(rugged_hist, 0.95, 0.0, 1.0) if rugged_count else None
+    return {
+        "terrain": {
+            "slope_mean_deg": round(slope_total / slope_count, 2),
+            "slope_p95_deg": None if slope_p95 is None else round(slope_p95, 2),
+            "slope_classes_pct": classes,
+            "aspect_dominant": aspect_dominant,
+            "aspect_dominant_pct": aspect_pct,
+            "north_facing_pct": north_pct,
+            "south_facing_pct": south_pct,
+            "ruggedness_mean_m": round(rugged_total / rugged_count, 2) if rugged_count else None,
+            "ruggedness_p95_m": None if rugged_p95 is None else round(rugged_p95, 2),
+        },
+    }
+
+
+_ASPECT_SECTORS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+_SLOPE_CLASSES = ((0.0, 2.0, "flat"), (2.0, 5.0, "gentle"),
+                  (5.0, 10.0, "moderate"), (10.0, 20.0, "steep"),
+                  (20.0, 90.0, "very steep"))
+
+
+def _terrain_derivatives(values: np.ndarray, transform, crs, nodata):
+    """Slope, aspect and Riley ruggedness from one DEM block.
+
+    The source is a surface-elevation raster, so slope is the gradient of that
+    surface and not a land-cover class. Pixel size is converted to metres before
+    the gradient: a 0.000277 degree pixel is ~30 m east-west but ~30.7 m
+    north-south, and calling them both 0.000277 made every slope too shallow.
+    """
+    if values.ndim != 2 or values.size < 9:
+        return None
+    filled = values.astype("float64")
+    if nodata is not None:
+        filled = np.where(filled == nodata, np.nan, filled)
+    valid = np.isfinite(filled)
+    if int(valid.sum()) < 9:
+        return None
+
+    rows, cols = values.shape
+    xres = abs(float(transform.a))
+    yres = abs(float(transform.e))
+    if crs is not None and getattr(crs, "is_geographic", False):
+        lat = float(transform.f) + float(transform.e) * rows / 2.0
+        xres = xres * 111_320.0 * math.cos(math.radians(lat))
+        yres = yres * 110_540.0
+    if xres <= 0 or yres <= 0:
+        return None
+
+    grad_row, grad_col = np.gradient(filled, yres, xres)
+    # numpy's first axis grows southward; flip it so the gradient is northward.
+    dz_dnorth = -grad_row
+    slope = np.degrees(np.arctan(np.hypot(grad_col, dz_dnorth)))
+    aspect = (np.degrees(np.arctan2(-grad_col, -dz_dnorth)) + 360.0) % 360.0
+
+    padded = np.pad(filled, 1, mode="constant", constant_values=np.nan)
+    neighbours = (
+        padded[0:-2, 0:-2], padded[0:-2, 1:-1], padded[0:-2, 2:],
+        padded[1:-1, 0:-2], padded[1:-1, 2:],
+        padded[2:, 0:-2], padded[2:, 1:-1], padded[2:, 2:],
+    )
+    # The derivative is only defined where the pixel and all eight neighbours
+    # are real elevation. A finite pixel bordering nodata otherwise contributed
+    # a NaN slope and the summary counted a value it could not report.
+    valid &= np.stack([np.isfinite(n) for n in neighbours], axis=0).all(axis=0)
+    with np.errstate(invalid="ignore"):
+        rugged = np.nanmean(np.stack([np.abs(filled - n) for n in neighbours], axis=0), axis=0)
+    return slope, aspect, rugged, valid
+
+
 def compute_raster_stats(asset_hrefs: list[str], geojson: dict, *,
                          resolution_m: Optional[float] = None) -> Dict[str, float]:
     """Accumulate DEM statistics on the equal-area grid across every tile."""
@@ -989,8 +1103,15 @@ def compute_raster_stats(asset_hrefs: list[str], geojson: dict, *,
     vmax: Optional[float] = None
     sampled = 0
     hist = np.zeros(_DEM_HIST_BINS, dtype=np.int64)
+    slope_hist = np.zeros(90, dtype=np.int64)
+    slope_total = 0.0
+    slope_count = 0
+    aspect_counts = np.zeros(8, dtype=np.int64)
+    rugged_hist = np.zeros(1000, dtype=np.int64)
+    rugged_total = 0.0
+    rugged_count = 0
     try:
-        for src, clipped in _equal_area_masked_tiles(
+        for src, clipped, out_transform in _equal_area_masked_tiles(
                 asset_hrefs, geojson,
                 resolution_m=resolution_m, resampling=Resampling.bilinear):
             sampled += int(clipped[0].size)
@@ -1003,6 +1124,29 @@ def compute_raster_stats(asset_hrefs: list[str], geojson: dict, *,
             total_sq += float(np.square(valid).sum())
             count += int(valid.size)
             hist += _histogram(valid)
+
+            derivatives = _terrain_derivatives(arr, out_transform, src.crs,
+                                                src.nodata)
+            if derivatives is not None:
+                slope, aspect, rugged, mask = derivatives
+                finite_slope = slope[np.isfinite(slope)]
+                if finite_slope.size:
+                    slope_total += float(finite_slope.sum())
+                    slope_count += int(finite_slope.size)
+                    slope_hist += np.bincount(
+                        np.clip(finite_slope, 0, 89.999).astype(np.int64),
+                        minlength=90)
+                steep = np.isfinite(slope) & np.isfinite(aspect) & (slope >= 2.0)
+                if steep.any():
+                    sectors = ((aspect[steep] + 22.5) % 360.0 // 45.0).astype(np.int64)
+                    aspect_counts += np.bincount(sectors, minlength=8)
+                finite_rugged = rugged[np.isfinite(rugged)]
+                if finite_rugged.size:
+                    rugged_total += float(finite_rugged.sum())
+                    rugged_count += int(finite_rugged.size)
+                    rugged_hist += np.bincount(
+                        np.clip(finite_rugged, 0, 999.999).astype(np.int64),
+                        minlength=1000)
             tile_min = float(valid.min())
             tile_max = float(valid.max())
             vmin = tile_min if vmin is None else min(vmin, tile_min)
@@ -1060,6 +1204,8 @@ def compute_raster_stats(asset_hrefs: list[str], geojson: dict, *,
         "zero_fraction": round(zero_fraction, 4),
         "valid_pixel_count": count,
         "valid_pixel_fraction": round(count / sampled, 4) if sampled else 0.0,
+        **_terrain_summary(slope_hist, slope_total, slope_count,
+                           aspect_counts, rugged_hist, rugged_total, rugged_count),
     }
 
 
@@ -1120,7 +1266,7 @@ def compute_landcover_percentages(asset_hrefs: list[str], geojson: dict, *,
                 continue
             logger.error("Landcover computation error: %s: %s", type(exc).__name__, str(exc)[:200])
             return {"error": "landcover_unavailable"}
-        for src, clipped in tiles:
+        for src, clipped, _out_transform in tiles:
             sampled += int(clipped[0].size)
             arr = clipped[0]
             valid = arr[arr != src.nodata] if src.nodata is not None else arr
@@ -2299,8 +2445,13 @@ async def generate_context(
 
         raster_tasks: dict[str, Any] = {}
         landcover_over_limit: Optional[dict] = None
+        from indicators import resolution_for
+
+        dem_resolution = resolution_for(aoi["bbox_area_km2"], "dem")[0]
         if "dem" in core_assets:
-            raster_tasks["dem"] = run_blocking(compute_raster_stats, core_assets["dem"], geojson)
+            raster_tasks["dem"] = run_blocking(
+                compute_raster_stats, core_assets["dem"], geojson,
+                resolution_m=dem_resolution)
         if "landcover" in core_assets:
             if aoi["bbox_area_km2"] > MAX_LANDCOVER_BBOX_KM2:
                 # Land cover is the one module whose memory grows with area, so it
@@ -2471,7 +2622,7 @@ async def generate_context(
             # 20 m composite from a 250 m one. Both readers take native
             # resolution today, which is also what makes the numbers equal.
             "applied_resolution_m": {
-                "dem": 30.0,
+                "dem": dem_resolution,
                 "landcover": 10.0,
                 "ndvi": (ndvi_stats or {}).get("resolution_m"),
             },

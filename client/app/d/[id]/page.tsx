@@ -28,6 +28,13 @@ interface ProjectSnapshot {
   dem?: {
     mean?: number | null; min?: number | null; max?: number | null;
     p05?: number | null; p95?: number | null; terrain_type?: string | null;
+    terrain?: {
+      slope_mean_deg?: number | null; slope_p95_deg?: number | null;
+      aspect_dominant?: string | null; aspect_dominant_pct?: number | null;
+      north_facing_pct?: number | null; south_facing_pct?: number | null;
+      ruggedness_mean_m?: number | null; ruggedness_p95_m?: number | null;
+      slope_classes_pct?: Record<string, number> | null;
+    } | null;
     evidence?: { source?: string | null } | null;
   } | null;
   landcover?: {
@@ -316,6 +323,8 @@ export default function DashboardPage() {
   const stats = [
     { label: 'Area', value: `${formatNumber(project.bbox_area_km2, 0)} km²`, caption: project.type },
     { label: 'Elevation', value: `${formatNumber(project.snapshot?.dem?.mean, 0)} m`, caption: 'mean' },
+    { label: 'Slope', value: `${formatNumber(project.snapshot?.dem?.terrain?.slope_mean_deg, 1)}°`, caption: 'mean · p95 ' + `${formatNumber(project.snapshot?.dem?.terrain?.slope_p95_deg, 1)}°` },
+    { label: 'Aspect / relief', value: project.snapshot?.dem?.terrain?.aspect_dominant || '—', caption: `TRI ${formatNumber(project.snapshot?.dem?.terrain?.ruggedness_mean_m, 1)} m mean` },
     {
       label: 'Land cover',
       value: project.snapshot?.landcover?.dominant_class ?? '—',

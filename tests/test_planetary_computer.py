@@ -372,3 +372,41 @@ class RealEndToEndTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TerrainDerivativeTests(unittest.TestCase):
+    def test_a_constant_eastward_ramp_reads_as_a_west_facing_45_degree_slope(self):
+        import numpy as np
+        from affine import Affine
+        from pyproj import CRS
+
+        import main
+
+        # 10 m pixels; elevation rises 10 m per pixel eastward. That is a 45
+        # degree slope descending west, so aspect is 270.
+        row = np.arange(10, dtype="float64") * 10.0
+        values = np.tile(row, (10, 1))
+        transform = Affine(10.0, 0.0, 0.0, 0.0, -10.0, 100.0)
+        slope, aspect, rugged, valid = main._terrain_derivatives(
+            values, transform, CRS.from_epsg(6933), None)
+        self.assertTrue(valid[1:-1, 1:-1].all())
+        interior = slope[1:-1, 1:-1]
+        aspect_interior = aspect[1:-1, 1:-1]
+        self.assertAlmostEqual(float(interior.mean()), 45.0, places=3)
+        self.assertAlmostEqual(float(aspect_interior.mean()), 270.0, places=3)
+        self.assertAlmostEqual(float(np.nanmean(rugged[1:-1, 1:-1])), 7.5, places=3)
+
+    def test_nodata_is_not_read_as_sea_level(self):
+        import numpy as np
+        from affine import Affine
+        from pyproj import CRS
+
+        import main
+
+        values = np.full((10, 10), 1800.0)
+        values[:, 5] = -9999.0
+        transform = Affine(30.0, 0.0, 0.0, 0.0, -30.0, 0.0)
+        slope, _aspect, _rugged, valid = main._terrain_derivatives(
+            values, transform, CRS.from_epsg(6933), -9999.0)
+        self.assertFalse(valid[:, 5].any())
+        self.assertTrue(np.isfinite(slope[valid]).all())
