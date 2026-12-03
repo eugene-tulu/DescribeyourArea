@@ -1016,7 +1016,11 @@ def _terrain_summary(slope_hist, slope_total, slope_count,
     aspect_dominant = None
     aspect_pct = None
     north_pct = south_pct = None
-    if aspect_total:
+    # Aspect is only meaningful where there is a slope to face. On a plateau
+    # 0.6% of pixels can clear the 2 degree threshold and all fall in one bin,
+    # which produced a confident "100% west-facing" from ninety pixels. Require
+    # at least 100 sloped pixels and 1% of the area before naming an aspect.
+    if aspect_total >= 100 and aspect_total / total >= 0.01:
         index = int(np.argmax(aspect_counts))
         aspect_dominant = _ASPECT_SECTORS[index]
         aspect_pct = round(float(aspect_counts[index]) / aspect_total * 100.0, 1)
@@ -1040,11 +1044,6 @@ def _terrain_summary(slope_hist, slope_total, slope_count,
 
 
 _ASPECT_SECTORS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
-_SLOPE_CLASSES = ((0.0, 2.0, "flat"), (2.0, 5.0, "gentle"),
-                  (5.0, 10.0, "moderate"), (10.0, 20.0, "steep"),
-                  (20.0, 90.0, "very steep"))
-
-
 def _terrain_derivatives(values: np.ndarray, transform, crs, nodata):
     """Slope, aspect and Riley ruggedness from one DEM block.
 
@@ -1055,10 +1054,24 @@ def _terrain_derivatives(values: np.ndarray, transform, crs, nodata):
     """
     if values.ndim != 2 or values.size < 9:
         return None
-    filled = values.astype("float64")
+    # ``clipped`` is a masked array: the mask is the AOI, and the underlying
+    # values outside it are not terrain. Reading only ``isfinite`` let those
+    # pixels through as if they were elevation, which is why a flat 137-169 m
+    # Galana rectangle reported a 70 degree p95 slope and 10% "very steep".
+    if np.ma.isMaskedArray(values):
+        outside = np.ma.getmaskarray(values)
+        filled = np.ma.filled(values, np.nan).astype("float64")
+    else:
+        outside = np.zeros(values.shape, dtype=bool)
+        filled = values.astype("float64")
     if nodata is not None:
         filled = np.where(filled == nodata, np.nan, filled)
-    valid = np.isfinite(filled)
+    # GLO-30 publishes its void fill as 0 m, not a nodata flag. In an inland
+    # highland AOI that is never sea level, and leaving it in made every void
+    # edge a false 76 degree scarp. The elevation statistics already drop a
+    # large 0 m bin; the derivatives must do the same or they contradict it.
+    filled = np.where(filled == 0.0, np.nan, filled)
+    valid = np.isfinite(filled) & ~outside
     if int(valid.sum()) < 9:
         return None
 
@@ -1088,8 +1101,11 @@ def _terrain_derivatives(values: np.ndarray, transform, crs, nodata):
     # are real elevation. A finite pixel bordering nodata otherwise contributed
     # a NaN slope and the summary counted a value it could not report.
     valid &= np.stack([np.isfinite(n) for n in neighbours], axis=0).all(axis=0)
-    with np.errstate(invalid="ignore"):
-        rugged = np.nanmean(np.stack([np.abs(filled - n) for n in neighbours], axis=0), axis=0)
+    diffs = np.stack([np.abs(filled - n) for n in neighbours], axis=0)
+    count = np.sum(np.isfinite(diffs), axis=0)
+    total = np.nansum(diffs, axis=0)
+    rugged = np.divide(total, count, out=np.full(filled.shape, np.nan),
+                       where=count > 0)
     return slope, aspect, rugged, valid
 
 
@@ -1115,9 +1131,15 @@ def compute_raster_stats(asset_hrefs: list[str], geojson: dict, *,
                 asset_hrefs, geojson,
                 resolution_m=resolution_m, resampling=Resampling.bilinear):
             sampled += int(clipped[0].size)
-            arr = clipped[0].astype("float64")
-            valid = arr[arr != src.nodata] if src.nodata is not None else arr
-            valid = valid[np.isfinite(valid)]
+            # ``clipped`` is masked: outside the AOI is not data. Converting it
+            # to a plain array kept the fill zeros, which biased the mean and then
+            # turned every circle edge into a false 70 degree slope.
+            masked = clipped[0]
+            arr = (np.ma.filled(masked, np.nan).astype("float64")
+                   if np.ma.isMaskedArray(masked) else masked.astype("float64"))
+            if src.nodata is not None:
+                arr = np.where(arr == src.nodata, np.nan, arr)
+            valid = arr[np.isfinite(arr)]
             if valid.size == 0:
                 continue
             total += float(valid.sum())
@@ -1125,7 +1147,7 @@ def compute_raster_stats(asset_hrefs: list[str], geojson: dict, *,
             count += int(valid.size)
             hist += _histogram(valid)
 
-            derivatives = _terrain_derivatives(arr, out_transform, src.crs,
+            derivatives = _terrain_derivatives(masked, out_transform, src.crs,
                                                 src.nodata)
             if derivatives is not None:
                 slope, aspect, rugged, mask = derivatives
@@ -1269,7 +1291,9 @@ def compute_landcover_percentages(asset_hrefs: list[str], geojson: dict, *,
         for src, clipped, _out_transform in tiles:
             sampled += int(clipped[0].size)
             arr = clipped[0]
-            valid = arr[arr != src.nodata] if src.nodata is not None else arr
+            valid = (arr.compressed() if np.ma.isMaskedArray(arr)
+                     else arr[arr != src.nodata] if src.nodata is not None else arr)
+            valid = valid[np.isfinite(valid)]
             if valid.size == 0:
                 continue
             # Class codes are small non-negative integers. np.bincount avoids

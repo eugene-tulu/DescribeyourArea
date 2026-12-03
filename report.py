@@ -255,10 +255,12 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
     if terrain_products.get("slope_mean_deg") is not None:
         kpis.append(["Slope", f"{_n(terrain_products.get('slope_mean_deg'), 1)}°",
                      f"p95 {_n(terrain_products.get('slope_p95_deg'), 1)}° · Horn gradient"])
-        kpis.append(["Aspect", terrain_products.get("aspect_dominant") or "—",
-                     f"{_n(terrain_products.get('aspect_dominant_pct'), 0)}% of sloped ground"])
-        kpis.append(["Ruggedness", f"TRI {_n(terrain_products.get('ruggedness_mean_m'), 1)} m",
-                     f"p95 {_n(terrain_products.get('ruggedness_p95_m'), 1)} m · Riley"])
+        if terrain_products.get("aspect_dominant"):
+            kpis.append(["Aspect", terrain_products.get("aspect_dominant") or "—",
+                         f"{_n(terrain_products.get('aspect_dominant_pct'), 0)}% of sloped ground"])
+        if terrain_products.get("ruggedness_mean_m") is not None:
+            kpis.append(["Ruggedness", f"TRI {_n(terrain_products.get('ruggedness_mean_m'), 1)} m",
+                         f"p95 {_n(terrain_products.get('ruggedness_p95_m'), 1)} m · Riley"])
     if top_class:
         kpis.append(["Land cover", top_class[0], f"{_n(top_class[1], 1)}% of the area"])
     if ndvi.get("mean") is not None:

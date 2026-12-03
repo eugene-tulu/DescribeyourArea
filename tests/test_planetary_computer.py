@@ -384,7 +384,7 @@ class TerrainDerivativeTests(unittest.TestCase):
 
         # 10 m pixels; elevation rises 10 m per pixel eastward. That is a 45
         # degree slope descending west, so aspect is 270.
-        row = np.arange(10, dtype="float64") * 10.0
+        row = 100.0 + np.arange(10, dtype="float64") * 10.0
         values = np.tile(row, (10, 1))
         transform = Affine(10.0, 0.0, 0.0, 0.0, -10.0, 100.0)
         slope, aspect, rugged, valid = main._terrain_derivatives(
