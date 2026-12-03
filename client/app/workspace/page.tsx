@@ -17,7 +17,7 @@ interface Feature {
 interface WorkspaceProject {
   id: string; name: string; portfolio: string; status: string;
   version: number; updated_at: string; created_at: string; owner: string;
-  geojson: { type?: string; geometry?: unknown; coordinates?: unknown };
+  geojson: { type?: string; geometry?: unknown; coordinates?: unknown; features?: Feature[] };
   window_start?: string | null; window_end?: string | null;
   watch?: { enabled?: boolean; email?: string; rules?: string };
   comments?: Array<{ id: string; text: string; by: string; at: string }>;
@@ -37,6 +37,204 @@ interface ApiKey { id: string; name: string; prefix: string; created_at: string;
 
 
 function iso(date: Date) { return date.toISOString().slice(0, 10); }
+
+function formatNumber(value: number | null | undefined, digits = 1): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  return new Intl.NumberFormat(undefined, { maximumFractionDigits: digits }).format(value);
+}
+
+/** Area of a drawn or uploaded outline, in km2.
+ *
+ * The browser already holds the polygon and common exporters (GeoJSON.io, QGIS)
+ * write an ``Area`` in square metres. Reading that keeps the portfolio total
+ * honest without asking the server for another number per site. A workspace
+ * row that carries a server-computed bbox area wins because it was measured on
+ * the equal-area grid.
+ */
+const EARTH_RADIUS_KM = 6371.0088;
+
+/** Geodesic ring area, not the bounding box and not a trusted property.
+ *
+ * QGIS and GeoJSON.io both write an ``Area`` that is often stale or in the
+ * wrong units; a mining portfolio carried the same 670,264 m2 for every one of
+ * its twenty sites. The ring itself is the source of truth. This is the
+ * standard spherical-excess formula, accurate to a fraction of a percent at
+ * conservancy scale.
+ */
+function ringAreaKm2(ring: Array<[number, number]>): number {
+  if (!Array.isArray(ring) || ring.length < 3) return 0;
+  let total = 0;
+  for (let index = 0; index < ring.length; index += 1) {
+    const [lon1, lat1] = ring[index];
+    const [lon2, lat2] = ring[(index + 1) % ring.length];
+    const a = (lon2 - lon1) * Math.PI / 180;
+    const b = Math.sin(lat1 * Math.PI / 180) + Math.sin(lat2 * Math.PI / 180);
+    total += a * b;
+  }
+  return Math.abs(total * EARTH_RADIUS_KM * EARTH_RADIUS_KM / 2);
+}
+
+function geometryAreaKm2(geometry: unknown): number | null {
+  const shape = geometry as { type?: string; coordinates?: unknown } | null;
+  if (!shape?.coordinates) return null;
+  if (shape.type === "Polygon") {
+    const rings = shape.coordinates as Array<Array<[number, number]>>;
+    if (!Array.isArray(rings) || rings.length === 0) return null;
+    return rings.slice(1).reduce((area, hole) => area - ringAreaKm2(hole), ringAreaKm2(rings[0]));
+  }
+  if (shape.type === "MultiPolygon") {
+    const polygons = shape.coordinates as Array<Array<Array<[number, number]>>>;
+    if (!Array.isArray(polygons)) return null;
+    return polygons.reduce((total, rings) => {
+      if (!Array.isArray(rings) || rings.length === 0) return total;
+      return total + rings.slice(1).reduce((area, hole) => area - ringAreaKm2(hole), ringAreaKm2(rings[0]));
+    }, 0);
+  }
+  return null;
+}
+
+function featureAreaKm2(feature: Feature): number | null {
+  return geometryAreaKm2(feature?.geometry);
+}
+
+function projectAreaKm2(project: WorkspaceProject): number | null {
+  // The polygon itself is the truth. The bounding-box area is only a fallback
+  // for rows whose outline was not retained: a portfolio of scattered parcels
+  // has a bbox many times its real extent, and a row of twenty mines in one
+  // bbox was being counted as the full rectangle.
+  const geojson = project.geojson;
+  const features: Feature[] = geojson?.features?.length
+    ? geojson.features
+    : geojson?.geometry
+      ? [geojson as Feature]
+      : [];
+  let total = 0;
+  let known = false;
+  for (const feature of features) {
+    const area = featureAreaKm2(feature);
+    if (area != null) { total += area; known = true; }
+  }
+  if (known) return total;
+  const analysis = (project.last_summary?.analysis || {}) as Record<string, unknown>;
+  const bboxArea = Number(analysis.bbox_area_km2);
+  if (Number.isFinite(bboxArea) && bboxArea > 0) return bboxArea;
+  const properties = ((project.geojson as Record<string, unknown>)?.properties || {}) as Record<string, unknown>;
+  const squareMetres = Number(properties.Area ?? properties.area_m2 ?? properties.AREA);
+  if (Number.isFinite(squareMetres) && squareMetres > 0) return squareMetres / 1_000_000;
+  const squareKilometres = Number(properties.area_km2 ?? properties.Area_km2);
+  if (Number.isFinite(squareKilometres) && squareKilometres > 0) return squareKilometres;
+  return null;
+}
+
+function siteCount(project: WorkspaceProject): number {
+  return project.geojson?.features?.length || 1;
+}
+
+type Ring = Array<[number, number]>;
+
+function geometryPolygons(geometry: unknown): Ring[][] {
+  const shape = geometry as { type?: string; coordinates?: unknown } | null;
+  if (!shape?.coordinates) return [];
+  if (shape.type === "Polygon") {
+    const rings = shape.coordinates as Ring[];
+    return Array.isArray(rings) && rings.length ? [rings] : [];
+  }
+  if (shape.type === "MultiPolygon") {
+    const polygons = shape.coordinates as Ring[][];
+    return Array.isArray(polygons) ? polygons.filter((rings) => rings?.length) : [];
+  }
+  return [];
+}
+
+/** A footprint of every boundary in the workspace, drawn as plain SVG.
+ *
+ * This is the one thing a portfolio owner wants before reading any card: where
+ * the sites actually are, and which of them are waiting on them. It is an SVG
+ * rather than a map so it renders in the first paint, needs no WebGL, and
+ * cannot become a second place where tile URLs leak.
+ */
+function PortfolioFootprint({ projects }: { projects: WorkspaceProject[] }) {
+  const shapes = projects.flatMap((project) => {
+    const polygons = geometryPolygons(project.geojson);
+    return polygons.map((rings) => ({ rings, project }));
+  });
+  if (shapes.length === 0) {
+    return (
+      <div className="flex h-[190px] items-center justify-center rounded-xl border border-dashed border-rule bg-void/40">
+        <p className="max-w-[16rem] text-center text-[0.75rem] leading-relaxed text-ink-3">
+          Your sites will appear here once you add a boundary. One outline is enough to start.
+        </p>
+      </div>
+    );
+  }
+  let minLon = Infinity, minLat = Infinity, maxLon = -Infinity, maxLat = -Infinity;
+  for (const { rings } of shapes) {
+    for (const ring of rings) {
+      for (const [lon, lat] of ring) {
+        if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+        minLon = Math.min(minLon, lon); maxLon = Math.max(maxLon, lon);
+        minLat = Math.min(minLat, lat); maxLat = Math.max(maxLat, lat);
+      }
+    }
+  }
+  if (!Number.isFinite(minLon)) return null;
+  const width = 320, height = 170, pad = 12;
+  const spanLon = maxLon - minLon || 1e-6;
+  const spanLat = maxLat - minLat || 1e-6;
+  const scale = Math.min((width - pad * 2) / spanLon, (height - pad * 2) / spanLat);
+  const offsetX = (width - spanLon * scale) / 2;
+  const offsetY = (height - spanLat * scale) / 2;
+  const project = ([lon, lat]: [number, number]) => [
+    offsetX + (lon - minLon) * scale,
+    height - (offsetY + (lat - minLat) * scale),
+  ] as const;
+  return (
+    <div className="overflow-hidden rounded-xl border border-rule bg-[#0d1526]">
+      <div className="flex items-center justify-between border-b border-rule/60 px-3 py-2">
+        <p className="label text-ink-3">Portfolio footprint</p>
+        <span className="fig text-[0.625rem] text-ink-3">{shapes.length} site{shapes.length === 1 ? '' : 's'}</span>
+      </div>
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Map of site boundaries in this workspace" className="block h-[170px] w-full">
+        <defs>
+          <pattern id="portfolio-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(186,200,229,0.10)" strokeWidth="0.5" />
+          </pattern>
+        </defs>
+        <rect width={width} height={height} fill="url(#portfolio-grid)" />
+        {shapes.map(({ rings, project: row }, index) => {
+          const tone = row.review_status === 'needs_review' ? '#ffd166'
+            : row.review_status === 'resolved' ? '#c3f24e' : '#b8c7ff';
+          return (
+            <g key={`${row.id}-${index}`}>
+              {rings.map((ring, ringIndex) => {
+                const points = ring.map(project);
+                if (points.length < 3) return null;
+                const d = points.map(([x, y], pointIndex) => `${pointIndex === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ') + ' Z';
+                return (
+                  <path
+                    key={ringIndex}
+                    d={d}
+                    fill={ringIndex === 0 ? tone : '#0d1526'}
+                    fillOpacity={ringIndex === 0 ? 0.22 : 1}
+                    stroke={tone}
+                    strokeWidth="1"
+                    strokeLinejoin="round"
+                  />
+                );
+              })}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function reviewTone(status?: string | null): string {
+  if (status === 'needs_review') return 'bg-caution/10 text-caution';
+  if (status === 'resolved') return 'bg-signal/10 text-signal';
+  return 'bg-surface text-ink-3';
+}
 
 export default function WorkspacePage() {
   const [token, setToken] = useState<string | null>(null);
@@ -350,13 +548,55 @@ export default function WorkspacePage() {
         </div>
       </header>
       <main className="mx-auto max-w-[1300px] px-5 py-9 sm:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="label text-signal">{user.org.name}</p>
-            <h1 className="display display-md mt-1">Workspace</h1>
-            <p className="mt-2 text-sm text-ink-3">{projects.length} sites · {user.role} · {user.email}</p>
-          </div>
-        </div>
+        {(() => {
+          const totalArea = projects.reduce((sum, project) => sum + (projectAreaKm2(project) ?? 0), 0);
+          const totalSites = projects.reduce((sum, project) => sum + siteCount(project), 0);
+          const needsReview = projects.filter((project) => project.review_status === 'needs_review').length;
+          const watching = projects.filter((project) => project.watch?.enabled).length;
+          return (
+            <section className="relative overflow-hidden rounded-2xl border border-rule bg-surface px-5 py-6 sm:px-7 sm:py-7">
+              <div aria-hidden className="pointer-events-none absolute -right-24 -top-32 h-72 w-72 rounded-full bg-signal/10 blur-3xl" />
+              <div className="relative flex flex-wrap items-start justify-between gap-6">
+                <div className="max-w-xl">
+                  <p className="label text-signal">{user.org.name} · portfolio</p>
+                  <h1 className="display display-md mt-1">
+                    {projects.length > 0 ? 'Your evidence, ready before the meeting.' : 'Start with one boundary.'}
+                  </h1>
+                  <p className="mt-2 text-sm leading-relaxed text-ink-3">
+                    {projects.length > 0
+                      ? `${totalSites} site${totalSites === 1 ? '' : 's'} across ${projects.length} portfolio${projects.length === 1 ? '' : 's'}. Every reading carries its source, method and version so a reviewer can follow the number back.`
+                      : 'Upload a mine or conservation boundary. You get a named, versioned baseline — land cover, rainfall, terrain and NDVI — that holds up when a funder asks how you know.'}
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Link href="/app" className="btn btn-primary h-9 px-3.5 text-[0.8125rem]">Read a new area</Link>
+                    <Link href="/portfolio" className="btn btn-ghost h-9 px-3.5 text-[0.8125rem]">Open portfolio</Link>
+                  </div>
+                </div>
+                <div className="w-full max-w-md space-y-2">
+                  <PortfolioFootprint projects={projects} />
+                  <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-rule bg-rule sm:grid-cols-4">
+                    <div className="bg-raised px-3 py-2.5">
+                      <dt className="label text-ink-3">Area</dt>
+                      <dd className="fig mt-0.5 text-lg text-ink">{projects.length ? `${formatNumber(totalArea, 0)} km²` : '—'}</dd>
+                    </div>
+                    <div className="bg-raised px-3 py-2.5">
+                      <dt className="label text-ink-3">Sites</dt>
+                      <dd className="fig mt-0.5 text-lg text-ink">{totalSites}</dd>
+                    </div>
+                    <div className="bg-raised px-3 py-2.5">
+                      <dt className="label text-ink-3">Review</dt>
+                      <dd className={`fig mt-0.5 text-lg ${needsReview ? 'text-caution' : 'text-ink'}`}>{needsReview}</dd>
+                    </div>
+                    <div className="bg-raised px-3 py-2.5">
+                      <dt className="label text-ink-3">Watching</dt>
+                      <dd className={`fig mt-0.5 text-lg ${watching ? 'text-signal' : 'text-ink'}`}>{watching}</dd>
+                    </div>
+                  </dl>
+                </div>
+              </div>
+            </section>
+          );
+        })()}
 
         {error && <p className="mt-4 rounded-lg border border-stressed/40 bg-stressed/10 p-3 text-sm text-stressed">{error}</p>}
 
@@ -434,77 +674,119 @@ export default function WorkspacePage() {
         </section>
 
         <div className="mt-6 space-y-3">
-          {projects.map((project) => (
-            <section key={project.id} className="rounded-xl border border-rule bg-surface p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-semibold text-ink">{project.name}</h2>
-                    <span className="rounded-full border border-rule px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] text-ink-3">{project.status}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${
-                      project.review_status === 'needs_review' ? 'bg-caution/10 text-caution'
-                        : project.review_status === 'resolved' ? 'bg-signal/10 text-signal' : 'bg-surface text-ink-3'
-                    }`}>{project.review_status ?? 'clear'}</span>
-                    {project.watch?.enabled && <span className="rounded-full bg-signal/10 px-2 py-0.5 text-[0.625rem] text-signal">watching</span>}
-                    {project.quality?.reasons?.length ? (
-                      <span title={project.quality?.reasons?.join(' ')} className="rounded-full bg-caution/10 px-2 py-0.5 text-[0.625rem] text-caution">QC</span>
-                    ) : null}
+          {projects.map((project, index) => {
+            const area = projectAreaKm2(project);
+            const sites = siteCount(project);
+            const checked = project.last_checked_at || project.updated_at;
+            const digest = project.last_digest ?? [];
+            const comments = project.comments ?? [];
+            return (
+            <section key={project.id} className="group overflow-hidden rounded-xl border border-rule bg-surface transition hover:border-line-2">
+              <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-5">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span aria-hidden className="fig mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-rule bg-void/60 text-[0.6875rem] text-ink-3">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="truncate font-semibold text-ink">{project.name}</h2>
+                      <span className="rounded-full border border-rule px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] text-ink-3">{project.status}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${reviewTone(project.review_status)}`}>{project.review_status ?? 'clear'}</span>
+                      {project.watch?.enabled && <span className="rounded-full bg-signal/10 px-2 py-0.5 text-[0.625rem] text-signal">watching</span>}
+                      {project.quality?.reasons?.length ? (
+                        <span title={project.quality?.reasons?.join(' ')} className="rounded-full bg-caution/10 px-2 py-0.5 text-[0.625rem] text-caution">QC</span>
+                      ) : null}
+                    </div>
+                    <p className="mt-1 truncate text-[0.75rem] text-ink-3">
+                      {project.portfolio} · v{project.version} · updated {project.updated_at.slice(0, 10)} · {project.owner}
+                      {project.refresh_status && project.refresh_status !== 'ready' ? ` · ${project.refresh_status}` : ''}
+                    </p>
                   </div>
-                  <p className="mt-1 text-[0.75rem] text-ink-3">
-                    {project.portfolio} · v{project.version} · updated {project.updated_at.slice(0, 10)} · {project.owner}
-                    {project.last_checked_at ? ` · checked ${project.last_checked_at.slice(0, 10)}` : ''}
-                    {project.refresh_status && project.refresh_status !== 'ready' ? ` · ${project.refresh_status}` : ''}
-                  </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link href={areaHref(project)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Open in map</Link>
-                  {project.project_id && <Link href={`/d/${project.project_id}`} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Open dashboard</Link>}
+                  <Link href={areaHref(project)} className="btn btn-primary h-8 px-3 text-[0.75rem]">Open in map</Link>
+                  {project.project_id && <Link href={`/d/${project.project_id}`} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Dashboard</Link>}
+                  <button type="button" onClick={() => void downloadManifest(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Manifest</button>
+                </div>
+              </div>
+
+              <dl className="grid grid-cols-2 gap-px border-y border-rule/70 bg-rule/50 sm:grid-cols-4">
+                <div className="bg-surface px-4 py-2.5">
+                  <dt className="label text-ink-3">Area</dt>
+                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{area == null ? '—' : `${formatNumber(area, 0)} km²`}</dd>
+                </div>
+                <div className="bg-surface px-4 py-2.5">
+                  <dt className="label text-ink-3">Sites</dt>
+                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{sites}</dd>
+                </div>
+                <div className="bg-surface px-4 py-2.5">
+                  <dt className="label text-ink-3">Last checked</dt>
+                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{checked.slice(0, 10)}</dd>
+                </div>
+                <div className="bg-surface px-4 py-2.5">
+                  <dt className="label text-ink-3">Next check</dt>
+                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{project.next_check_at ? project.next_check_at.slice(0, 10) : 'on demand'}</dd>
+                </div>
+              </dl>
+
+              <div className="px-4 py-3 sm:px-5">
+                <div className="flex flex-wrap items-center gap-2">
                   <button type="button" onClick={() => void patchProject(project.id, { watch: { enabled: !project.watch?.enabled } })} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
                     {project.watch?.enabled ? 'Stop watching' : 'Watch'}
                   </button>
                   <button type="button" onClick={() => void patchProject(project.id, { review_status: project.review_status === 'resolved' ? 'clear' : 'resolved' })} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
-                    {project.review_status === 'resolved' ? 'Reopen' : 'Resolve'}
+                    {project.review_status === 'resolved' ? 'Reopen' : 'Mark resolved'}
                   </button>
                   <button type="button" onClick={() => void refreshProject(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
                     {project.refresh_status === 'running' || project.refresh_status === 'queued' ? 'Checking…' : 'Check now'}
                   </button>
-                  <button type="button" onClick={() => void downloadManifest(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Manifest</button>
+                  <span className="ml-auto text-[0.6875rem] text-ink-3">{project.watch?.email ?? user.email}</span>
                 </div>
+
+                {digest.length > 0 && (
+                  <div className="mt-3 rounded-lg border border-caution/30 bg-caution/5 px-3 py-2.5">
+                    <p className="label text-caution">What changed</p>
+                    <ul className="mt-1 space-y-1 text-[0.75rem] leading-relaxed text-ink-2">
+                      {digest.slice(0, 4).map((line) => <li key={line}>{line}</li>)}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
+                  <input
+                    value={commentDraft[project.id] ?? ''}
+                    onChange={(e) => setCommentDraft((current) => ({ ...current, [project.id]: e.target.value }))}
+                    placeholder="Add a note for the review…"
+                    className="h-9 rounded-lg border border-rule bg-void/50 px-3 text-sm outline-none focus:border-signal"
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-ghost h-9 px-3 text-[0.75rem]"
+                    onClick={() => {
+                      const comment = commentDraft[project.id]?.trim();
+                      if (!comment) return;
+                      void patchProject(project.id, { comment });
+                      setCommentDraft((current) => ({ ...current, [project.id]: '' }));
+                    }}
+                  >
+                    Add note
+                  </button>
+                </div>
+
+                {comments.length > 0 && (
+                  <ul className="mt-3 space-y-2 border-t border-rule/70 pt-3">
+                    {comments.slice(-3).map((comment) => (
+                      <li key={comment.id} className="border-l-2 border-rule pl-3 text-[0.8125rem] leading-relaxed text-ink-2">
+                        <span className="block text-[0.6875rem] text-ink-3">{comment.by} · {comment.at.slice(0, 10)}</span>
+                        {comment.text}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
-              <div className="mt-3 grid gap-2 md:grid-cols-[1fr_auto]">
-                <input
-                  value={commentDraft[project.id] ?? ''}
-                  onChange={(e) => setCommentDraft((current) => ({ ...current, [project.id]: e.target.value }))}
-                  placeholder="Add a note for the review…"
-                  className="h-9 rounded-lg border border-rule bg-void/50 px-3 text-sm outline-none focus:border-signal"
-                />
-                <button
-                  type="button"
-                  className="btn btn-ghost h-9 px-3 text-[0.75rem]"
-                  onClick={() => {
-                    const comment = commentDraft[project.id]?.trim();
-                    if (!comment) return;
-                    void patchProject(project.id, { comment });
-                    setCommentDraft((current) => ({ ...current, [project.id]: '' }));
-                  }}
-                >
-                  Add note
-                </button>
-              </div>
-              {(project.last_digest?.length ?? 0) > 0 && (
-                <ul className="mt-3 space-y-1 border-t border-rule/70 pt-3 text-[0.75rem] text-caution">
-                  {project.last_digest?.slice(0, 4).map((line) => <li key={line}>· {line}</li>)}
-                </ul>
-              )}
-              {(project.comments?.length ?? 0) > 0 && (
-                <ul className="mt-3 space-y-1.5 border-t border-rule/70 pt-3 text-[0.8125rem] text-ink-2">
-                  {project.comments?.slice(-3).map((comment) => (
-                    <li key={comment.id}><span className="text-ink-3">{comment.by} · {comment.at.slice(0, 10)}</span> — {comment.text}</li>
-                  ))}
-                </ul>
-              )}
             </section>
-          ))}
+            );
+          })}
           {projects.length === 0 && (
             <p className="rounded-xl border border-dashed border-rule p-8 text-center text-sm text-ink-3">
               No sites yet. Upload a polygon above, then open it on the map to attach a reading.
