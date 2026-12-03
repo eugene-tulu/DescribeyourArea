@@ -17,7 +17,27 @@ from pathlib import Path
 from typing import Any, Optional
 
 _LOCK = threading.Lock()
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_MAX_EMAIL = 254
+
+
+def _valid_email(email: str) -> bool:
+    """A linear email check, not a backtracking regex.
+
+    The old pattern was applied before the length cap, so a 4 MB address could
+    spend hours in the regex engine. Length first, one ``@``, no whitespace, a
+    dotted domain and a plausible last label.
+    """
+    if not email or len(email) > _MAX_EMAIL or any(c.isspace() for c in email):
+        return False
+    if email.count("@") != 1:
+        return False
+    local, _, domain = email.partition("@")
+    if not local or not domain or domain.startswith(".") or domain.endswith("."):
+        return False
+    if ".." in domain or "." not in domain:
+        return False
+    labels = domain.split(".")
+    return all(label and len(label) <= 63 for label in labels) and len(labels[-1]) >= 2
 
 
 def _path() -> Path:
@@ -54,7 +74,7 @@ def _save(rows: list[dict[str, Any]]) -> None:
 def add(email: str, company: Optional[str] = None, role: Optional[str] = None,
         use_case: Optional[str] = None, source: str = "playbook") -> dict[str, Any]:
     email = (email or "").strip().lower()
-    if not _EMAIL.match(email) or len(email) > 254:
+    if not _valid_email(email):
         raise ValueError("Enter a valid email address.")
     with _LOCK:
         rows = _load()

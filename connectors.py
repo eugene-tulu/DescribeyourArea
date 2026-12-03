@@ -9,10 +9,13 @@ interface.
 
 from __future__ import annotations
 
+import ipaddress
+import json
 import re
+import socket
 from datetime import datetime, timezone
 from typing import Any, Optional
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import requests
 from shapely.geometry import shape
@@ -59,6 +62,77 @@ def arcgis_query_url(
     if token:
         params["token"] = token
     return f"{query_url}?{urlencode(params)}"
+
+
+_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+
+
+class UnsafeTarget(ConnectorError):
+    """A source URL that would reach the host or its private network."""
+
+
+def _is_public_address(address: str) -> bool:
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return not (
+        parsed.is_private or parsed.is_loopback or parsed.is_link_local
+        or parsed.is_multicast or parsed.is_reserved or parsed.is_unspecified
+        or getattr(parsed, "is_site_local", False)
+    )
+
+
+def validate_source_url(url: str) -> str:
+    """Refuse a source URL that is not a public HTTP(S) destination.
+
+    Connector URLs arrive from the client, and the backend container can reach
+    the cloud metadata service and its own compose neighbours. Resolving the host
+    here and rejecting private, loopback, link-local and reserved addresses is
+    what stops that fetch becoming an SSRF oracle; redirects are disabled at the
+    request so a public name cannot bounce to 169.254.169.254.
+    """
+    parsed = urlparse(str(url or "").strip())
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise UnsafeTarget("the source URL must be http or https")
+    if parsed.username or parsed.password:
+        raise UnsafeTarget("credentials are not allowed in the source URL")
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80),
+                                   proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, OSError, ValueError):
+        # An unresolvable name cannot reach anything; the fetch itself will fail
+        # and report the same generic message. Refusing here would turn a DNS
+        # outage into a different error, and it is not what SSRF protection is.
+        return str(url).strip()
+    addresses = {info[4][0] for info in infos}
+    if not addresses or not all(_is_public_address(address) for address in addresses):
+        raise UnsafeTarget("the source host is not a public address")
+    return str(url).strip()
+
+
+def _safe_get_json(url: str, *, params: Optional[dict[str, Any]] = None,
+                   headers: Optional[dict[str, str]] = None) -> Any:
+    """GET one connector URL with SSRF guards and a bounded body."""
+    validate_source_url(url)
+    response = requests.get(
+        url, params=params, headers=headers, timeout=(10, 30),
+        allow_redirects=False,
+    )
+    if response.is_redirect is True or response.is_permanent_redirect is True:
+        raise ConnectorError("the source redirected unexpectedly")
+    response.raise_for_status()
+    length = response.headers.get("content-length") if response.headers else None
+    if length:
+        try:
+            if int(length) > _MAX_RESPONSE_BYTES:
+                raise ConnectorError("the source response was too large")
+        except (TypeError, ValueError):
+            pass
+    payload = response.json()
+    if len(json.dumps(payload, separators=(",", ":"))) > _MAX_RESPONSE_BYTES:
+        raise ConnectorError("the source response was too large")
+    return payload
 
 
 def _epoch_to_iso(value: Any) -> Optional[str]:
@@ -127,11 +201,11 @@ def fetch_arcgis(config: dict[str, Any]) -> tuple[list[Observation], list[str]]:
         return [], [str(exc)]
 
     try:
-        response = requests.get(url, timeout=30)
-        response.raise_for_status()
-        payload = response.json()
-    except Exception as exc:
-        return [], [f"ArcGIS request failed: {exc}"]
+        payload = _safe_get_json(url)
+    except UnsafeTarget:
+        return [], ["This ArcGIS source is not a public address."]
+    except Exception:  # noqa: BLE001 - do not make the failure a port-scan oracle
+        return [], ["The ArcGIS source could not be reached."]
 
     if isinstance(payload, dict) and payload.get("error"):
         error = payload["error"]
@@ -166,11 +240,11 @@ def fetch_kobo(config: dict[str, Any]) -> tuple[list[Observation], list[str]]:
         headers["Authorization"] = f"Token {token}"
 
     try:
-        response = requests.get(url, params=params, headers=headers, timeout=30)
-        response.raise_for_status()
-        payload = response.json()
-    except Exception as exc:
-        return [], [f"KoboToolbox request failed: {exc}"]
+        payload = _safe_get_json(url, params=params, headers=headers)
+    except UnsafeTarget:
+        return [], ["This KoboToolbox source is not a public address."]
+    except Exception:  # noqa: BLE001 - do not make the failure a port-scan oracle
+        return [], ["The KoboToolbox source could not be reached."]
 
     results = payload.get("results") if isinstance(payload, dict) else None
     if results is None:
@@ -241,11 +315,11 @@ def fetch_earthranger(config: dict[str, Any]) -> tuple[list[Observation], list[s
     headers = {"Authorization": f"Token {token}"}
 
     try:
-        response = requests.get(f"{server}/api/v1/events/", params=params, headers=headers, timeout=30)
-        response.raise_for_status()
-        payload = response.json()
-    except Exception as exc:
-        return [], [f"EarthRanger request failed: {exc}"]
+        payload = _safe_get_json(f"{server}/api/v1/events/", params=params, headers=headers)
+    except UnsafeTarget:
+        return [], ["This EarthRanger source is not a public address."]
+    except Exception:  # noqa: BLE001 - do not make the failure a port-scan oracle
+        return [], ["The EarthRanger source could not be reached."]
 
     rows = payload.get("data") or payload.get("events") or payload.get("results") or []
     observations: list[Observation] = []

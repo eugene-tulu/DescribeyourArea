@@ -3269,15 +3269,14 @@ export default function Home() {
 
   useEffect(() => {
     if (!workspaceProjectId || !analysisSummary || resultPhase !== 'success') return;
-    const token = localStorage.getItem('geocontext_workspace_token');
-    if (!token) return;
     const key = workspaceProjectId;
     if (workspaceAttachRef.current === key) return;
     workspaceAttachRef.current = key;
     const base = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
     void fetch(`${base}/v1/workspace/projects/${workspaceProjectId}/attach`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ summary: analysisSummary, cache_key: activeCacheKey }),
     }).catch(() => undefined);
   }, [workspaceProjectId, analysisSummary, resultPhase, activeCacheKey]);

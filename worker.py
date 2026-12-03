@@ -166,9 +166,12 @@ def run_forever(
     workspace_refresh_every = float(os.getenv("WORKSPACE_REFRESH_SECONDS", "1800"))
     last_workspace_refresh = 0.0
 
-    with worker_lock() as acquired:
+    # Wait for the lock rather than exiting. A second container used to die
+    # immediately and let the supervisor restart it in a tight loop; waiting is
+    # what the compose comments describe and what keeps one sweep at a time.
+    with worker_lock(blocking=True) as acquired:
         if not acquired:
-            raise RuntimeError("another worker holds the lock; exiting so the supervisor restarts one")
+            raise RuntimeError("worker lock could not be acquired")
 
         while True:
             try:
@@ -238,8 +241,15 @@ if __name__ == "__main__":  # pragma: no cover - exercised by the container
         print(message, flush=True)
 
     if args.once:
-        print(f"done: {asyncio.run(sweep(limit=args.limit, publish=not args.no_publish, on_alert=on_alert, progress=report))}",
-              flush=True)
+        # The lock belongs to the one-shot path too. ``--once`` used to run
+        # without it, so the backend's autorun could compute the same job as the
+        # supervised worker: duplicated ERA5 reads, and both writing artefacts.
+        with worker_lock() as acquired:
+            if not acquired:
+                print("another worker holds the lock; leaving the queue to it", flush=True)
+                sys.exit(0)
+            print(f"done: {asyncio.run(sweep(limit=args.limit, publish=not args.no_publish, on_alert=on_alert, progress=report))}",
+                  flush=True)
         sys.exit(0)
 
     try:

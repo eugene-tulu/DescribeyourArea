@@ -73,8 +73,11 @@ class LookupAdmissionTests(unittest.TestCase):
         self.assertGreater(main.MAX_GEOJSON_BYTES, 1_358 * 1024)
         self.assertFalse(hasattr(main, "MAX_LOOKUP_BYTES"))
 
-    def test_the_removed_lookup_vertex_cap_is_really_gone(self):
-        self.assertFalse(hasattr(main, "MAX_LOOKUP_VERTICES"))
+    def test_lookup_has_its_own_higher_vertex_cap(self):
+        # A lookup parses and hashes without iterating pixels, so it needs a much
+        # higher cap than the synchronous analysis path -- but not no cap, which
+        # left parse and hash cost unbounded.
+        self.assertGreater(main.MAX_LOOKUP_VERTICES, main.MAX_AOI_VERTICES)
 
     def test_the_lookup_is_exempt_from_the_vertex_cap(self):
         # It parses and hashes without iterating vertices, so a detailed boundary

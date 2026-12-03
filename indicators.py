@@ -99,7 +99,7 @@ def _landcover_grid(asset_hrefs: list[str], geojson_geom: dict,
     projected = transform_geom("EPSG:4326", crs, mapping(shape(geojson_geom)))
     area = geometry_mask(
         [projected], out_shape=(height, width), transform=transform,
-        invert=True, all_touched=True,
+        invert=True, all_touched=False,
     )
     grid = np.zeros((height, width), dtype="uint8")
     for href in asset_hrefs:

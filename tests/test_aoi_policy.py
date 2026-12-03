@@ -44,6 +44,42 @@ class CanonicalizeGeoJSONTests(unittest.TestCase):
         self.assertEqual(aoi_bbox(feature), [36.8, -1.3, 36.81, -1.29])
         self.assertEqual(feature["properties"], {})
 
+    def test_a_root_crs_applies_to_the_features_below_it(self) -> None:
+        collection = {
+            "type": "FeatureCollection",
+            "crs": {"type": "name", "properties": {"name": "EPSG:32736"}},
+            "features": [{
+                "type": "Feature", "properties": {"name": "UTM"},
+                "geometry": {"type": "Polygon", "coordinates": [[
+                    [733645, 9828562], [733900, 9828562],
+                    [733900, 9828300], [733645, 9828300], [733645, 9828562],
+                ]]},
+            }],
+        }
+        feature = canonicalize_geojson(collection)
+        lon, lat = feature["geometry"]["coordinates"][0][0]
+        self.assertGreater(lon, 35.0)
+        self.assertLess(lon, 38.0)
+        self.assertGreater(lat, -2.0)
+        self.assertLess(lat, -1.0)
+        self.assertNotIn("crs", feature)
+
+    def test_an_over_large_outline_is_refused_before_geometry_runs(self) -> None:
+        # A degenerate ring of 10,001 identical positions is cheap to count and
+        # expensive to hand to GEOS. Admission must reject it before make_valid.
+        huge = {"type": "Polygon", "coordinates": [[[36.8, -1.3]] * 10_001]}
+        with self.assertRaises(HTTPException) as caught:
+            canonicalize_geojson(huge)
+        self.assertEqual(caught.exception.status_code, 413)
+
+    def test_an_unknown_crs_is_refused_rather_than_read_as_degrees(self) -> None:
+        with self.assertRaises(HTTPException):
+            canonicalize_geojson({
+                "type": "Feature",
+                "crs": {"type": "name", "properties": {"name": "EPSG:999999"}},
+                "geometry": SMALL_POLYGON,
+            })
+
     def test_unions_polygon_features_in_a_feature_collection(self) -> None:
         collection = {
             "type": "FeatureCollection",
@@ -96,7 +132,8 @@ class ValidateAOITests(unittest.TestCase):
             max_bbox_km2=10.0,
         )
 
-        self.assertEqual(set(result), {"feature", "bbox", "bbox_area_km2"})
+        self.assertEqual(set(result), {"feature", "bbox", "bbox_area_km2",
+                                       "geometry_area_km2"})
         self.assertEqual(result["feature"]["type"], "Feature")
         self.assertEqual(result["bbox"], [36.8, -1.3, 36.81, -1.29])
         # A 0.01° by 0.01° bounding box at this latitude is approximately

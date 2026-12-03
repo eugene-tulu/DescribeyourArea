@@ -37,7 +37,8 @@ requires_client = unittest.skipUnless(
 # literals in practice, so one pattern covers them; the optional method and the
 # query string are stripped because the server's route table has neither.
 CALL = re.compile(
-    r"fetch\(\s*`?\$\{backendUrl\}(?P<path>/[A-Za-z0-9_/-]*)(?:\?[^`'\"]*)?[`']?"
+    r"fetch\(\s*`?\$\{backendUrl\}(?P<path>/[A-Za-z0-9_/$\{\}.-]*)"
+    r"(?:\?[^`'\"]*)?[`']?"
     r"(?:\s*,\s*\{\s*method:\s*'(?P<method>[A-Z]+)')?",
     re.S,
 )
@@ -57,15 +58,22 @@ def client_calls() -> list[tuple[str, str, str]]:
             continue
         text = path.read_text(encoding="utf-8")
         for match in CALL.finditer(text):
-            route = match.group("path").rstrip("/") or "/"
+            route = _normalise(match.group("path"))
             method = (match.group("method") or "GET").upper()
             calls.append((method, route, path.relative_to(CLIENT_ROOT.parent).as_posix()))
     return calls
 
 
+def _normalise(route: str) -> str:
+    """One sentinel for both server ``{project_id}`` and client ``${project.id}``."""
+    route = re.sub(r"\$\{[^}]+\}", "*", route)
+    route = re.sub(r"\{[^}]+\}", "*", route)
+    return route.rstrip("/") or "/"
+
+
 def server_routes() -> set[tuple[str, str]]:
     return {
-        (method, route.path.rstrip("/") or "/")
+        (method, _normalise(route.path))
         for route in main.app.routes
         for method in getattr(route, "methods", set()) or set()
         if method not in ("HEAD", "OPTIONS")

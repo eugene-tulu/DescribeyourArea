@@ -493,9 +493,18 @@ function addPoints(map: MlMap, points: MapComponentProps['points']): void {
     const feature = event.features?.[0];
     if (!feature) return;
     const coordinates = (feature.geometry as GeoJSON.Point).coordinates as [number, number];
+    // DOM nodes, not setHTML. features.properties.id comes from record.id,
+    // which is a free-form string from the project store, and the project
+    // store used to be writable anonymously. A record id of
+    // <img src=x onerror=...> executed on point click and read the workspace
+    // token out of localStorage. textContent cannot become markup.
+    const title = document.createElement('strong');
+    title.textContent = String(feature.properties?.id ?? '');
+    const content = document.createElement('div');
+    content.appendChild(title);
     new maplibregl.Popup({ offset: 8 })
       .setLngLat(coordinates)
-      .setHTML(`<strong>${String(feature.properties?.id ?? '')}</strong>`)
+      .setDOMContent(content)
       .addTo(map);
   });
   map.on('mouseenter', 'point-circles', () => { map.getCanvas().style.cursor = 'pointer'; });

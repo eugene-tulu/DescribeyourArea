@@ -44,6 +44,28 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(len(updated["comments"]), 1)
         self.assertEqual(updated["comments"][0]["by"], "owner@example.com")
 
+    def test_a_viewer_cannot_smuggle_a_rename_through_the_comment_key(self):
+        owner = workspace.register("owner@example.com", "password123", "Owner", "Org")
+        owner_user = workspace.auth_user(owner["token"])
+        project = workspace.create_project(
+            owner_user,
+            {"name": "Site", "geojson": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}},
+        )
+        invite = workspace.invite(owner_user, "viewer@example.com", "viewer")
+        viewer = workspace.accept_invite(invite["token"], "password123", "Viewer")
+        viewer_user = workspace.auth_user(viewer["token"])
+        with self.assertRaises(PermissionError):
+            workspace.update_project(viewer_user, project["id"], {
+                "comment": None,
+                "name": "RENAMED BY VIEWER",
+                "review_status": "clear",
+                "status": "read",
+            })
+        self.assertEqual(workspace.project(owner_user, project["id"])["name"], "Site")
+        # A viewer may still leave a real comment.
+        updated = workspace.update_project(viewer_user, project["id"], {"comment": "Looks right."})
+        self.assertEqual(updated["comments"][0]["text"], "Looks right.")
+
     def test_login_rejects_wrong_password(self):
         workspace.register("owner@example.com", "password123", "Owner", "Org")
         with self.assertRaises(ValueError):

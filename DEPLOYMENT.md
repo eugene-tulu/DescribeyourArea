@@ -127,6 +127,24 @@ only; per-event rows are never returned. Requires `X-Admin-Key`
 (usage volume is business intelligence, so it is not published to whoever
 can reach the API).
 
+## Backups
+
+The workspace, leads, jobs, usage events and every computed artefact live in two
+Docker volumes on one disk. There is no database and no replica, so
+`deploy/backup.sh` is the recovery point:
+
+```bash
+sudo deploy/backup.sh /srv/backups/geocontextualize
+```
+
+It tars `geocontextualize_usage-events` and `geocontextualize_rainfall-cache`,
+keeps 14 daily archives, and is intended for a systemd timer or cron entry. Set
+`COMPOSE_PROJECT_NAME` when the compose project is not named `geocontextualize`. Copy the
+newest archive off the droplet and run a restore drill into a throwaway
+directory before relying on the schedule; an untested archive is a hope, not a
+backup. The script uses the compose volume names, so run it from the deployment
+root after `docker compose up -d` has created them.
+
 ## Worker and alerts
 
 `docker compose up -d` starts a `worker` alongside the backend. It drains the
@@ -138,7 +156,7 @@ sweep is a local listing, so polling often costs nothing). It shares the
 `rainfall-cache` volume with the backend, so a series it writes is one the API
 serves.
 
-It holds an `flock` for the whole run, so a second worker exits instead of
+It holds an `flock` for the whole run, so a second worker waits instead of
 duplicating ERA5 reads, and it exits after three consecutive sweep failures so the
 restart policy can act. A single failure, or one bad area, does not trip it.
 
@@ -222,8 +240,9 @@ docker compose logs --tail=100 backend
 docker compose up -d --build
 ```
 
-The API admits only polygonal GeoJSON. Defaults are a 500 KB payload, 10,000
-vertices, and measured area budgets: 100 km² for a synchronous study area and
+The API admits only polygonal GeoJSON. Defaults are a 4 MB payload, 10,000
+vertices for a synchronous analysis and 200,000 for a cached lookup, and measured
+area budgets: 100 km² for a synchronous study area and
 for NDVI, and 1,000 km² for land cover. The application returns an explicit
 `skipped` NDVI result or a `landcover_area_exceeded` error rather than degrading
 silently; large asynchronous analyses require a separately deployed durable

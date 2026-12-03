@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ConsentGate } from "@/components/ConsentGate";
 import { Toaster } from "@/components/Toaster";
 import "./globals.css";
 
@@ -42,6 +43,7 @@ export default function RootLayout({
       <body className="antialiased">
         {children}
         <Toaster />
+        <ConsentGate />
       </body>
     </html>
   );

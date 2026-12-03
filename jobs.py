@@ -394,6 +394,13 @@ def submit(
         raise ValueError(f"unknown indicator {indicator!r}; choose from {INDICATORS}")
     key = rainfall.geometry_hash(geojson_geom)
     product = (product or "rainfall").strip().lower()
+    # The field is named submitted_by_prefix and the docs promise a prefix. It
+    # used to hold the full client address, which is a household identifier
+    # under GDPR and Kenya's DPA. Truncate at the boundary, not at the label.
+    if submitted_by:
+        import usage
+
+        submitted_by = usage.client_prefix(submitted_by)
     # Window-aware readiness: a stored series that does not span this caller's
     # window is not "already done" for them -- it is the 1-year answer to a
     # 5-year question. Treat it as not ready so the current window is queued

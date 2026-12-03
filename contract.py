@@ -326,6 +326,10 @@ class Project(ProjectCreate):
     id: str
     created_at: str
     updated_at: str
+    # The organisation that owns this project. Absent on legacy/demo projects
+    # that predate workspace scoping; those remain readable by their opaque id
+    # as capability URLs but are not writable without the admin key.
+    org_id: Optional[str] = None
     cache_key: Optional[str] = None
     records: List[Dict[str, Any]] = Field(default_factory=list)
     snapshot: Optional[Dict[str, Any]] = None

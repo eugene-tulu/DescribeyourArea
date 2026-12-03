@@ -183,8 +183,8 @@ def _items_by_month(bbox, months) -> dict[str, Any]:
             MODIS_NDVI_ASSET,
         )
         if found:
-            return {m: pc_geoparquet.sign_blob(h)
-                    for m, h in found.items()}
+            return {m: [pc_geoparquet.sign_blob(href) for href in hrefs]
+                    for m, hrefs in found.items() if hrefs}
     except Exception as exc:  # noqa: BLE001 - the search below is the answer then
         print(f"vegetation series: GeoParquet index unavailable "
               f"({type(exc).__name__}: {exc}); searching instead", flush=True)
@@ -212,8 +212,9 @@ def _items_by_month(bbox, months) -> dict[str, Any]:
             if isinstance(stamp, str):
                 stamp = datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
             key = f"{stamp.year:04d}-{stamp.month:02d}"
-            if key in wanted and key not in found:
-                found[key] = item.assets[MODIS_NDVI_ASSET].href
+            href = item.assets[MODIS_NDVI_ASSET].href
+            if key in wanted and href:
+                found.setdefault(key, []).append(str(href))
         return found
 
     last_error: Exception | None = None
@@ -231,13 +232,40 @@ def _items_by_month(bbox, months) -> dict[str, Any]:
     return {}
 
 
-def _read_month(href, window_spec) -> Optional[np.ndarray]:
+def _read_month(hrefs, window_spec) -> Optional[np.ndarray]:
+    """Read one month over the AOI, mosaicking every tile that intersects it.
+
+    MOD13Q1 is published as tiles, and an AOI can straddle two. Reading only the
+    first item clipped the rest of the area without saying so. Fill is converted
+    to NaN before the mosaic so a missing neighbour does not average in -3000.
+    """
     import planetary_computer
     import rasterio as rio
 
-    with rio.open(planetary_computer.sign(href)) as src:
-        window, geometry, transform = window_spec
-        return src.read(1, window=window, boundless=False)
+    if isinstance(hrefs, str):
+        hrefs = [hrefs]
+    window, _geometry, _transform = window_spec
+    arrays = []
+    for href in hrefs:
+        try:
+            with rio.open(planetary_computer.sign(href)) as src:
+                block = src.read(1, window=window, boundless=False).astype("float32")
+        except Exception:  # noqa: BLE001 - one broken tile must not lose the month
+            continue
+        block[block == MODIS_FILL] = np.nan
+        arrays.append(block)
+    if not arrays:
+        return None
+    if len(arrays) == 1:
+        return arrays[0]
+    # A tile at the edge of the sinusoidal grid can return a shorter window.
+    # Crop every block to the shared overlap rather than losing the month to a
+    # stack shape error.
+    height = min(block.shape[0] for block in arrays)
+    width = min(block.shape[1] for block in arrays)
+    arrays = [block[:height, :width] for block in arrays]
+    with np.errstate(all="ignore"):
+        return np.nanmean(np.stack(arrays, axis=0), axis=0)
 
 
 def baseline_years_for(start: str, end: str) -> int:
@@ -431,7 +459,13 @@ def compute_monthly_series(
     for (month, _href), block in zip(ordered, blocks):
         if block is None:
             continue
-        values = block[mask].astype("float64") * MODIS_SCALE
+        raw = block[mask].astype("float64")
+        # MOD13Q1 stores NDVI in 1/10000 units with a -3000 fill and a valid
+        # range of -2000..10000. Scaling first turned the fill into -0.3, which
+        # passed the old [-1, 1] filter and biased the mean low wherever a
+        # no-data pixel fell inside a large AOI.
+        raw = raw[np.isfinite(raw) & (raw != MODIS_FILL) & (raw >= -2000) & (raw <= 10000)]
+        values = raw * MODIS_SCALE
         values = values[(values >= -1.0) & (values <= 1.0)]
         if values.size == 0:
             continue

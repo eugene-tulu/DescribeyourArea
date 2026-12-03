@@ -320,7 +320,7 @@ def _area_from_feature(feature: dict, *, source: str, resolver: str,
     return Area(
         geometry={"type": "Feature", "properties": {}, "geometry": aoi["feature"]["geometry"]},
         bbox=tuple(aoi["bbox"]),
-        area_km2=aoi["bbox_area_km2"],
+        area_km2=aoi.get("geometry_area_km2") or aoi["bbox_area_km2"],
         name=name,
         level=level,
         id=feature.get("id"),
@@ -396,7 +396,8 @@ def resolve_area(resolver, *, id: Optional[str] = None, level: Optional[int] = N
                                         "geometry": geometry})
         return Area(
             geometry={"type": "Feature", "properties": {}, "geometry": geometry},
-            bbox=(west, south, east, north), area_km2=aoi["bbox_area_km2"],
+            bbox=(west, south, east, north),
+            area_km2=aoi.get("geometry_area_km2") or aoi["bbox_area_km2"],
             source="bbox", resolver=getattr(resolver, "name", "gaul"),
             notes=("A bounding box is a rectangle, not the area you had in mind. "
                    "Its figures are the rectangle's.",),

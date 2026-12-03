@@ -47,6 +47,7 @@ from pyproj import CRS, Geod, Transformer
 import logging
 
 from contract import (  # noqa: F401
+    Connector,
     ContextResponse,
     EnrichRequest,
     EnrichResponse,
@@ -166,6 +167,18 @@ MAX_GEOJSON_BYTES = _env_int("MAX_GEOJSON_BYTES", 4_000_000)
 # costs real time to mask and clip per request. A cache lookup parses and hashes
 # without iterating, so it is exempt: pass max_vertices=None.
 MAX_AOI_VERTICES = _env_int("MAX_AOI_VERTICES", 10_000)
+# A lookup parses and hashes geometry instead of reading pixels, so it gets a
+# much higher cap than the synchronous analysis path -- but still a cap, because
+# an unbounded polygon is an unbounded parse and hash.
+MAX_LOOKUP_VERTICES = _env_int("MAX_LOOKUP_VERTICES", 200_000)
+# /context reads one small artefact per name. The list is finite and small, so a
+# repeated name must be collapsed and the count bounded rather than turning a
+# single request into thousands of file reads.
+MAX_CONTEXT_INDICATORS = _env_int("MAX_CONTEXT_INDICATORS", 16)
+# One compare request is a table, not a country. Twenty areas is the documented
+# use; fifty leaves room for a district roll-up without letting a single POST
+# turn into thousands of resolver calls and raster plans.
+MAX_COMPARE_AREAS = _env_int("MAX_COMPARE_AREAS", 50)
 
 # Area budgets, in square kilometres of *bounding box* rather than polygon area,
 # so an irregular outline is penalised by its own rectangle. Derived from
@@ -236,6 +249,8 @@ NDVI_TARGET_EPSG = _env_int("NDVI_TARGET_EPSG", 6933)
 # supported deployment, not a degraded one.
 RAINFALL_AUTORUN = _env_bool("RAINFALL_AUTORUN", True)
 _RAINFALL_TASKS: set = set()
+_RAINFALL_SPAWN_LOCK = threading.Lock()
+_RAINFALL_SPAWN_ACTIVE = False
 
 ANALYSIS_SEMAPHORE = asyncio.Semaphore(MAX_CONCURRENT_ANALYSES)
 NDVI_SEMAPHORE = asyncio.Semaphore(MAX_CONCURRENT_NDVI)
@@ -316,6 +331,44 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Session cookies. The token used to live in localStorage, where any XSS could
+# read it and a stolen token stayed valid for thirty days. The cookie is
+# HttpOnly, Secure and SameSite=Strict, so script cannot read it and a
+# cross-site form cannot send it. Bearer tokens remain supported for API keys
+# and for clients that already hold one; the cookie is an additional path, not
+# a replacement for the header on the API.
+SESSION_COOKIE = "geocontext_session"
+SESSION_MAX_AGE = 30 * 24 * 60 * 60
+
+
+def _cookie_secure() -> bool:
+    return (os.getenv("GEOCONTEXT_INSECURE_COOKIES", "").strip().lower()
+            not in {"1", "true", "yes", "on"})
+
+
+def _set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        SESSION_COOKIE, token, max_age=SESSION_MAX_AGE, path="/",
+        httponly=True, secure=_cookie_secure(), samesite="strict",
+    )
+
+
+@app.middleware("http")
+async def lift_session_cookie(request: Request, call_next):
+    """Let the existing bearer plumbing see a cookie session.
+
+    Every workspace route already reads an Authorization header through
+    ``_bearer``. Promoting the HttpOnly cookie to that header here keeps one
+    authorisation path and means no route can forget to check the cookie.
+    """
+    if not request.headers.get("authorization"):
+        token = request.cookies.get(SESSION_COOKIE)
+        if token:
+            request.scope["headers"] = list(request.scope["headers"]) + [
+                (b"authorization", f"Bearer {token}".encode())
+            ]
+    return await call_next(request)
 
 # CRITICAL FIX: Strip whitespace from STAC URL
 STAC_URL = "https://planetarycomputer.microsoft.com/api/stac/v1    ".strip()
@@ -519,6 +572,33 @@ def largest_polygon(collection):
     return max(polygons, key=lambda g: g.area)
 
 
+def _raw_position_count(value: Any) -> int:
+    """Count coordinate positions in the payload as sent.
+
+    The expensive part of admission is ``make_valid`` and ``unary_union``. The
+    old order ran both before it knew how many vertices it had, so a small
+    self-intersecting star could spend seconds in GEOS and an 8,000-vertex one
+    nearly a minute. This walks only the coordinate arrays and is cheap.
+    """
+    if isinstance(value, dict):
+        # Sum every coordinate-bearing member rather than returning on the first.
+        # A FeatureCollection with a decoy top-level ``coordinates`` used to
+        # count only the decoy and send its actual features into GEOS uncapped.
+        total = 0
+        if "coordinates" in value:
+            total += _position_count(value.get("coordinates"))
+        for key in ("geometry", "features", "geometries"):
+            child = value.get(key)
+            if isinstance(child, list):
+                total += sum(_raw_position_count(item) for item in child)
+            elif isinstance(child, dict):
+                total += _raw_position_count(child)
+        return total
+    if isinstance(value, list):
+        return sum(_raw_position_count(item) for item in value)
+    return 0
+
+
 def canonicalize_geojson(
     geojson: dict,
     *,
@@ -543,6 +623,24 @@ def canonicalize_geojson(
             status_code=413,
             detail=f"Study-area payload exceeds the {max_bytes} byte limit",
         )
+
+    # Refuse an over-large outline before GEOS touches it. The post-repair count
+    # below still runs, because repairing a self-intersection can add vertices.
+    if max_vertices is not None:
+        raw_vertices = _raw_position_count(geojson)
+        if raw_vertices > max_vertices:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Study area has too many vertices (limit: {max_vertices})",
+            )
+
+    # Reproject here, once, so every route -- generate, lookup, canonicalize --
+    # reads the same WGS84 outline. A CRS declared on a FeatureCollection root
+    # used to be ignored by its Features, so UTM metres were accepted as degrees
+    # and an Arc 1960 boundary was silently offset by hundreds of metres. This
+    # runs after the byte and raw-vertex caps: transforming a vast outline before
+    # admission would spend the time the caps exist to avoid.
+    geojson = _reproject_geojson_to_wgs84(geojson)
 
     input_type = geojson.get("type")
     if input_type == "FeatureCollection":
@@ -606,6 +704,22 @@ def _bbox_area_km2(bbox: list[float]) -> float:
     return abs(area_m2) / 1_000_000
 
 
+def _geometry_area_km2(feature: dict) -> Optional[float]:
+    """Geodesic area of the polygon itself, not of its bounding box.
+
+    A thin diagonal conservancy has a bounding box many times its real extent:
+    a measured 600 km2 unit was reported as 12,305 km2 because the KPI was the
+    rectangle. The box remains the admission budget -- STAC and COG reads pay
+    for the rectangle -- but the area reported to a reader is the polygon.
+    """
+    try:
+        geom, _reason = _polygon_geometry(feature)
+        area_m2, _perimeter = WGS84_GEOD.geometry_area_perimeter(geom)
+    except Exception:  # noqa: BLE001 - a malformed outline has no area to report
+        return None
+    return abs(area_m2) / 1_000_000.0
+
+
 def validate_for_lookup(geojson: dict) -> dict:
     """Admission for a cached lookup rather than a raster analysis.
 
@@ -618,9 +732,11 @@ def validate_for_lookup(geojson: dict) -> dict:
     # One payload cap, inherited. The vertex cap is waived because a lookup parses
     # and hashes without ever iterating vertices, so a detailed boundary costs it
     # nothing; a second cap pair here only created a second thing to keep in sync.
-    feature = canonicalize_geojson(geojson, max_bytes=MAX_GEOJSON_BYTES, max_vertices=None)
+    feature = canonicalize_geojson(
+        geojson, max_bytes=MAX_GEOJSON_BYTES, max_vertices=MAX_LOOKUP_VERTICES)
     bbox = aoi_bbox(feature)
-    return {"feature": feature, "bbox": bbox, "bbox_area_km2": _bbox_area_km2(bbox)}
+    return {"feature": feature, "bbox": bbox, "bbox_area_km2": _bbox_area_km2(bbox),
+            "geometry_area_km2": _geometry_area_km2(feature)}
 
 
 def validate_aoi(
@@ -650,6 +766,7 @@ def validate_aoi(
         "feature": feature,
         "bbox": bbox,
         "bbox_area_km2": bbox_area_km2,
+        "geometry_area_km2": _geometry_area_km2(feature),
     }
 
 
@@ -1870,10 +1987,11 @@ def _client_host(http_request) -> Optional[str]:
 
     The Compose file binds the API to loopback and Nginx is the only thing that can
     reach it, so ``request.client.host`` is the proxy and is useless for rate
-    limiting or for noticing scraping. The forwarded chain is therefore read, but
-    only when the peer can only be our own Nginx, so a client cannot forge it by
-    sending its own header. The leftmost non-private entry is the closest thing to
-    the caller.
+    limiting or for noticing scraping. Nginx writes the client it believes into
+    ``X-Real-IP`` after applying its real-IP module, so that header is read and
+    nothing else. The previous code walked ``X-Forwarded-For`` from the left,
+    which is the one address in the chain the client controls: a forged header
+    bought unlimited resolve calls and a false usage prefix.
 
     This is safe only while the API stays loopback-bound. If the port is ever
     exposed, this must stop trusting the header.
@@ -1888,14 +2006,63 @@ def _client_host(http_request) -> Optional[str]:
     if not _is_trusted_proxy(peer):
         return peer
     try:
+        candidate = (http_request.headers.get("x-real-ip") or "").strip()
+    except Exception:  # noqa: BLE001
+        candidate = ""
+    if candidate:
+        try:
+            parsed = ipaddress.ip_address(candidate)
+        except ValueError:
+            parsed = None
+        if parsed is not None and not parsed.is_unspecified and not parsed.is_multicast:
+            return str(parsed)
+
+    # Nginx writes X-Real-IP; older deployments or local reverse proxies may
+    # only set X-Forwarded-For. Read it right-to-left, skipping our own proxies,
+    # so a forged leftmost value cannot name the caller.
+    try:
         forwarded = http_request.headers.get("x-forwarded-for", "") or ""
     except Exception:  # noqa: BLE001
-        return None
-    parts = [part.strip() for part in str(forwarded).split(",") if part.strip()]
-    for candidate in parts:
-        if not _is_trusted_proxy(candidate):
-            return candidate
-    return parts[0] if parts else peer
+        return peer
+    for raw in reversed([part.strip() for part in str(forwarded).split(",") if part.strip()]):
+        if _is_trusted_proxy(raw):
+            continue
+        try:
+            parsed = ipaddress.ip_address(raw)
+        except ValueError:
+            continue
+        if not parsed.is_unspecified and not parsed.is_multicast:
+            return str(parsed)
+    return peer
+
+
+# A small fixed-window limiter for the cheap, unauthenticated write paths
+# (registration, login, lead capture, job submission). The resolver has its own
+# because it also reports a retry time. In-process, so it is a speed bump rather
+# than a distributed defence, and described as such.
+_RATE_LOCK = threading.Lock()
+_RATE_HITS: dict[str, dict[str, list[float]]] = {}
+
+
+def _rate_limit(bucket: str, client: Optional[str], limit: int,
+                window_seconds: int) -> None:
+    now = time.time()
+    key = client or "unknown"
+    with _RATE_LOCK:
+        hits = _RATE_HITS.setdefault(bucket, {})
+        recent = [t for t in hits.get(key, []) if now - t < window_seconds]
+        if len(recent) >= limit:
+            retry = max(1, int(window_seconds - (now - recent[0]))) if recent else window_seconds
+            raise HTTPException(
+                status_code=429,
+                detail=f"too many requests; try again in {retry} seconds",
+                headers={"Retry-After": str(retry)})
+        recent.append(now)
+        hits[key] = recent
+        if len(hits) > 4096:
+            for stale in [k for k, v in hits.items()
+                          if not v or now - v[-1] > window_seconds]:
+                hits.pop(stale, None)
 
 
 def _emit_usage_event(*, requested, outcomes, module_ms, request_timer, http_request,
@@ -2106,7 +2273,7 @@ async def generate_context(
     module_ms: dict[str, int] = {}
     try:
         requested = _requested_datasets(datasets)
-        aoi = validate_aoi(request.geojson)
+        aoi = await asyncio.to_thread(validate_aoi, request.geojson)
         geojson = aoi["feature"]
         geom = geojson["geometry"]
         bbox = aoi["bbox"]
@@ -2132,11 +2299,12 @@ async def generate_context(
                 # Land cover is the one module whose memory grows with area, so it
                 # reports an explicit skip instead of risking the whole request.
                 landcover_over_limit = {
-                    # The contract's declared status, which nothing used to emit. A
-            # caller switching on it got a silent miss and fell through to a
-            # generic error, which is how "too large" and "it broke" looked alike.
-            "status": "area_exceeded",
-            "error": "landcover_area_exceeded",
+                    # The contract's declared status, which nothing used to emit.
+                    # A caller switching on it got a silent miss and fell through
+                    # to a generic error, which is how "too large" and "it broke"
+                    # looked alike.
+                    "status": "area_exceeded",
+                    "error": "landcover_area_exceeded",
                     "bbox_area_km2": round(aoi["bbox_area_km2"], 2),
                     "limit_km2": MAX_LANDCOVER_BBOX_KM2,
                 }
@@ -2549,9 +2717,19 @@ def _ndvi_tile_for(request: EnrichRequest) -> Optional[str]:
 # PROJECTS AND CONNECTORS
 # --------------------------------------------------
 @app.post("/v1/projects", response_model=Project)
-def create_project(payload: ProjectCreate) -> Project:
-    """Save a pipeline configuration: one AOI, one window, N connectors."""
-    return projects.create(payload)
+def create_project(payload: ProjectCreate,
+                   authorization: Optional[str] = Header(None),
+                   http_request: Request = None) -> dict:
+    """Save a pipeline configuration: one AOI, one window, N connectors.
+
+    Requires a workspace account, and the project is scoped to that organisation.
+    The API used to accept this anonymously, which made every project -- and the
+    connector tokens stored on it -- listable and writable by anyone.
+    """
+    user = _workspace_user(authorization)
+    _rate_limit("project_create", _client_host(http_request), 30, 60)
+    project = projects.create(payload, org_id=user["org"]["id"])
+    return projects.view(project)
 
 
 @app.get("/v1/report/{cache_key}.pdf")
@@ -2695,43 +2873,105 @@ def _workspace_user(authorization: Optional[str]) -> dict:
     return user
 
 
-@app.post("/v1/auth/register")
-async def register_account(payload: RegisterRequest):
+def _project_for_read(project_id: str, authorization: Optional[str] = None):
+    """One project, by its opaque id, scoped to the caller's organisation.
+
+    A project created before organisation scoping carries no ``org_id``. Those
+    are the published demo/shared dashboards: the 16-hex id is the capability,
+    there is no list endpoint, and reads are allowed so an existing share link
+    keeps working. Projects created by a workspace are readable only by that
+    organisation -- a caller from another tenant gets 404, not 403, so the id
+    cannot be used to probe for existence.
+    """
     import workspace
 
+    project = projects.get(project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if project.org_id:
+        user = workspace.auth_user(_bearer(authorization) or "")
+        if not user or user.get("org", {}).get("id") != project.org_id:
+            raise HTTPException(status_code=404, detail="Project not found")
+    return project
+
+
+def _project_for_write(project_id: str, authorization: Optional[str] = None,
+                       admin_key: Optional[str] = None):
+    """One project the caller may change, or a refusal.
+
+    Workspace-owned projects require a session in the owning organisation with a
+    write role. A legacy/demo project has no owner to check against, so it is
+    writable only with the server's admin key -- an unauthenticated caller can
+    no longer overwrite or ingest from a public dashboard.
+    """
+    import workspace
+
+    project = projects.get(project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if project.org_id:
+        user = _workspace_user(authorization)
+        if user.get("org", {}).get("id") != project.org_id:
+            raise HTTPException(status_code=404, detail="Project not found")
+        if user.get("role") not in {"owner", "admin", "analyst"}:
+            raise HTTPException(status_code=403, detail="Your role is read-only.")
+        return project, user
+    require_admin_key(admin_key)
+    return project, None
+
+
+@app.post("/v1/auth/register")
+async def register_account(payload: RegisterRequest, http_request: Request = None,
+                           response: Response = None):
+    import workspace
+
+    _rate_limit("register", _client_host(http_request), 5, 300)
     try:
-        return workspace.register(payload.email, payload.password, payload.name, payload.org_name)
+        result = workspace.register(payload.email, payload.password, payload.name, payload.org_name)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _set_session_cookie(response, result["token"])
+    return result
 
 
 @app.post("/v1/auth/login")
-async def login_account(payload: LoginRequest):
+async def login_account(payload: LoginRequest, http_request: Request = None,
+                        response: Response = None):
     import workspace
 
+    _rate_limit("login", _client_host(http_request), 20, 60)
     try:
-        return workspace.login(payload.email, payload.password)
+        result = workspace.login(payload.email, payload.password)
     except ValueError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
+    _set_session_cookie(response, result["token"])
+    return result
 
 
 @app.post("/v1/auth/logout")
-async def logout_account(authorization: Optional[str] = Header(None)):
+async def logout_account(authorization: Optional[str] = Header(None),
+                         response: Response = None):
     import workspace
 
     token = _bearer(authorization) or ""
     workspace.logout(token)
+    response.delete_cookie(SESSION_COOKIE, path="/", secure=_cookie_secure(),
+                           httponly=True, samesite="strict")
     return {"status": "ok"}
 
 
 @app.post("/v1/auth/accept-invite")
-async def accept_invite(payload: AcceptInviteRequest):
+async def accept_invite(payload: AcceptInviteRequest, http_request: Request = None,
+                        response: Response = None):
     import workspace
 
+    _rate_limit("invite_accept", _client_host(http_request), 10, 60)
     try:
-        return workspace.accept_invite(payload.token, payload.password, payload.name)
+        result = workspace.accept_invite(payload.token, payload.password, payload.name)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _set_session_cookie(response, result["token"])
+    return result
 
 
 @app.get("/v1/workspace/api-keys")
@@ -3010,6 +3250,15 @@ async def workspace_attach_reading(project_id: str, payload: AttachReadingReques
     row = workspace.project(user, project_id)
     if not row:
         raise HTTPException(status_code=404, detail="Project not found.")
+    # Checked before anything is written. The attach path used to create the
+    # public project record and copy the tenant boundary into it, then call
+    # workspace.attach_reading, whose role check refused a viewer -- leaving a
+    # copy of the geometry in the public store despite the 403.
+    if user.get("role") not in {"owner", "admin", "analyst"}:
+        raise HTTPException(status_code=403, detail="Your role is read-only.")
+    if payload.cache_key and not re.fullmatch(r"[0-9a-f]{32}", payload.cache_key):
+        raise HTTPException(status_code=422,
+                            detail="cache_key must be 32 hexadecimal characters")
     from contract import ProjectCreate
 
     project_ref = row.get("project_id")
@@ -3052,9 +3301,10 @@ async def aoi_quality(payload: dict):
 
 
 @app.post("/v1/leads")
-async def capture_lead(payload: LeadRequest):
+async def capture_lead(payload: LeadRequest, http_request: Request = None):
     import leads
 
+    _rate_limit("leads", _client_host(http_request), 10, 60)
     try:
         lead = leads.add(payload.email, payload.company, payload.role,
                          payload.use_case, payload.source)
@@ -3068,7 +3318,8 @@ async def capture_lead(payload: LeadRequest):
 
 
 @app.get("/v1/benchmarks")
-async def benchmark_for_point(lat: float, lon: float, year: Optional[int] = None):
+async def benchmark_for_point(lat: float, lon: float, year: Optional[int] = None,
+                              http_request: Request = None):
     """Containing administrative unit and its land-cover composition.
 
     A benchmark answers "is this area unusual for where it is?" rather than
@@ -3078,6 +3329,8 @@ async def benchmark_for_point(lat: float, lon: float, year: Optional[int] = None
     import areas
     from indicators import resolution_for
 
+    _validate_year(year)
+    _rate_limit("benchmark", _client_host(http_request), 30, 60)
     try:
         resolver = areas.GaulResolver()
         area = areas.resolve_area(resolver, lat=lat, lon=lon, simplify=0.002)
@@ -3118,48 +3371,66 @@ async def benchmark_for_point(lat: float, lon: float, year: Optional[int] = None
     }
 
 
-@app.get("/v1/projects", response_model=list[ProjectSummary])
-def list_projects() -> list[ProjectSummary]:
-    return projects.list_projects()
-
-
 @app.get("/v1/projects/{project_id}", response_model=Project)
-def get_project(project_id: str) -> Project:
-    project = projects.get(project_id)
-    if project is None:
-        raise HTTPException(status_code=404, detail="Project not found")
-    return project
+def get_project(project_id: str, authorization: Optional[str] = Header(None)) -> dict:
+    """One saved project by its opaque id.
+
+    The id is a capability: shared demo dashboards are read without a session.
+    A project created by a workspace is readable only by that organisation.
+    Connector configuration is redacted because it is where the browser used to
+    keep ArcGIS/KoBo/EarthRanger tokens.
+    """
+    project = _project_for_read(project_id, authorization)
+    return projects.view(project)
 
 
 @app.post("/v1/projects/{project_id}/records", response_model=Project)
-def save_project_records(project_id: str, payload: ProjectRecords) -> Project:
+def save_project_records(project_id: str, payload: ProjectRecords,
+                         authorization: Optional[str] = Header(None),
+                         x_admin_key: Optional[str] = Header(default=None, alias="X-Admin-Key")) -> dict:
     """Save the enriched observations and the AOI snapshot with the project."""
-    project = projects.save_records(project_id, payload.records, payload.snapshot)
-    if project is None:
+    project, _user = _project_for_write(project_id, authorization, x_admin_key)
+    updated = projects.save_records(project.id, payload.records, payload.snapshot)
+    if updated is None:
         raise HTTPException(status_code=404, detail="Project not found")
-    return project
+    return projects.view(updated)
 
 
 @app.delete("/v1/projects/{project_id}")
-def delete_project(project_id: str) -> dict[str, str]:
-    if not projects.delete(project_id):
+def delete_project(project_id: str,
+                   authorization: Optional[str] = Header(None),
+                   x_admin_key: Optional[str] = Header(default=None, alias="X-Admin-Key")) -> dict[str, str]:
+    project, user = _project_for_write(project_id, authorization, x_admin_key)
+    if user is not None and user.get("role") not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Only an owner or admin can delete a project.")
+    if not projects.delete(project.id):
         raise HTTPException(status_code=404, detail="Project not found")
-    return {"deleted": project_id}
+    return {"deleted": project.id}
 
 
 @app.post("/v1/projects/{project_id}/ingest", response_model=IngestResponse)
-def ingest_project(project_id: str) -> IngestResponse:
+def ingest_project(project_id: str,
+                   override: Optional[Connector] = None,
+                   authorization: Optional[str] = Header(None),
+                   x_admin_key: Optional[str] = Header(default=None, alias="X-Admin-Key"),
+                   http_request: Request = None) -> IngestResponse:
     """Run the project's connector and return normalised observations.
 
     The observations are then enriched by the same pipeline as an upload; the
     connector only knows how to fetch, not how to analyse.
+
+    A stored connector no longer carries its credential -- see ``projects.create``
+    -- so the caller supplies the connector again here. The body is optional so a
+    connector that needs no credential still works from its stored form.
     """
-    project = projects.get(project_id)
-    if project is None:
-        raise HTTPException(status_code=404, detail="Project not found")
+    project, _user = _project_for_write(project_id, authorization, x_admin_key)
+    _rate_limit("project_ingest", _client_host(http_request), 12, 60)
     if not project.connectors:
         raise HTTPException(status_code=400, detail="The project has no connector.")
-    connector = project.connectors[0]
+    stored = project.connectors[0]
+    connector = override or stored
+    if override is not None and (override.kind or "").strip().lower() != stored.kind:
+        raise HTTPException(status_code=422, detail="The connector kind does not match the project.")
     try:
         bbox = _feature_bbox(_as_feature(project.geojson))
     except Exception as exc:
@@ -3368,7 +3639,7 @@ async def rainfall_lookup_by_key(cache_key: str, indicator: str = "rainfall",
     import rainfall
 
     return {
-        "rainfall": result,
+        "rainfall": _public_module(result),
         "cache_key": cache_key.strip(),
         "analysis": {
             "bbox_area_km2": None,
@@ -3402,7 +3673,7 @@ async def rainfall_lookup(request: RainfallLookupRequest,
     else:
         if not request.geojson:
             raise HTTPException(status_code=422, detail="supply geojson or cache_key")
-        area = validate_for_lookup(request.geojson)
+        area = await asyncio.to_thread(validate_for_lookup, request.geojson)
         key = rainfall.geometry_hash(area["feature"]["geometry"])
         cached = await asyncio.to_thread(
             rainfall.cached_context, area["feature"]["geometry"],
@@ -3410,7 +3681,7 @@ async def rainfall_lookup(request: RainfallLookupRequest,
         result = _with_rainfall_evidence(cached)
         bbox_area = round(area["bbox_area_km2"], 2)
     return {
-        "rainfall": result,
+        "rainfall": _public_module(result),
         "cache_key": key,
         "analysis": {
             "bbox_area_km2": bbox_area,
@@ -3437,12 +3708,15 @@ async def plan_rainfall(
 
     if not payload.geojson:
         raise HTTPException(status_code=422, detail="supply geojson to plan an area")
-    area = validate_for_lookup(payload.geojson)
-    requested = [
+    area = await asyncio.to_thread(validate_for_lookup, payload.geojson)
+    # Deduplicated: the pricing loop below is one plan per entry, and the same
+    # name repeated 2,000 times used to buy 2,000 identical plans and upstream
+    # checks for one area.
+    requested = list(dict.fromkeys(
         d.strip().lower()
         for d in (payload.indicator or "").split(",")
         if d.strip().lower() in jobs.INDICATORS
-    ] or ["rainfall"]
+    )) or ["rainfall"]
     plans = []
     for indicator in requested:
         plan = indicators.plan_indicator(
@@ -3485,9 +3759,10 @@ async def submit_rainfall(
     """
     import jobs
 
+    _rate_limit("rainfall_submit", _client_host(http_request), 6, 60)
     if not payload.geojson:
         raise HTTPException(status_code=422, detail="supply geojson to submit an area")
-    area = validate_for_lookup(payload.geojson)
+    area = await asyncio.to_thread(validate_for_lookup, payload.geojson)
     key = rainfall_hash(area["feature"]["geometry"])
     indicator = (payload.indicator or "rainfall").strip().lower()
     if indicator not in jobs.INDICATORS:
@@ -3510,6 +3785,8 @@ async def submit_rainfall(
     # 2010-2026 regardless of what the reader asked for -- the window was ignored
     # for the compute even as it framed the price. Now both ends travel with the
     # job, for rainfall and for the raster indicators alike.
+    existing = jobs.read_job(key, indicator)
+    was_pending = bool(existing and existing.get("state") == jobs.PENDING)
     state = jobs.submit(
         area["feature"]["geometry"],
         indicator=indicator,
@@ -3520,7 +3797,7 @@ async def submit_rainfall(
         product=product if indicator == "rainfall" else None,
     )
 
-    if state.get("state") == jobs.PENDING and RAINFALL_AUTORUN:
+    if state.get("state") == jobs.PENDING and not was_pending and RAINFALL_AUTORUN:
         _autorun_jobs()
     # Say up front what the worker will do with the area, because a large area is
     # answered at a coarser resolution rather than refused, and the caller should
@@ -3551,7 +3828,7 @@ async def submit_rainfall(
 
 
 def _autorun_jobs() -> None:
-    """Run one worker sweep in its own process, best effort.
+    """Run one worker sweep in its own process, best effort, one at a time.
 
     A subprocess rather than a thread, for two reasons. The runner is async, and
     a coroutine handed to ``to_thread`` is never awaited; and the vegetation path
@@ -3559,13 +3836,25 @@ def _autorun_jobs() -> None:
     another loop. Either way the same code path the container runs is the right
     one to run.
 
+    The process is single-flight. A sweep drains every pending job, so a second
+    concurrent sweep does no useful work and competes for the same worker lock.
+    The old code discarded the ``spawn`` function rather than the task it
+    created, so it never learned a sweep had finished and spawned one per
+    request.
+
     The job record is what makes a submission durable, so losing this to a restart
     costs nothing but a delay: the supervised worker picks the job up.
     """
-    import asyncio
     import sys
 
+    global _RAINFALL_SPAWN_ACTIVE
+    with _RAINFALL_SPAWN_LOCK:
+        if _RAINFALL_SPAWN_ACTIVE:
+            return
+        _RAINFALL_SPAWN_ACTIVE = True
+
     async def spawn():
+        global _RAINFALL_SPAWN_ACTIVE
         try:
             await asyncio.create_subprocess_exec(
                 sys.executable, "-m", "worker", "--once",
@@ -3574,13 +3863,16 @@ def _autorun_jobs() -> None:
         except Exception:  # noqa: BLE001 - best effort by definition
             pass
         finally:
-            _RAINFALL_TASKS.discard(spawn)
+            with _RAINFALL_SPAWN_LOCK:
+                _RAINFALL_SPAWN_ACTIVE = False
 
     try:
         task = asyncio.get_running_loop().create_task(spawn())
         _RAINFALL_TASKS.add(task)
+        task.add_done_callback(_RAINFALL_TASKS.discard)
     except RuntimeError:
-        pass
+        with _RAINFALL_SPAWN_LOCK:
+            _RAINFALL_SPAWN_ACTIVE = False
 
 
 @app.get("/rainfall/status")
@@ -3758,6 +4050,11 @@ async def compare_areas(request: Request):
     specs = body.get("areas") or []
     if not isinstance(specs, list) or not specs:
         raise HTTPException(status_code=422, detail="supply a non-empty list of areas")
+    if len(specs) > MAX_COMPARE_AREAS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"at most {MAX_COMPARE_AREAS} areas may be compared at once",
+        )
 
     try:
         window = questions_module.parse_window(start=body.get("start"),
@@ -3772,7 +4069,7 @@ async def compare_areas(request: Request):
         spec = spec if isinstance(spec, dict) else {"geojson": spec}
         try:
             if spec.get("geojson"):
-                aoi = validate_for_lookup(spec["geojson"])
+                aoi = await asyncio.to_thread(validate_for_lookup, spec["geojson"])
                 area = areas_module.Area(
                     geometry={"type": "Feature", "properties": {},
                               "geometry": aoi["feature"]["geometry"]},
@@ -3787,6 +4084,10 @@ async def compare_areas(request: Request):
         except areas_module.ResolverError as exc:
             failures.append({"index": index, "name": spec.get("name"),
                              "reason": exc.reason, "detail": str(exc)})
+            continue
+        except HTTPException as exc:
+            failures.append({"index": index, "name": spec.get("name"),
+                             "reason": "invalid_area", "detail": str(exc.detail)})
             continue
         resolved.append(area)
 
@@ -3874,30 +4175,41 @@ def _reproject_coords(node, transformer):
     return node
 
 
-def _reproject_geojson_to_wgs84(geojson: dict) -> dict:
-    """Reproject a GeoJSON object to EPSG:4326 when a CRS is declared."""
+_WGS84_NAMES = {"EPSG:4326", "OGC:CRS84", "URN:OGC:DEF:CRS:OGC:1.3:CRS84"}
+
+
+def _reproject_geojson_to_wgs84(geojson: dict, src_crs: Optional[str] = None) -> dict:
+    """Reproject a GeoJSON object to EPSG:4326 when a CRS is declared.
+
+    A CRS member is inherited by the Features and FeatureCollections under it.
+    The old version only looked at each object's own top level, so a
+    FeatureCollection declaring EPSG:32736 in the root was read as degrees: a
+    first vertex of [733645, 9828562] was accepted as a longitude/latitude pair.
+    The transformer is resolved here and passed down, and an unknown CRS is a
+    400 rather than a silently untransformed geometry.
+    """
     if not isinstance(geojson, dict):
         return geojson
-    src_crs = _geojson_crs_name(geojson)
-    if src_crs.upper() in {"EPSG:4326", "OGC:CRS84", "URN:OGC:DEF:CRS:OGC:1.3:CRS84"}:
-        # Drop the CRS member so downstream code treats it as WGS84.
-        out = dict(geojson)
-        out.pop("crs", None)
-        return out
-    try:
-        from pyproj import Transformer
-        transformer = Transformer.from_crs(src_crs, "EPSG:4326", always_xy=True)
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Unsupported CRS {src_crs!r}: {exc}")
+    declared = "crs" in geojson
+    current = _geojson_crs_name(geojson) if declared else (src_crs or "EPSG:4326")
+    if current.upper() not in _WGS84_NAMES:
+        try:
+            from pyproj import Transformer
+            transformer = Transformer.from_crs(current, "EPSG:4326", always_xy=True)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Unsupported CRS {current!r}: {exc}")
+    else:
+        transformer = None
+
     out = dict(geojson)
-    if "coordinates" in out:
+    if transformer is not None and "coordinates" in out:
         out["coordinates"] = _reproject_coords(out["coordinates"], transformer)
     if "geometry" in out and isinstance(out["geometry"], dict):
-        out["geometry"] = _reproject_geojson_to_wgs84(out["geometry"])
+        out["geometry"] = _reproject_geojson_to_wgs84(out["geometry"], current)
     if "features" in out and isinstance(out["features"], list):
-        out["features"] = [_reproject_geojson_to_wgs84(f) for f in out["features"]]
+        out["features"] = [_reproject_geojson_to_wgs84(f, current) for f in out["features"]]
     if "geometries" in out and isinstance(out["geometries"], list):
-        out["geometries"] = [_reproject_geojson_to_wgs84(g) for g in out["geometries"]]
+        out["geometries"] = [_reproject_geojson_to_wgs84(g, current) for g in out["geometries"]]
     out.pop("crs", None)
     return out
 
@@ -3905,8 +4217,10 @@ def _reproject_geojson_to_wgs84(geojson: dict) -> dict:
 @app.post("/areas/canonicalize")
 async def canonicalize_uploaded_area(request: GeoJSONRequest):
     """Canonicalize an uploaded GeoJSON into a WGS84 Feature."""
-    reprojected = _reproject_geojson_to_wgs84(request.geojson)
-    return canonicalize_geojson(reprojected, max_bytes=MAX_GEOJSON_BYTES, max_vertices=None)
+    reprojected = await asyncio.to_thread(_reproject_geojson_to_wgs84, request.geojson)
+    return await asyncio.to_thread(
+        canonicalize_geojson, reprojected,
+        max_bytes=MAX_GEOJSON_BYTES, max_vertices=MAX_LOOKUP_VERTICES)
 
 
 @app.get("/areas/resolve")
@@ -3938,7 +4252,16 @@ async def resolve_study_area(
     import areas
 
     _rate_limit_resolve(_client_host(http_request))
-    try:
+    # No parameter at all used to reach resolve_by_name with an empty query and
+    # fall through to an IndexError -- a 500 for a request that named nothing.
+    if not (id or country or name or bbox or lat is not None or
+            (admin1 and admin2)):
+        raise HTTPException(
+            status_code=422,
+            detail="supply an id, a name, a country and level, a point, or a bbox",
+        )
+
+    def resolve_now():
         resolver = areas.GaulResolver()
         # A single free-text name is the common case from the interface, and it
         # is not the shape the boundary service takes -- so it goes through the
@@ -3946,7 +4269,7 @@ async def resolve_study_area(
         if country is None and not (id or lat is not None or bbox
                                     or (admin1 and admin2)):
             try:
-                area = areas.resolve_by_name(resolver, name, simplify=simplify)
+                return areas.resolve_by_name(resolver, name, simplify=simplify)
             except (areas.ResolverError, areas.ResolverUnavailable) as gaul_error:
                 # GAUL remains the primary source. If its index/service cannot
                 # resolve a typed name, try the live geoBoundaries catalog.
@@ -3963,23 +4286,44 @@ async def resolve_study_area(
                     else:
                         feature = fallback.by_name(parts[0], 0)
                         level_note = "country (level 0)"
-                    area = areas._area_from_feature(
+                    return areas._area_from_feature(
                         feature, source="name", resolver=fallback.name,
                         notes=(f"Resolved from the live geoBoundaries open dataset as {level_note}; "
                                "boundary currency and source vary by country.",))
                 except areas.ResolverUnavailable:
                     raise gaul_error
-        else:
-            area = areas.resolve_area(
-                resolver, id=id, level=level, country=country,
-                admin1=admin1, admin2=admin2, lat=lat, lon=lon, bbox=bbox,
-                simplify=simplify)
+        return areas.resolve_area(
+            resolver, id=id, level=level, country=country,
+            admin1=admin1, admin2=admin2, lat=lat, lon=lon, bbox=bbox,
+            simplify=simplify)
+
+    try:
+        # The resolver makes blocking urllib calls with 10-20 s timeouts. Run it
+        # in a thread so one slow lookup cannot freeze /health and every other
+        # request on the single event loop.
+        area = await asyncio.to_thread(resolve_now)
     except areas.ResolverUnavailable as exc:
         # The service is down, which is not the caller's fault and is not a 500.
         raise HTTPException(status_code=503, detail=str(exc))
     except areas.ResolverError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     return area.describe()
+
+
+def _public_module(payload):
+    """Strip server-side geometry and filesystem paths from a stored module.
+
+    A cached module keeps the submitted polygon for tile clipping and the COG
+    path for rendering. Neither belongs in a response: the polygon is the
+    tenant's boundary, and the path is server state. The tile endpoint reads
+    both from the artefact itself, so a client never needs either to draw.
+    """
+    if not isinstance(payload, dict):
+        return payload
+    cleaned = dict(payload)
+    for key in ("geometry", "tile_path", "cog_path"):
+        cleaned.pop(key, None)
+    return cleaned
 
 
 @app.get("/context")
@@ -4006,9 +4350,20 @@ async def context_for_key(cache_key: str, indicators: Optional[str] = None,
         raise HTTPException(status_code=422,
                             detail="cache_key must be 32 hexadecimal characters")
     key = cache_key.strip()
-    wanted = [p.strip() for p in (indicators or
-              "dem,landcover,landcover_history,ndvi,rainfall").split(",")
-              if p.strip()]
+    # One artefact read per name, no duplicates and a hard count. A URL with
+    # ~2,000 copies of one name used to read the same file 2,000 times and stall
+    # the single event loop for minutes; nothing about the response changed with
+    # the repeats.
+    wanted = list(dict.fromkeys(
+        p.strip() for p in (indicators or
+        "dem,landcover,landcover_history,ndvi,rainfall").split(",")
+        if p.strip()
+    ))
+    if len(wanted) > MAX_CONTEXT_INDICATORS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"at most {MAX_CONTEXT_INDICATORS} indicators may be requested",
+        )
 
     modules: dict = {}
     missing: list[str] = []
@@ -4028,7 +4383,7 @@ async def context_for_key(cache_key: str, indicators: Optional[str] = None,
             if context.get("status") != "ok":
                 missing.append(name)
                 continue
-            modules[name] = context
+            modules[name] = _public_module(context)
             continue
         artefact = jobs.read_artefact(key, name)
         # An artefact that does not span the requested window must not answer
@@ -4043,7 +4398,7 @@ async def context_for_key(cache_key: str, indicators: Optional[str] = None,
         if not artefact or artefact.get("status") not in ("ok", "ready"):
             missing.append(name)
             continue
-        modules[name] = with_evidence(name, artefact)
+        modules[name] = _public_module(with_evidence(name, artefact))
 
     if not modules:
         raise HTTPException(
@@ -4418,6 +4773,42 @@ def _cached_tile_png(key: tuple, hrefs: list[str], indicator: str,
     return png
 
 
+def _validate_year(year: Optional[int]) -> None:
+    """Keep a year to the range the archives can answer.
+
+    ``year`` used to go straight into a STAC search, so an arbitrary integer
+    bought a network round-trip and a distinctive error. Landsat starts in 1972
+    and the earliest MODIS composite is 2000-02; nothing can answer 12026.
+    """
+    if year is None:
+        return
+    current = datetime.datetime.now(datetime.UTC).year
+    if year < 1972 or year > current + 1:
+        raise HTTPException(status_code=422, detail="year is outside the archive")
+
+
+def _validate_tile_index(z: int, x: int, y: int) -> None:
+    """Reject a tile address no source can have.
+
+    z=-1 or z=30/x=999999999 used to reach rio-tiler, fail inside it, and come
+    back as a blank 1x1 PNG with a year-long immutable cache header -- so one
+    transient upstream failure was cached permanently by every browser. A 404
+    before the source is touched is both truthful and uncacheable.
+    """
+    if not isinstance(z, int) or z < 0 or z > 22:
+        raise HTTPException(status_code=404, detail="no such tile zoom")
+    limit = 1 << z
+    if not (0 <= x < limit) or not (0 <= y < limit):
+        raise HTTPException(status_code=404, detail="no such tile")
+
+
+def _tile_headers(png: bytes, *, immutable: bool = True) -> dict[str, str]:
+    if png == _TILE_TRANSPARENT_PNG:
+        return {"Cache-Control": "no-store"}
+    return {"Cache-Control": ("public, max-age=31536000, immutable"
+                              if immutable else "public, max-age=86400")}
+
+
 @app.get("/tiles/bbox/{indicator}/{z}/{x}/{y}.png")
 async def tile_png_bbox(indicator: str, z: int, x: int, y: int,
                         bbox: str, year: Optional[int] = None,
@@ -4431,6 +4822,8 @@ async def tile_png_bbox(indicator: str, z: int, x: int, y: int,
     not available on this route because the composite is not persisted; the
     offline path writes it and uses the cache-key route.
     """
+    _validate_tile_index(z, x, y)
+    _validate_year(year)
     if indicator not in ("dem", "landcover", "landcover_history"):
         raise HTTPException(status_code=404, detail="no raster layer for this indicator")
     try:
@@ -4465,7 +4858,7 @@ async def tile_png_bbox(indicator: str, z: int, x: int, y: int,
     return Response(
         content=png,
         media_type="image/png",
-        headers={"Cache-Control": "public, max-age=86400"},
+        headers=_tile_headers(png, immutable=False),
     )
 
 
@@ -4480,6 +4873,8 @@ async def tile_png_sync_ndvi(sync_key: str, z: int, x: int, y: int,
     geometry hash; this route reads that file and renders the requested tile.
     The path is derived from the key, never from client input.
     """
+    _validate_tile_index(z, x, y)
+    _validate_year(year)
     if not re.fullmatch(r"[0-9a-f]{32}", sync_key or ""):
         raise HTTPException(status_code=422, detail="sync key must be 32 hex characters")
     path = f"/app/.rainfall-cache/tiles/sync/{sync_key}/ndvi.tif"
@@ -4496,7 +4891,7 @@ async def tile_png_sync_ndvi(sync_key: str, z: int, x: int, y: int,
     return Response(
         content=png,
         media_type="image/png",
-        headers={"Cache-Control": "public, max-age=86400"},
+        headers=_tile_headers(png, immutable=False),
     )
 
 
@@ -4504,8 +4899,11 @@ async def tile_png_sync_ndvi(sync_key: str, z: int, x: int, y: int,
 async def landcover_change_tile(cache_key: str, z: int, x: int, y: int,
                                 from_year: int, to_year: int):
     """Where land cover changed between two annual maps, destination class colour."""
+    _validate_tile_index(z, x, y)
     if not re.fullmatch(r"[0-9a-f]{32}", cache_key or ""):
         raise HTTPException(status_code=422, detail="cache_key must be 32 hex characters")
+    _validate_year(from_year)
+    _validate_year(to_year)
     if from_year >= to_year:
         raise HTTPException(status_code=422, detail="from_year must precede to_year")
     artefact = jobs.read_artefact(cache_key, "landcover_history")
@@ -4531,7 +4929,7 @@ async def landcover_change_tile(cache_key: str, z: int, x: int, y: int,
         _cached_change_tile, key, hrefs[0], hrefs[1], z, x, y, geometry,
     )
     return Response(content=png, media_type="image/png",
-                    headers={"Cache-Control": "public, max-age=31536000, immutable"})
+                    headers=_tile_headers(png))
 
 
 def _cached_change_tile(key: tuple, from_hrefs: list[str], to_hrefs: list[str],
@@ -4562,6 +4960,8 @@ async def tile_png(cache_key: str, indicator: str, z: int, x: int, y: int,
     uses. Tiles are immutable per area/indicator/year, so nginx and the browser
     cache them; a pan/zoom only fetches the tiles it has not seen.
     """
+    _validate_tile_index(z, x, y)
+    _validate_year(year)
     if not re.fullmatch(r"[0-9a-f]{32}", cache_key or ""):
         raise HTTPException(status_code=422, detail="cache_key must be 32 hex characters")
     if indicator not in ("dem", "landcover", "landcover_history", "ndvi"):
@@ -4604,7 +5004,7 @@ async def tile_png(cache_key: str, indicator: str, z: int, x: int, y: int,
     return Response(
         content=png,
         media_type="image/png",
-        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        headers=_tile_headers(png),
     )
 
 
@@ -4620,6 +5020,8 @@ async def pmtiles_tile(cache_key: str, indicator: str, z: int, x: int, y: int,
     served from a single file. Above the cache zoom, the COG/rio-tiler path is
     used so the reader still gets real pixels.
     """
+    _validate_tile_index(z, x, y)
+    _validate_year(year)
     if not re.fullmatch(r"[0-9a-f]{32}", cache_key or ""):
         raise HTTPException(status_code=422, detail="cache_key must be 32 hex characters")
     if indicator not in ("dem", "landcover", "landcover_history", "ndvi"):

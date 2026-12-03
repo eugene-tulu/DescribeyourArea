@@ -64,9 +64,12 @@ class RegistryTests(unittest.TestCase):
         without = (nir - red) / (nir + red)
         self.assertNotAlmostEqual(with_offset, without, places=3)
 
-    def test_sentinel2_needs_no_offset(self):
-        self.assertEqual(SENTINEL2.offset, 0.0)
-        self.assertEqual(SENTINEL2.scale, 1.0)
+    def test_sentinel2_applies_the_l2a_boa_offset(self):
+        # L2A DN carries a +1000 BOA_ADD_OFFSET after baseline 04.00, so the
+        # reflectance conversion is DN * 0.0001 - 0.1. The additive offset does
+        # not cancel in NDVI; ignoring it biased vegetation low.
+        self.assertEqual(SENTINEL2.offset, -0.1)
+        self.assertEqual(SENTINEL2.scale, 0.0001)
 
     def test_only_sentinel2_has_a_relaxed_mask(self):
         # Measured cross-sensor over one 60 km2 study area and a 90-day window:

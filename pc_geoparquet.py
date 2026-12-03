@@ -407,8 +407,12 @@ def ensure_index(collection: str, start: str, end: str) -> list[Path]:
 
 
 def month_assets(collection: str, bbox: list[float], start: str, end: str,
-                 asset: str) -> dict[str, str]:
-    """`{"YYYY-MM": asset_href}` for one collection, bbox and range, from the index.
+                 asset: str) -> dict[str, list[str]]:
+    """`{"YYYY-MM": [asset_href, ...]}` for one collection, bbox and range.
+
+    More than one MODIS tile can intersect a study area in the same month. The
+    previous shape kept only the first, so an AOI straddling a tile boundary was
+    read from one tile and the rest of it was silently clipped.
 
     Filtering is on the item's own bbox, which fastparquet exposes as the four
     plain columns ``bbox.xmin``..``bbox.ymax``, and the href is the single column
@@ -429,7 +433,7 @@ def month_assets(collection: str, bbox: list[float], start: str, end: str,
     lo = _dt.datetime.fromisoformat(f"{start[:7]}-01T00:00:00+00:00")
     hi = _dt.datetime.fromisoformat(f"{end[:7]}-28T23:59:59+00:00")
 
-    found: dict[str, str] = {}
+    found: dict[str, list[str]] = {}
     for path in paths:
         handle = ParquetFile(str(path))
         available = set(handle.columns)
@@ -457,9 +461,9 @@ def month_assets(collection: str, bbox: list[float], start: str, end: str,
             if stamp < lo or stamp > hi:
                 continue
             key = f"{stamp.year:04d}-{stamp.month:02d}"
-            if key in found or not href:
+            if not href:
                 continue
-            found[key] = href
+            found.setdefault(key, []).append(str(href))
     return found
 
 

@@ -367,12 +367,24 @@ def forget(key: str) -> dict:
 
     Both. A deletion request that only cleared the local copy would leave the
     published artefact sitting in the bucket, which is the copy that outlives a
-    redeploy.
+    redeploy. Every key-derived local path is removed too: the previous version
+    deleted only the default product's JSON and left the CHIRPS series, the NDVI
+    GeoTIFF and the PMTiles archive behind, so a "forgotten" area was still
+    readable from all three.
     """
-    path = cache_path(key)
-    local = path.exists()
-    if local:
-        path.unlink()
+    paths = [cache_path(key, product) for product in ("rainfall", "chirps")]
+    local = any(path.exists() for path in paths)
+    for path in paths:
+        if path.exists():
+            path.unlink()
+
+    removed_tiles = False
+    tiles = cache_dir() / "tiles" / key
+    if tiles.exists():
+        import shutil
+
+        shutil.rmtree(tiles, ignore_errors=True)
+        removed_tiles = not tiles.exists()
 
     remote = False
     if remote_prefix() is not None:
@@ -383,7 +395,8 @@ def forget(key: str) -> dict:
             remote = True
         except Exception:  # noqa: BLE001 - report the local outcome regardless
             remote = False
-    return {"local": local, "remote": remote, "remote_configured": remote_prefix() is not None}
+    return {"local": local or removed_tiles, "remote": remote,
+            "remote_configured": remote_prefix() is not None}
 
 
 def fetch(key: str, attempts: int = 2) -> Optional[dict]:

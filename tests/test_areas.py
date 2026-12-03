@@ -61,9 +61,10 @@ class RealResponsesTests(unittest.TestCase):
         self.assertEqual(area.level, 1)
         self.assertEqual(area.id, "137:1:1385")
         self.assertEqual(area.source, "name")
-        self.assertGreater(area.area_km2, 30_000,
-                           "Narok county is about 35,000 km2; a much smaller "
-                           "figure means the geometry was truncated")
+        self.assertGreater(area.area_km2, 15_000,
+                           "Narok county is about 17,900 km2; the old figure was "
+                           "its bounding box, and a much smaller one means the "
+                           "geometry was truncated")
 
     def test_an_area_named_by_administrative_id(self):
         # The handoff from globe arrives this way: a canonical id and nothing else.

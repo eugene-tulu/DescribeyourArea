@@ -96,6 +96,7 @@ export function FieldDataPanel({
       const backendUrl = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
       const projectResponse = await fetch(`${backendUrl}/v1/projects`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: `${projectType} · ${new Date().toISOString().slice(0, 10)}`,
@@ -110,7 +111,14 @@ export function FieldDataPanel({
       });
       if (!projectResponse.ok) throw new Error(await projectResponse.text());
       const project = await projectResponse.json() as { id: string };
-      const ingestResponse = await fetch(`${backendUrl}/v1/projects/${project.id}/ingest`, { method: 'POST' });
+      // The connector credential is not persisted with the project, so it is
+      // supplied again here. The server redacts it from every read.
+      const ingestResponse = await fetch(`${backendUrl}/v1/projects/${project.id}/ingest`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(connector),
+      });
       if (!ingestResponse.ok) throw new Error(await ingestResponse.text());
       const data = await ingestResponse.json() as {
         observations?: Observation[];
@@ -130,6 +138,13 @@ export function FieldDataPanel({
     setBusy(true);
     setErrors([]);
     try {
+      // xlsx has no fixed advisory path, so the practical guard is a size and
+      // row bound before an untrusted archive is handed to the parser. The
+      // backend's 4 MB admission is the same number.
+      const MAX_UPLOAD_BYTES = 4_000_000;
+      if (file.size > MAX_UPLOAD_BYTES) {
+        throw new Error('This file is larger than the 4 MB upload limit.');
+      }
       const isXlsx = /\.(xlsx|xls)$/i.test(file.name);
       let parsed: ParseResult;
       if (isXlsx) {

@@ -35,7 +35,6 @@ interface WorkspaceProject {
 interface Member { id: string; email: string; name?: string | null; role: string }
 interface ApiKey { id: string; name: string; prefix: string; created_at: string; last_used_at?: string | null }
 
-const TOKEN_KEY = 'geocontext_workspace_token';
 
 function iso(date: Date) { return date.toISOString().slice(0, 10); }
 
@@ -65,38 +64,50 @@ export default function WorkspacePage() {
   const input = useRef<HTMLInputElement | null>(null);
 
   const base = useMemo(() => (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, ''), []);
-  const authHeaders = useMemo<Record<string, string>>(() => token ? { Authorization: `Bearer ${token}` } : ({} as Record<string, string>), [token]);
 
   useEffect(() => {
-    const stored = localStorage.getItem(TOKEN_KEY);
-    if (stored) setToken(stored);
+    // Clear the token old builds left behind. It is no longer read anywhere, so
+    // this is hygiene rather than a fix -- but a stale credential on disk is
+    // still a credential.
+    localStorage.removeItem('geocontext_workspace_token');
+    // The session is an HttpOnly cookie now. This call asks the server who we
+    // are instead of trusting a token any script on the page could read.
+    let cancelled = false;
+    (async () => {
+      try {
+        const me = await fetch(`${base}/v1/auth/me`, { credentials: 'include' });
+        if (!me.ok) return;
+        const body = await me.json();
+        if (!cancelled && body.user) { setUser(body.user); setToken('cookie'); }
+      } catch { /* signed out */ }
+    })();
     const invite = new URLSearchParams(window.location.search).get('invite');
     if (invite) setInviteToken(invite);
-  }, []);
+    return () => { cancelled = true; };
+  }, [base]);
 
   useEffect(() => {
     if (!token) { setUser(null); setProjects([]); return; }
     let cancelled = false;
     (async () => {
       try {
-        const me = await fetch(`${base}/v1/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+        const me = await fetch(`${base}/v1/auth/me`, { credentials: 'include' });
         if (!me.ok) throw new Error('Session expired. Sign in again.');
         const meBody = await me.json();
         if (cancelled) return;
         setUser(meBody.user);
-        const list = await fetch(`${base}/v1/workspace/projects`, { headers: { Authorization: `Bearer ${token}` } });
+        const list = await fetch(`${base}/v1/workspace/projects`, { credentials: 'include' });
         const listBody = await list.json();
         if (!cancelled) setProjects(listBody.projects ?? []);
-        const membersResponse = await fetch(`${base}/v1/workspace/members`, { headers: { Authorization: `Bearer ${token}` } });
+        const membersResponse = await fetch(`${base}/v1/workspace/members`, { credentials: 'include' });
         const membersBody = await membersResponse.json().catch(() => ({}));
         if (!cancelled) setMembers(membersBody.members ?? []);
-        const keysResponse = await fetch(`${base}/v1/workspace/api-keys`, { headers: { Authorization: `Bearer ${token}` } });
+        const keysResponse = await fetch(`${base}/v1/workspace/api-keys`, { credentials: 'include' });
         const keysBody = await keysResponse.json().catch(() => ({}));
         if (!cancelled) setApiKeys(keysBody.keys ?? []);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Could not load the workspace.');
-          localStorage.removeItem(TOKEN_KEY);
           setToken(null);
         }
       }
@@ -110,6 +121,7 @@ export default function WorkspacePage() {
     try {
       const response = await fetch(`${base}/v1/auth/${mode}`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(mode === 'login'
           ? { email, password }
@@ -117,8 +129,7 @@ export default function WorkspacePage() {
       });
       const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(body?.detail || 'Could not sign in.');
-      localStorage.setItem(TOKEN_KEY, body.token);
-      setToken(body.token);
+      setToken('cookie');
       setUser(body.user);
       setPassword('');
     } catch (err) {
@@ -133,13 +144,13 @@ export default function WorkspacePage() {
     try {
       const response = await fetch(`${base}/v1/auth/accept-invite`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: inviteToken, password, name }),
       });
       const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(body?.detail || 'Could not accept the invitation.');
-      localStorage.setItem(TOKEN_KEY, body.token);
-      setToken(body.token); setUser(body.user); setPassword(''); setInviteToken(null);
+      setToken('cookie'); setUser(body.user); setPassword(''); setInviteToken(null);
       window.history.replaceState({}, '', '/workspace');
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not accept the invitation.'); }
     finally { setBusy(false); }
@@ -150,7 +161,8 @@ export default function WorkspacePage() {
     try {
       const response = await fetch(`${base}/v1/workspace/invites`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
       });
       const body = await response.json().catch(() => null);
@@ -161,8 +173,7 @@ export default function WorkspacePage() {
   }
 
   async function signOut() {
-    await fetch(`${base}/v1/auth/logout`, { method: 'POST', headers: authHeaders }).catch(() => undefined);
-    localStorage.removeItem(TOKEN_KEY);
+    await fetch(`${base}/v1/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => undefined);
     setToken(null);
   }
 
@@ -191,8 +202,9 @@ export default function WorkspacePage() {
     const start = new Date(end); start.setFullYear(start.getFullYear() - 1);
     try {
       const response = await fetch(`${base}/v1/workspace/portfolios/import`, {
+        credentials: 'include',
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           portfolio: portfolio || 'My portfolio',
           geojson: { type: 'FeatureCollection', features: site.features },
@@ -213,8 +225,9 @@ export default function WorkspacePage() {
 
   async function patchProject(id: string, patch: Record<string, unknown>) {
     const response = await fetch(`${base}/v1/workspace/projects/${id}`, {
+      credentials: 'include',
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     });
     const body = await response.json().catch(() => null);
@@ -223,7 +236,7 @@ export default function WorkspacePage() {
   }
 
   async function reloadProjects() {
-    const response = await fetch(`${base}/v1/workspace/projects`, { headers: authHeaders });
+    const response = await fetch(`${base}/v1/workspace/projects`, { credentials: 'include' });
     const body = await response.json().catch(() => ({}));
     if (response.ok) setProjects(body.projects ?? []);
   }
@@ -232,7 +245,8 @@ export default function WorkspacePage() {
     setError(null); setNewKey(null);
     const response = await fetch(`${base}/v1/workspace/api-keys`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: newKeyName }),
     });
     const body = await response.json().catch(() => null);
@@ -242,12 +256,12 @@ export default function WorkspacePage() {
   }
 
   async function revokeApiKey(id: string) {
-    const response = await fetch(`${base}/v1/workspace/api-keys/${id}`, { method: 'DELETE', headers: authHeaders });
+    const response = await fetch(`${base}/v1/workspace/api-keys/${id}`, { method: 'DELETE', credentials: 'include' });
     if (response.ok) setApiKeys((current) => current.filter((key) => key.id !== id));
   }
 
   async function downloadManifest(id: string) {
-    const response = await fetch(`${base}/v1/workspace/projects/${id}/manifest`, { headers: authHeaders });
+    const response = await fetch(`${base}/v1/workspace/projects/${id}/manifest`, { credentials: 'include' });
     const body = await response.json().catch(() => null);
     if (!response.ok) { setError(body?.detail || 'Could not build the manifest.'); return; }
     const blob = new Blob([JSON.stringify(body.manifest, null, 2)], { type: 'application/json' });
@@ -259,14 +273,14 @@ export default function WorkspacePage() {
 
   async function refreshProject(id: string) {
     setError(null);
-    const response = await fetch(`${base}/v1/workspace/projects/${id}/refresh`, { method: 'POST', headers: authHeaders });
+    const response = await fetch(`${base}/v1/workspace/projects/${id}/refresh`, { method: 'POST', credentials: 'include' });
     const body = await response.json().catch(() => null);
     if (!response.ok) { setError(body?.detail || 'Could not start the refresh.'); return; }
     setProjects((current) => current.map((row) => row.id === id ? { ...row, refresh_status: 'queued' } : row));
     for (let attempt = 0; attempt < 20; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 5000));
       await reloadProjects();
-      const current = await fetch(`${base}/v1/workspace/projects/${id}`, { headers: authHeaders }).then((r) => r.json()).catch(() => null);
+      const current = await fetch(`${base}/v1/workspace/projects/${id}`, { credentials: 'include' }).then((r) => r.json()).catch(() => null);
       const state = current?.project?.refresh_status;
       if (state === 'ready' || state === 'failed') break;
     }

@@ -13,7 +13,6 @@ import hashlib
 import hmac
 import json
 import os
-import re
 import secrets
 import tempfile
 import threading
@@ -22,8 +21,38 @@ from pathlib import Path
 from typing import Any, Optional
 
 _LOCK = threading.Lock()
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _ROLES = {"owner", "admin", "analyst", "viewer"}
+# OWASP's current floor for PBKDF2-HMAC-SHA256. Existing hashes record their own
+# iteration count and are rehashed on the next successful login, so raising this
+# does not lock anyone out.
+_PBKDF2_ITERATIONS = 600_000
+_LEGACY_PBKDF2_ITERATIONS = 240_000
+_MAX_EMAIL = 254
+_MAX_PASSWORD = 1_024
+# A portfolio is a boundary file, not a database dump. This is high enough for a
+# county's worth of conservancies and low enough that the quadratic overlap pass
+# cannot be turned into an hours-long request.
+MAX_PORTFOLIO_SITES = int(os.getenv("MAX_PORTFOLIO_SITES", "500"))
+
+
+def _valid_email(email: str) -> bool:
+    """A linear email check, not a backtracking regex.
+
+    The old pattern was tested before the length cap, so a 4 MB address could
+    spend hours in the regex engine. Length first, exactly one ``@``, no
+    whitespace, a dot in the domain and a plausible last label.
+    """
+    if not email or len(email) > _MAX_EMAIL or any(c.isspace() for c in email):
+        return False
+    if email.count("@") != 1:
+        return False
+    local, _, domain = email.partition("@")
+    if not local or not domain or domain.startswith(".") or domain.endswith("."):
+        return False
+    if ".." in domain or "." not in domain:
+        return False
+    labels = domain.split(".")
+    return all(label and len(label) <= 63 for label in labels) and len(labels[-1]) >= 2
 
 
 def _path() -> Path:
@@ -37,6 +66,22 @@ def _now() -> str:
 def _empty() -> dict[str, Any]:
     return {"orgs": {}, "users": {}, "sessions": {}, "projects": {}, "invites": {},
             "api_keys": {}}
+
+
+def _purge_sessions(data: dict[str, Any]) -> None:
+    """Drop expired sessions while we already hold the lock.
+
+    Sessions were never collected, so a long-lived deployment accumulated one
+    record per login forever. Expiry is checked on read anyway; this bounds the
+    file rather than changing who can authenticate.
+    """
+    now = datetime.now(timezone.utc)
+    for key, row in list((data.get("sessions") or {}).items()):
+        try:
+            if datetime.fromisoformat(row["expires_at"]) < now:
+                data["sessions"].pop(key, None)
+        except (KeyError, TypeError, ValueError):
+            data["sessions"].pop(key, None)
 
 
 def _load() -> dict[str, Any]:
@@ -66,8 +111,9 @@ def _save(data: dict[str, Any]) -> None:
         raise
 
 
-def _hash_password(password: str, salt: bytes) -> str:
-    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 240_000).hex()
+def _hash_password(password: str, salt: bytes,
+                   iterations: int = _PBKDF2_ITERATIONS) -> str:
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations).hex()
 
 
 def _token_hash(token: str) -> str:
@@ -85,16 +131,19 @@ def _user_view(user: dict[str, Any], org: dict[str, Any]) -> dict[str, Any]:
 
 def register(email: str, password: str, name: Optional[str], org_name: str) -> dict[str, Any]:
     email = (email or "").strip().lower()
-    if not _EMAIL.match(email) or len(email) > 254:
+    if not _valid_email(email):
         raise ValueError("Enter a valid email address.")
     if len(password or "") < 8:
         raise ValueError("Use a password of at least 8 characters.")
+    if len(password or "") > _MAX_PASSWORD:
+        raise ValueError(f"Use a password of at most {_MAX_PASSWORD} characters.")
     if not (org_name or "").strip():
         raise ValueError("Give your organisation a name.")
     with _LOCK:
         data = _load()
+        _purge_sessions(data)
         if any(user.get("email") == email for user in data["users"].values()):
-            raise ValueError("An account with that email already exists.")
+            raise ValueError("Those details cannot be used to create an account.")
         org_id = f"org_{secrets.token_hex(8)}"
         user_id = f"usr_{secrets.token_hex(8)}"
         salt = secrets.token_bytes(16)
@@ -106,7 +155,8 @@ def register(email: str, password: str, name: Optional[str], org_name: str) -> d
         data["users"][user_id] = {
             "id": user_id, "org_id": org_id, "email": email,
             "name": (name or "").strip()[:120] or None,
-            "role": "owner", "salt": salt.hex(), "password": _hash_password(password, salt),
+            "role": "owner", "salt": salt.hex(), "iterations": _PBKDF2_ITERATIONS,
+            "password": _hash_password(password, salt),
             "created_at": _now(),
         }
         token = secrets.token_urlsafe(32)
@@ -120,14 +170,29 @@ def register(email: str, password: str, name: Optional[str], org_name: str) -> d
 
 def login(email: str, password: str) -> dict[str, Any]:
     email = (email or "").strip().lower()
+    password = password or ""
+    # The same refusal for an unknown address and a wrong password, and a dummy
+    # hash for the unknown case, so the response time does not enumerate users.
+    dummy_salt = b"geocontextualize"
+    if len(password) > _MAX_PASSWORD:
+        _hash_password(password[:32], dummy_salt, _PBKDF2_ITERATIONS)
+        raise ValueError("Email or password is incorrect.")
     with _LOCK:
         data = _load()
+        _purge_sessions(data)
         user = next((row for row in data["users"].values() if row.get("email") == email), None)
         if not user:
+            _hash_password(password or "x", dummy_salt, _PBKDF2_ITERATIONS)
             raise ValueError("Email or password is incorrect.")
         salt = bytes.fromhex(user["salt"])
-        if not hmac.compare_digest(user["password"], _hash_password(password, bytes.fromhex(user["salt"]))):
+        iterations = int(user.get("iterations") or _LEGACY_PBKDF2_ITERATIONS)
+        if not hmac.compare_digest(user["password"], _hash_password(password, salt, iterations)):
             raise ValueError("Email or password is incorrect.")
+        if iterations < _PBKDF2_ITERATIONS:
+            replacement = secrets.token_bytes(16)
+            user["salt"] = replacement.hex()
+            user["iterations"] = _PBKDF2_ITERATIONS
+            user["password"] = _hash_password(password, replacement)
         token = secrets.token_urlsafe(32)
         data["sessions"][_token_hash(token)] = {
             "user_id": user["id"], "created_at": _now(),
@@ -159,7 +224,7 @@ def invite(user: dict[str, Any], email: str, role: str) -> dict[str, Any]:
     if user.get("role") not in {"owner", "admin"}:
         raise PermissionError("Only an owner or admin can invite people.")
     email = (email or "").strip().lower()
-    if not _EMAIL.match(email):
+    if not _valid_email(email):
         raise ValueError("Enter a valid email address.")
     if role not in _ROLES or role == "owner":
         raise ValueError("Choose analyst, viewer or admin.")
@@ -182,8 +247,11 @@ def invite(user: dict[str, Any], email: str, role: str) -> dict[str, Any]:
 def accept_invite(token: str, password: str, name: Optional[str]) -> dict[str, Any]:
     if len(password or "") < 8:
         raise ValueError("Use a password of at least 8 characters.")
+    if len(password or "") > _MAX_PASSWORD:
+        raise ValueError(f"Use a password of at most {_MAX_PASSWORD} characters.")
     with _LOCK:
         data = _load()
+        _purge_sessions(data)
         key = _token_hash(token or "")
         invite = data.get("invites", {}).get(key)
         if not invite:
@@ -196,12 +264,15 @@ def accept_invite(token: str, password: str, name: Optional[str]) -> dict[str, A
         org = data["orgs"].get(invite["org_id"])
         if not org:
             raise ValueError("The organisation no longer exists.")
+        if any(row.get("email") == invite["email"] for row in data["users"].values()):
+            raise ValueError("Those details cannot be used to create an account.")
         user_id = f"usr_{secrets.token_hex(8)}"
         salt = secrets.token_bytes(16)
         data["users"][user_id] = {
             "id": user_id, "org_id": org["id"], "email": invite["email"],
             "name": (name or "").strip()[:120] or None, "role": invite["role"],
-            "salt": salt.hex(), "password": _hash_password(password, salt),
+            "salt": salt.hex(), "iterations": _PBKDF2_ITERATIONS,
+            "password": _hash_password(password, salt),
             "created_at": _now(),
         }
         data["invites"].pop(key, None)
@@ -234,6 +305,17 @@ def auth_user(token: str) -> Optional[dict[str, Any]]:
         api_key = data.get("api_keys", {}).get(_token_hash(token))
         if not api_key:
             return None
+        expires_at = api_key.get("expires_at")
+        if expires_at:
+            try:
+                if datetime.fromisoformat(expires_at) < datetime.now(timezone.utc):
+                    data.get("api_keys", {}).pop(_token_hash(token), None)
+                    _save(data)
+                    return None
+            except (TypeError, ValueError):
+                data.get("api_keys", {}).pop(_token_hash(token), None)
+                _save(data)
+                return None
         user = data["users"].get(api_key["user_id"])
         if not user:
             return None
@@ -254,15 +336,14 @@ def list_projects(user: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
-def create_project(user: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
-    if not _can_write(user):
-        raise PermissionError("Your role is read-only.")
+def _new_project_row(user: dict[str, Any], payload: dict[str, Any], *,
+                     now: Optional[str] = None) -> dict[str, Any]:
     geojson = payload.get("geojson")
     if not isinstance(geojson, dict):
         raise ValueError("Upload a polygon for this site.")
     project_id = f"wp_{secrets.token_hex(8)}"
-    now = _now()
-    row = {
+    now = now or _now()
+    return {
         "id": project_id,
         "org_id": user["org"]["id"],
         "owner_id": user["id"],
@@ -286,9 +367,15 @@ def create_project(user: dict[str, Any], payload: dict[str, Any]) -> dict[str, A
         "updated_at": now,
         "versions": [{"version": 1, "at": now, "event": "created", "by": user["email"]}],
     }
+
+
+def create_project(user: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    if not _can_write(user):
+        raise PermissionError("Your role is read-only.")
+    row = _new_project_row(user, payload)
     with _LOCK:
         data = _load()
-        data["projects"][project_id] = row
+        data["projects"][row["id"]] = row
         _save(data)
     return row
 
@@ -300,10 +387,15 @@ def create_api_key(user: dict[str, Any], name: str) -> dict[str, Any]:
     key_id = f"key_{secrets.token_hex(6)}"
     with _LOCK:
         data = _load()
+        now = datetime.now(timezone.utc)
         data.setdefault("api_keys", {})[_token_hash(raw)] = {
             "id": key_id, "user_id": user["id"], "org_id": user["org"]["id"],
             "name": (name or "API key")[:80], "prefix": raw[:14],
             "created_at": _now(), "last_used_at": None,
+            # Keys used to be eternal. A year is long enough for an integration
+            # and short enough that a leaked key stops working without a human
+            # remembering it exists.
+            "expires_at": (now + timedelta(days=365)).isoformat(),
         }
         _save(data)
     return {"id": key_id, "name": name or "API key", "key": raw}
@@ -313,7 +405,8 @@ def list_api_keys(user: dict[str, Any]) -> list[dict[str, Any]]:
     data = _load()
     return [
         {"id": row["id"], "name": row["name"], "prefix": row["prefix"],
-         "created_at": row["created_at"], "last_used_at": row.get("last_used_at")}
+         "created_at": row["created_at"], "last_used_at": row.get("last_used_at"),
+         "expires_at": row.get("expires_at")}
         for row in data.get("api_keys", {}).values()
         if row.get("org_id") == user["org"]["id"]
     ]
@@ -425,9 +518,13 @@ def create_portfolio(user: dict[str, Any], payload: dict[str, Any]) -> dict[str,
     features = payload.get("features")
     if not isinstance(features, list) or not features:
         raise ValueError("Upload a FeatureCollection with at least one site.")
+    if len(features) > MAX_PORTFOLIO_SITES:
+        raise ValueError(
+            f"A portfolio may contain at most {MAX_PORTFOLIO_SITES} sites.")
     import quality
 
     report = quality.portfolio_quality(features)
+    now = _now()
     created = []
     rejected = []
     for index, feature in enumerate(features):
@@ -435,7 +532,7 @@ def create_portfolio(user: dict[str, Any], payload: dict[str, Any]) -> dict[str,
         if not row["valid"]:
             rejected.append({"index": index, "name": row["name"], "reasons": row["reasons"]})
             continue
-        created.append(create_project(user, {
+        created.append(_new_project_row(user, {
             "name": row["name"],
             "portfolio": payload.get("portfolio"),
             "geojson": {"type": "Feature", "properties": feature.get("properties") or {},
@@ -445,7 +542,16 @@ def create_portfolio(user: dict[str, Any], payload: dict[str, Any]) -> dict[str,
             "datasets": payload.get("datasets"),
             "quality": {"valid": row["valid"], "reasons": row["reasons"],
                         "overlaps": row["overlaps"]},
-        }))
+        }, now=now))
+    # One load and one save for the batch. The old loop called create_project
+    # per site, each of which read and rewrote workspace.json, so a 400-site
+    # import rewrote every other site 400 times: quadratic bytes for linear work.
+    if created:
+        with _LOCK:
+            data = _load()
+            for row in created:
+                data["projects"][row["id"]] = row
+            _save(data)
     return {"created": created, "rejected": rejected, "quality": report,
             "portfolio": payload.get("portfolio") or "My portfolio"}
 
@@ -462,8 +568,17 @@ def update_project(user: dict[str, Any], project_id: str, patch: dict[str, Any])
     row = project(user, project_id)
     if not row:
         raise KeyError("Project not found.")
-    is_comment = "comment" in patch
-    if not _can_write(user) and not (is_comment and user.get("role") == "viewer"):
+    # A viewer may add one non-empty comment and nothing else. The old check
+    # asked whether *any* key was "comment" and then applied every field in the
+    # patch, so ``{"comment": null, "name": "..."}`` passed the gate and renamed
+    # the project. The role is checked before any mutation, and the patch is
+    # narrowed to the one field the role permits.
+    if user.get("role") == "viewer":
+        text = str(patch.get("comment") or "").strip()
+        if not text or set(patch) - {"comment"}:
+            raise PermissionError("Your role is read-only.")
+        patch = {"comment": text}
+    elif not _can_write(user):
         raise PermissionError("Your role is read-only.")
     now = _now()
     changed = False

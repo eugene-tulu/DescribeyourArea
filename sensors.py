@@ -98,8 +98,13 @@ SENTINEL2 = Sensor(
     collection="sentinel-2-l2a",
     native_res_m=10,
     archive_start="2015-06-27",
-    scale=1.0,
-    offset=0.0,
+    # L2A is published as uint16 DN: reflectance = DN * 0.0001 - 0.1 after
+    # processing baseline 04.00 (January 2022), the BOA_ADD_OFFSET of -1000.
+    # The additive offset does not cancel in NDVI, so reading DN as reflectance
+    # biased vegetation low. Older scenes predate the baseline; the provenance
+    # states which convention is applied.
+    scale=0.0001,
+    offset=-0.1,
     red="B04",
     nir="B08",
     cloud="SCL",

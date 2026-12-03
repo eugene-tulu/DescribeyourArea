@@ -17,6 +17,7 @@ from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from xml.sax.saxutils import escape as _xml_escape
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
@@ -165,6 +166,16 @@ def _line_chart(rows: list[dict], value_key: str, normal_key: str,
     return drawing
 
 
+def _e(value: Any) -> str:
+    """Escape a value before it reaches reportlab's mini-markup.
+
+    Paragraph parses a subset of XML, so a site name containing ``<b`` made the
+    whole report fail and an ``<img src=...>`` made the server fetch the URL --
+    a blind SSRF in the PDF path. Dynamic values are text, not markup.
+    """
+    return _xml_escape(str(value if value is not None else ""))
+
+
 def build_pdf(cache_key: str, window_start: Optional[str] = None,
               window_end: Optional[str] = None, product: str = "rainfall") -> bytes:
     import jobs
@@ -232,9 +243,9 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
     story = [
         Paragraph("GEOCONTEXTUALIZE / EVIDENCE READING", eyebrow),
         Paragraph("Environmental reading", title),
-        Paragraph(f"{label} · {window}", small),
+        Paragraph(f"{_e(label)} · {_e(window)}", small),
         Spacer(1, 4 * mm),
-        Paragraph(" ".join(prose) or "No selected source returned a usable value for this area.", body),
+        Paragraph(_e(" ".join(prose)) or "No selected source returned a usable value for this area.", body),
     ]
 
     kpis = []
@@ -249,7 +260,7 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
                      f"{rain_totals['months']} months · {_n(rain_totals.get('anomaly_pct'), 1)}% vs normal"])
     if kpis:
         data = [[Paragraph("Indicator", cell_head), Paragraph("Value", cell_head), Paragraph("Context", cell_head)]]
-        data += [[Paragraph(str(a), cell), Paragraph(str(b), cell), Paragraph(str(c), cell)] for a, b, c in kpis]
+        data += [[Paragraph(_e(a), cell), Paragraph(_e(b), cell), Paragraph(_e(c), cell)] for a, b, c in kpis]
         table = Table(data, colWidths=[42 * mm, 38 * mm, 82 * mm])
         table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), VOID),
@@ -279,7 +290,7 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
                        f"({'stable' if change.get('changed_pct', 0) <= 2 else 'moderate turnover' if change.get('changed_pct', 0) <= 10 else 'large turnover'}; bands at 2% and 10%).")
     if signals:
         story += [Paragraph("What this means", heading)]
-        story += [Paragraph(f"• {signal}", body) for signal in signals]
+        story += [Paragraph(f"• {_e(signal)}", body) for signal in signals]
 
     if change.get("status") == "ok":
         story += [Paragraph("Land-cover change", heading)]
@@ -291,7 +302,7 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
         rows = [[Paragraph("Transition", cell_head), Paragraph("Area", cell_head), Paragraph("Share", cell_head)]]
         for row in (change.get("transitions") or [])[:6]:
             rows.append([
-                Paragraph(f"{row.get('from_label')} → {row.get('to_label')}", cell),
+                Paragraph(f"{_e(row.get('from_label'))} → {_e(row.get('to_label'))}", cell),
                 Paragraph(f"{_n(row.get('area_km2'), 0)} km²", cell),
                 Paragraph(f"{_n(row.get('changed_pct'), 0)}%", cell),
             ])
@@ -315,9 +326,9 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
         if not payload:
             continue
         evidence.append([
-            Paragraph(str(payload.get("source") or payload.get("source_collection") or "—"), cell),
-            Paragraph(f"{payload.get('resolution_m') or payload.get('resolution_km') or '—'}", cell),
-            Paragraph(str(payload.get("warning") or payload.get("caveat") or payload.get("note") or ""), cell),
+            Paragraph(_e(payload.get("source") or payload.get("source_collection") or "—"), cell),
+            Paragraph(_e(payload.get('resolution_m') or payload.get('resolution_km') or '—'), cell),
+            Paragraph(_e(payload.get("warning") or payload.get("caveat") or payload.get("note") or ""), cell),
         ])
     if len(evidence) > 1:
         story += [Paragraph("Evidence and method", heading)]
@@ -333,7 +344,7 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
     caveats = list(dem.get("caveats") or []) + list(landcover.get("caveats") or []) + list(history.get("caveats") or [])
     if caveats:
         story += [Paragraph("Evidence notes", heading)]
-        story += [Paragraph(f"• {c}", small) for c in caveats[:12]]
+        story += [Paragraph(f"• {_e(c)}", small) for c in caveats[:12]]
 
     story += [Spacer(1, 6 * mm), Paragraph(
         f"Generated {datetime.date.today().isoformat()} from cached artifacts for {cache_key}. "
