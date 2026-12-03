@@ -19,15 +19,125 @@ Each entry records:
 Verification commands used throughout:
 
 ```bash
-# backend, 39 offline tests
-~/miniconda3/envs/ndvi/bin/python -m unittest tests.test_raster_pipeline tests.test_aoi_policy
+# backend, offline core suite (must terminate without network)
+~/miniconda3/envs/ndvi/bin/python -m pytest -q -m "not network" tests
 
-# backend, full suite including live Planetary Computer tests (needs network)
-~/miniconda3/envs/ndvi/bin/python -m unittest discover -s tests
+# backend, live Planetary Computer / STAC integration only
+RUN_NETWORK_TESTS=1 ~/miniconda3/envs/ndvi/bin/python -m pytest -q -m network tests
 
 # frontend
 cd client && npx tsc --noEmit && npm run lint && npm run build
 ```
+
+Current baseline: **714 core tests passing**, 6 skipped, 30 live-network tests
+deselected, plus 177 subtests. Live network tests are opt-in.
+
+---
+
+## Unreleased — Baseline evidence product · 2026-12-03
+
+### Commercial site and application separated
+
+The root URL is now the commercial landing page. `/app` is the product:
+map, reading, workspace controls and results. `/pricing`, `/portfolio`,
+`/workspace` and `/d/[id]` remain focused pages. Old `/?area=...` and
+`?workspace_project=...` links redirect to `/app` with the query intact.
+
+- `client/app/home/page.tsx`: landing page; `client/middleware.ts`: root rewrite
+  and legacy redirect.
+- `client/app/app/page.tsx`: the product, with the marketing hero removed.
+- `client/components/LeadMagnetCard.tsx`: email capture for the playbook and
+  pilot interest. `POST /v1/leads` stores and deduplicates leads.
+- `client/public/lead-magnet/portfolio-land-evidence-playbook.pdf` and
+  `sample-portfolio.geojson`: distribution assets.
+- Evidence: `/` renders “Know the ground before you raise capital”; `/app`
+  renders the map without the landing hero; legacy `/?area=` returns `/app?area=`
+  and selects the area; mobile 390 px has no horizontal overflow; home has no
+  React hydration errors.
+
+### Workspace: organisations, portfolios and review
+
+The workspace now has organisations, users, roles, invites, token sessions,
+projects, portfolio import, comments, versions, review status and watches.
+
+- `workspace.py`: PBKDF2 passwords, hashed session/API tokens, tenant-scoped
+  projects, invite/accept flow, `create_portfolio`, review/version/comment and
+  refresh/diff storage.
+- `main.py`: `/v1/auth/*`, `/v1/workspace/*`, invite and API-key endpoints.
+- `client/app/workspace/page.tsx`: signup/login, invite links, bulk GeoJSON
+  import, sample portfolio, per-site review status, Check now, manifest and API
+  keys.
+- `quality.py`: portfolio validity, duplicate-name and overlap checks.
+- `refresh.py` and `worker.py`: watched projects are refreshed on a 30-day
+  cadence; previous and current summaries produce a digest, with email delivery
+  when AgentMail is configured.
+- Evidence: bulk sample import created three sites; overlap QC flagged both
+  overlapping sites; invite acceptance returned an analyst session; manual
+  refresh moved a project to `ready`, incremented version and recorded a digest.
+
+### Partner API for nature-finance platforms
+
+Platforms can request evidence asynchronously with an API key, poll the job,
+and retrieve a server-generated manifest.
+
+- `partners.py`: queued evidence jobs.
+- `main.py`: `POST /v1/partner/evidence`, `GET /v1/partner/evidence/{id}` and
+  `GET /v1/partner/evidence/{id}/manifest`; API keys under the workspace.
+- Partner jobs include land-cover history and rainfall series, not only a
+  synchronous snapshot.
+- Evidence: the R3WILD-style pilot job completed with a 5.58% land-cover change
+  and rainfall payload; the manifest returned schema `geocontext.partner-evidence.v1`
+  with boundary and summary SHA-256 hashes.
+
+### Evidence verdict, confidence, manifest and monitoring
+
+- The reading opens with **Defensible / Defensible with caveats / Not yet
+  defensible**, reasons and “what to inspect”.
+- Rule-based confidence grades and AOI quality checks sit beside the evidence.
+- Server manifests expose boundary/summary hashes, window, datasets and sources.
+- The monitoring card and `/v1/alerts/{cache_key}` evaluate rainfall, vegetation
+  and land-cover rules; the worker evaluates watched areas and sends through the
+  configured email/webhook channel.
+- `report.py` produces a branded PDF; `Download report (PDF)` and the evidence
+  manifest are in Share / export.
+
+### Map and cartography
+
+- MapLibre is the sole map renderer; Leaflet is removed.
+- Hybrid is the default, all basemaps are keyless, and the draw toolbar is one
+  native toolbar with centered SVG icons.
+- The AOI is cyan with a dark halo; thematic layers are single-select; the
+  change layer is high-contrast orange.
+- DEM and NDVI use adaptive per-AOI stretches; land cover uses majority
+  generalization at low zoom; low-zoom tiles mosaic every intersecting COG.
+- Raster sources are bounded to the AOI envelope and alpha-clipped to the exact
+  AOI server-side.
+- Evidence: production tile endpoints returned 256×256 RGBA with 57,296 opaque
+  and 8,240 transparent pixels at the test tile; low-zoom coverage matched land
+  cover and DEM.
+
+### Reliability and contracts
+
+- Fixed a production-only hydration mismatch by making the initial reading
+  window empty on the server and setting both dates from the browser clock after
+  mount. Verified no hydration errors on the deployed home and app.
+- Split live-network tests from the core suite with a `network` marker.
+- Removed the unused Vercel Analytics integration from the self-hosted app.
+- Fixed the vegetation-series `estimated_seconds` contract to return an integer.
+- Raised nginx API limits and separated the map-tile quota so a normal viewport
+  cannot exhaust the reading status/alerts budget.
+
+### Superseded decisions
+
+- **Save dashboard is removed.** The workspace now attaches a reading to a
+  project; the old generic “Save dashboard” button and `handleSaveDashboard`
+  are gone. Existing saved `/d/<id>` dashboards remain readable.
+- **Leaflet is removed.** References to Leaflet tiles below describe the earlier
+  renderer and are retained for history.
+- **A fixed 1991–2020 rainfall normal remains intentional.** Historical
+  comparison uses one WMO baseline; the UI labels it rather than silently
+  rolling it forward.
+
 
 ---
 
@@ -49,6 +159,10 @@ token), filters by AOI bbox and submission date, maps `_geolocation` / `_submiss
 
 ## Unreleased — Saved project dashboard
 
+> **Superseded 2026-11-30:** the generic “Save dashboard” button was removed.
+> Readings are now attached to workspace projects, with versions, review status
+> and manifests. Existing `/d/<id>` dashboards remain readable.
+
 ### `/d/<id>` renders a saved reading
 
 Projects now persist the AOI, window, datasets, cache key, enriched records and a
@@ -66,6 +180,10 @@ can save the current reading as a project with one action.
   and the AOI snapshot; `/d/90cc189147f16d63` returns 200.
 
 ## Unreleased — Map tiles and dMRV field data
+
+> **Superseded:** the client renderer is now MapLibre. The raster tile contract
+> and alpha clipping remain; the Leaflet-specific notes below are retained for
+> history.
 
 ### The map renders the requested datasets, not raw COG hrefs
 
