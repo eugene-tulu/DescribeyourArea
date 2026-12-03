@@ -194,6 +194,10 @@ class AnalysisMetadata(BaseModel):
     mode: str = "synchronous"
     # The resolution actually used, which for a large area is not the native one.
     applied_resolution_m: Optional[Dict[str, int]] = None
+    # A short-lived key for the stored outline. A detailed MultiPolygon cannot
+    # travel in a tile query string -- nginx and Cloudflare cap request URIs
+    # below the size of 1,600 vertices -- so map layers carry this key instead.
+    area_key: Optional[str] = None
 
 
 class AdminContext(BaseModel):
