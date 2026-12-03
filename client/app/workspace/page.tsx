@@ -275,7 +275,7 @@ export default function WorkspacePage() {
   function areaHref(project: WorkspaceProject) {
     const geometry = (project.geojson as { geometry?: unknown; coordinates?: unknown })?.geometry
       ?? project.geojson;
-    return `/?area=${encodeURIComponent(JSON.stringify(geometry))}&workspace_project=${project.id}`;
+    return `/app?area=${encodeURIComponent(JSON.stringify(geometry))}&workspace_project=${project.id}`;
   }
 
   if (!user) {
@@ -331,7 +331,7 @@ export default function WorkspacePage() {
           <span className="rounded-full border border-rule px-2 py-0.5 text-[0.6875rem] text-ink-3">{user.org.plan}</span>
           <a href="/api/docs" target="_blank" rel="noreferrer" className="btn btn-ghost ml-auto h-8 px-3 text-[0.8125rem]">API</a>
           <Link href="/portfolio" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Portfolio</Link>
-          <Link href="/" className="btn btn-primary h-8 px-3 text-[0.8125rem]">Open the map</Link>
+          <Link href="/app" className="btn btn-primary h-8 px-3 text-[0.8125rem]">Open the map</Link>
           <button type="button" onClick={() => void signOut()} className="text-[0.75rem] text-ink-3 underline">Sign out</button>
         </div>
       </header>

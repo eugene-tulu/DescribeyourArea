@@ -340,7 +340,7 @@ export default function DashboardPage() {
           </p>
         </div>
         <div className="flex items-center gap-2" data-print-hide>
-          <Link href="/" className="btn btn-ghost h-9 px-3 text-sm">Workspace</Link>
+          <Link href="/workspace" className="btn btn-ghost h-9 px-3 text-sm">Workspace</Link>
           <button type="button" onClick={() => window.print()} className="btn btn-ghost h-9 px-3 text-sm">Print</button>
         </div>
       </header>

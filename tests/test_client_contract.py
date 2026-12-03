@@ -106,7 +106,7 @@ class ClientServerContractTests(unittest.TestCase):
         body. Sent as a query parameter the server silently fell back to
         planning rainfall alone and the user was never offered the other three.
         """
-        source = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        source = (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
         plan_call = re.search(
             r"rainfall/plan\?\$\{query[^`]*`[^)]*?body:\s*JSON\.stringify\(\{(?P<body>[^}]*)\}",
             source,
@@ -118,7 +118,7 @@ class ClientServerContractTests(unittest.TestCase):
 
     def test_the_status_call_names_its_indicator(self):
         """Otherwise a queued module reports another module's state."""
-        source = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        source = (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
         status = re.search(r"rainfall/status\?[^`]*`", source, re.S)
         self.assertIsNotNone(status, "the status call changed shape; update this test")
         params = re.search(
@@ -141,7 +141,7 @@ class ClientServerContractTests(unittest.TestCase):
         would fail a correct ``useEffect`` implementation, and passing for the
         wrong reason is worse than failing.
         """
-        source = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        source = (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
         written = set(re.findall(r"URLSearchParams\(\{([^}]*)\}", source, re.S))
         keys = set()
         for block in written:
@@ -274,7 +274,7 @@ class TemporalScopeTests(unittest.TestCase):
         # misdescribe it. The scope moved to the paragraph beneath instead, which
         # is where a reader goes to learn what the control does.
         flat = " ".join(
-            (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8").split())
+            (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8").split())
         self.assertIn("This window selects the vegetation period", flat,
                       "the control must still say which datasets it moves")
         self.assertIn("Elevation and land cover have no time dimension", flat)
@@ -283,7 +283,7 @@ class TemporalScopeTests(unittest.TestCase):
         # JSX wraps prose across lines, so the copy is read with whitespace
         # collapsed or every sentence fails to match itself.
         source = " ".join(
-            (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8").split())
+            (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8").split())
         # The claim, not the wording. A re-skin reworded "record" to "series" and
         # this failed on the word, which is a test guarding copy edits rather
         # than the thing that matters: that the control still tells the reader
@@ -294,7 +294,7 @@ class TemporalScopeTests(unittest.TestCase):
                           f"than letting a 1y selection imply all four cards changed")
 
     def test_the_fitted_trend_names_its_own_span(self):
-        source = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        source = (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
         self.assertIn("trend per year (", source,
                       "the slope is fitted over the whole record, so the label "
                       "has to say so next to a window control that implies otherwise")
@@ -336,7 +336,7 @@ class UserFacingSurfaceTests(unittest.TestCase):
 
     @property
     def source(self) -> str:
-        return (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        return (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
 
     def test_the_toaster_is_mounted(self):
         # useToast dispatched into a store that nothing rendered, so a rejected
@@ -440,7 +440,7 @@ def _handler_source(name: str) -> str:
 class CardHonestyTests(unittest.TestCase):
     @property
     def source(self) -> str:
-        return (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        return (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
 
     """The two fields that were computed and then filed away.
 
@@ -502,7 +502,7 @@ class CardHonestyTests(unittest.TestCase):
 class HandoffTests(unittest.TestCase):
     @property
     def source(self) -> str:
-        return (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        return (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
 
     """An administrative id, in and out.
 
@@ -540,7 +540,7 @@ class HandoffTests(unittest.TestCase):
 class DatesPrimaryTests(unittest.TestCase):
     @property
     def source(self) -> str:
-        return (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        return (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
 
     """The window control must lead with the dates.
 
@@ -581,7 +581,7 @@ class DatesPrimaryTests(unittest.TestCase):
 class ContainingUnitTests(unittest.TestCase):
     @property
     def source(self) -> str:
-        return (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        return (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
 
     """The other direction: having drawn something, which unit is it in?"""
 
@@ -614,7 +614,7 @@ class ContainingUnitTests(unittest.TestCase):
 class LowVegetationTests(unittest.TestCase):
     @property
     def source(self) -> str:
-        return (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        return (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
 
     def test_a_low_index_says_it_may_be_cloud(self):
         # Documented in the README and reachable through the registry, and shown
@@ -629,7 +629,7 @@ class LowVegetationTests(unittest.TestCase):
 class AnalysisBlockTests(unittest.TestCase):
     @property
     def source(self) -> str:
-        return (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        return (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
 
     """The box has to survive two layers that both drop it silently.
 
@@ -707,7 +707,7 @@ class QueuedAreaIsShownTests(unittest.TestCase):
 
     @property
     def source(self) -> str:
-        return (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        return (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
 
     def test_a_ready_job_reads_the_stored_result_rather_than_recomputing(self):
         self.assertIn("showComputedResult", self.source)
@@ -719,7 +719,7 @@ class QueuedAreaIsShownTests(unittest.TestCase):
 class AreaEntryTests(unittest.TestCase):
     @property
     def source(self) -> str:
-        return (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        return (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
 
     """Four ways in, ordered by how much work each saves the reader.
 
@@ -777,13 +777,13 @@ class BasemapContractTests(unittest.TestCase):
         return (CLIENT_ROOT / "lib" / "basemaps.ts").read_text(encoding="utf-8")
 
     def test_hybrid_is_the_default_on_both_map_pages(self):
-        for page in ("app/page.tsx", "app/d/[id]/page.tsx"):
+        for page in ("app/app/page.tsx", "app/d/[id]/page.tsx"):
             source = (CLIENT_ROOT / page).read_text(encoding="utf-8")
             self.assertIn("useState<BasemapId>('hybrid')", source,
                           f"{page} must open on the hybrid basemap")
 
     def test_basemap_selector_is_not_gated_behind_a_result(self):
-        source = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        source = (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
         selector = source.index("Basemap")
         # The old control lived inside `analysisSummary && (...)`, so it only
         # appeared after an upload. It belongs to the map, not the result.
@@ -817,12 +817,12 @@ class MapBootstrapContractTests(unittest.TestCase):
 
 class ReadingOutcomeContractTests(unittest.TestCase):
     def test_dashboard_save_is_gone_from_the_reading(self):
-        source = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        source = (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
         self.assertNotIn("Save dashboard", source)
         self.assertNotIn("handleSaveDashboard", source)
 
     def test_the_reading_offers_a_pdf_and_land_cover_change(self):
-        source = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        source = (CLIENT_ROOT / "app" / "app" / "page.tsx").read_text(encoding="utf-8")
         self.assertIn("/v1/report/", source)
         self.assertIn("Land-cover change", source)
         self.assertIn("landcover_change", source)

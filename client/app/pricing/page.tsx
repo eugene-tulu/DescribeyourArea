@@ -32,7 +32,7 @@ export default function PricingPage() {
           <a href="/api/docs" target="_blank" rel="noreferrer" className="btn btn-ghost ml-auto h-8 px-3 text-[0.8125rem]">API</a>
           <Link href="/workspace" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Workspace</Link>
           <Link href="/portfolio" className="btn btn-ghost h-8 px-3 text-[0.8125rem]">Portfolio</Link>
-          <Link href="/" className="btn btn-primary h-8 px-3 text-[0.8125rem]">Open the map</Link>
+          <Link href="/app" className="btn btn-primary h-8 px-3 text-[0.8125rem]">Open the map</Link>
         </div>
       </header>
       <main className="mx-auto max-w-[1250px] px-5 py-12 sm:px-8">

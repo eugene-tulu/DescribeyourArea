@@ -16,7 +16,7 @@ from pathlib import Path
 
 CLIENT = Path(__file__).resolve().parents[1] / "client"
 CSS = (CLIENT / "app" / "globals.css").read_text()
-PAGE = (CLIENT / "app" / "page.tsx").read_text()
+PAGE = (CLIENT / "app" / "app" / "page.tsx").read_text()
 
 # Written out rather than pulled from a library, because the point is that the
 # rule is legible to whoever changes the palette next.
