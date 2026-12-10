@@ -16,6 +16,17 @@ class WorkspaceTests(unittest.TestCase):
         self.env.stop()
         self.tmp.cleanup()
 
+    def _set_org(self, user, **fields):
+        with workspace._LOCK:
+            data = workspace._load()
+            data["orgs"][user["org"]["id"]].update(fields)
+            workspace._save(data)
+        return workspace.auth_user(self._token_for(user))
+
+    def _token_for(self, user):
+        # Re-login to mint a fresh session carrying the updated org view.
+        return workspace.login(user["email"], "password123")["token"]
+
     def test_register_login_and_tenant_isolation(self):
         first = workspace.register("a@example.com", "password123", "A", "Org A")
         second = workspace.register("b@example.com", "password123", "B", "Org B")
@@ -51,6 +62,8 @@ class WorkspaceTests(unittest.TestCase):
             owner_user,
             {"name": "Site", "geojson": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}},
         )
+        owner_user = self._set_org(owner_user, plan="professional")
+        project = workspace.project(owner_user, project["id"])
         invite = workspace.invite(owner_user, "viewer@example.com", "viewer")
         viewer = workspace.accept_invite(invite["token"], "password123", "Viewer")
         viewer_user = workspace.auth_user(viewer["token"])
@@ -84,3 +97,32 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(len(result["created"]), 2)
         self.assertEqual(result["quality"]["overlapping"], 2)
         self.assertTrue(result["created"][0]["quality"]["reasons"])
+
+    def test_trial_seat_limit_blocks_invites(self):
+        account = workspace.register("owner@example.com", "password123", "Owner", "Org")
+        user = workspace.auth_user(account["token"])
+        with self.assertRaises(ValueError):
+            workspace.invite(user, "second@example.com", "analyst")
+
+    def test_expired_trial_blocks_writes_but_keeps_reads(self):
+        account = workspace.register("owner@example.com", "password123", "Owner", "Org")
+        user = workspace.auth_user(account["token"])
+        project = workspace.create_project(
+            user, {"name": "Site",
+                   "geojson": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}})
+        user = self._set_org(user, trial_ends="2020-01-01T00:00:00+00:00")
+        self.assertTrue(user["org"]["trial_expired"])
+        with self.assertRaises(PermissionError):
+            workspace.create_project(
+                user, {"name": "Late",
+                       "geojson": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}})
+        self.assertEqual(workspace.project(user, project["id"])["id"], project["id"])
+
+    def test_api_keys_require_a_paid_plan(self):
+        account = workspace.register("owner@example.com", "password123", "Owner", "Org")
+        user = workspace.auth_user(account["token"])
+        with self.assertRaises(PermissionError):
+            workspace.create_api_key(user, "test")
+        user = self._set_org(user, plan="professional")
+        key = workspace.create_api_key(user, "test")
+        self.assertTrue(key["key"].startswith("geocon_"))

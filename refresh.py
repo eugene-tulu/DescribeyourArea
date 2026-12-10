@@ -32,17 +32,31 @@ async def refresh_project(project_id: str) -> Optional[dict]:
         if updated:
             changes = updated.get("last_digest") or []
             recipient = (updated.get("watch") or {}).get("email")
-            if changes and recipient:
+            if recipient:
                 import notify
                 base = os.environ.get("PUBLIC_APP_URL", "https://209.38.197.161")
                 try:
-                    notify.send_email_to(
-                        recipient,
-                        f"[GeoContextualize] {updated.get('name')}: {len(changes)} change{'s' if len(changes) != 1 else ''}",
-                        f"{updated.get('name')} ({updated.get('portfolio')})\n\n" +
-                        "\n".join(f"• {line}" for line in changes) +
-                        f"\n\nOpen the workspace: {base}/workspace",
-                    )
+                    if changes:
+                        notify.send_email_to(
+                            recipient,
+                            f"[GeoContextualize] {updated.get('name')}: {len(changes)} change{'s' if len(changes) != 1 else ''}",
+                            f"{updated.get('name')} ({updated.get('portfolio')})\n\n" +
+                            "\n".join(f"• {line}" for line in changes) +
+                            f"\n\nOpen the workspace: {base}/workspace",
+                        )
+                    else:
+                        # All-clear is a deliverable too: silence reads as a
+                        # broken watch, so a checked-and-clear cycle confirms
+                        # itself instead of leaving the watcher to wonder.
+                        checked = (updated.get("last_checked_at") or "")[:10]
+                        notify.send_email_to(
+                            recipient,
+                            f"[GeoContextualize] {updated.get('name')}: checked, no changes",
+                            f"{updated.get('name')} ({updated.get('portfolio')}) was re-read"
+                            f"{f' on {checked}' if checked else ''} and no tracked indicator moved "
+                            "past its review threshold.\n\n"
+                            f"Open the workspace: {base}/workspace",
+                        )
                 except Exception:  # noqa: BLE001 - digest delivery must not fail the refresh
                     pass
         return updated

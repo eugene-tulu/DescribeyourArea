@@ -120,12 +120,47 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+# Plan entitlements, enforced at write time. ``None`` means unlimited.
+# Unknown plans fail closed to trial limits rather than open.
+PLAN_LIMITS = {
+    "trial": {"seats": 1, "sites": 10},
+    "starter": {"seats": 1, "sites": 10},
+    "professional": {"seats": 5, "sites": 100},
+    "enterprise": {"seats": None, "sites": None},
+}
+
+
+def plan_limits(plan: Optional[str]) -> dict[str, Optional[int]]:
+    return PLAN_LIMITS.get(plan or "trial", PLAN_LIMITS["trial"])
+
+
+def _trial_expired(org: dict[str, Any]) -> bool:
+    if (org or {}).get("plan") != "trial":
+        return False
+    ends = org.get("trial_ends")
+    if not ends:
+        return False
+    try:
+        return datetime.fromisoformat(ends) < datetime.now(timezone.utc)
+    except (TypeError, ValueError):
+        return True
+
+
+def _assert_active(user: dict[str, Any]) -> None:
+    """Writes stop when a trial ends; reads and exports keep working."""
+    if _trial_expired(user.get("org") or {}):
+        raise PermissionError(
+            "This trial has ended. Contact GeoContextualize to continue adding sites and watches; your existing projects remain readable.")
+
+
 def _user_view(user: dict[str, Any], org: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": user["id"], "email": user["email"], "name": user.get("name"),
         "role": user["role"],
         "org": {"id": org["id"], "name": org["name"], "plan": org.get("plan", "trial"),
-                "trial_ends": org.get("trial_ends")},
+                "trial_ends": org.get("trial_ends"),
+                "limits": plan_limits(org.get("plan")),
+                "trial_expired": _trial_expired(org)},
     }
 
 
@@ -228,8 +263,26 @@ def invite(user: dict[str, Any], email: str, role: str) -> dict[str, Any]:
         raise ValueError("Enter a valid email address.")
     if role not in _ROLES or role == "owner":
         raise ValueError("Choose analyst, viewer or admin.")
+    _assert_active(user)
     with _LOCK:
         data = _load()
+        seats = plan_limits((data["orgs"].get(user["org"]["id"]) or {}).get("plan"))["seats"]
+        if seats is not None:
+            now = datetime.now(timezone.utc)
+            current = sum(1 for row in data["users"].values()
+                          if row.get("org_id") == user["org"]["id"])
+            pending = 0
+            for inv in (data.get("invites") or {}).values():
+                if inv.get("org_id") != user["org"]["id"]:
+                    continue
+                try:
+                    if datetime.fromisoformat(inv["expires_at"]) >= now:
+                        pending += 1
+                except (TypeError, ValueError, KeyError):
+                    continue
+            if current + pending >= seats:
+                raise ValueError(
+                    f"Seat limit reached ({seats} on this plan). Upgrade to add people.")
         if any(row.get("email") == email and row.get("org_id") == user["org"]["id"]
                for row in data["users"].values()):
             raise ValueError("That person is already in your organisation.")
@@ -372,6 +425,11 @@ def _new_project_row(user: dict[str, Any], payload: dict[str, Any], *,
 def create_project(user: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
     if not _can_write(user):
         raise PermissionError("Your role is read-only.")
+    _assert_active(user)
+    sites_cap = plan_limits(user["org"].get("plan"))["sites"]
+    if sites_cap is not None and len(list_projects(user)) >= sites_cap:
+        raise PermissionError(
+            f"Site limit reached ({sites_cap} on this plan). Upgrade to add more sites.")
     row = _new_project_row(user, payload)
     with _LOCK:
         data = _load()
@@ -383,6 +441,9 @@ def create_project(user: dict[str, Any], payload: dict[str, Any]) -> dict[str, A
 def create_api_key(user: dict[str, Any], name: str) -> dict[str, Any]:
     if user.get("role") not in {"owner", "admin", "analyst"}:
         raise PermissionError("Your role cannot create API keys.")
+    _assert_active(user)
+    if user["org"].get("plan") not in {"professional", "enterprise"}:
+        raise PermissionError("API keys are available on Professional and Enterprise plans.")
     raw = "geocon_" + secrets.token_urlsafe(32)
     key_id = f"key_{secrets.token_hex(6)}"
     with _LOCK:
@@ -521,6 +582,9 @@ def create_portfolio(user: dict[str, Any], payload: dict[str, Any]) -> dict[str,
     if len(features) > MAX_PORTFOLIO_SITES:
         raise ValueError(
             f"A portfolio may contain at most {MAX_PORTFOLIO_SITES} sites.")
+    _assert_active(user)
+    sites_cap = plan_limits(user["org"].get("plan"))["sites"]
+    existing_sites = len(list_projects(user)) if sites_cap is not None else 0
     import quality
 
     report = quality.portfolio_quality(features)
@@ -531,6 +595,10 @@ def create_portfolio(user: dict[str, Any], payload: dict[str, Any]) -> dict[str,
         row = report["features"][index]
         if not row["valid"]:
             rejected.append({"index": index, "name": row["name"], "reasons": row["reasons"]})
+            continue
+        if sites_cap is not None and existing_sites + len(created) >= sites_cap:
+            rejected.append({"index": index, "name": row["name"],
+                             "reasons": [f"Site limit reached ({sites_cap} on this plan)."]})
             continue
         created.append(_new_project_row(user, {
             "name": row["name"],
