@@ -830,6 +830,11 @@ export default function WorkspacePage() {
             const checked = project.last_checked_at || project.updated_at;
             const digest = project.last_digest ?? [];
             const comments = project.comments ?? [];
+            const lifecycle = project.review_status === 'needs_review'
+              ? { text: 'On watch · needs review', cls: 'bg-caution/10 text-caution' }
+              : project.watch?.enabled
+                ? { text: `Live · checked ${checked.slice(0, 10)}`, cls: 'bg-signal/10 text-signal' }
+                : { text: `Checked ${checked.slice(0, 10)}`, cls: 'bg-void/60 text-ink-3' };
             return (
             <section key={project.id} className="group overflow-hidden rounded-xl border border-rule bg-surface transition hover:border-line-2">
               <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-5">
@@ -842,7 +847,7 @@ export default function WorkspacePage() {
                       <h2 className="truncate font-semibold text-ink">{project.name}</h2>
                       <span className="rounded-full border border-rule px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] text-ink-3">{project.status}</span>
                       <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${reviewTone(project.review_status)}`}>{project.review_status ?? 'clear'}</span>
-                      {project.watch?.enabled && <span className="rounded-full bg-signal/10 px-2 py-0.5 text-[0.625rem] text-signal">watching</span>}
+                      <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${lifecycle.cls}`}>{lifecycle.text}</span>
                       {project.quality?.reasons?.length ? (
                         <span title={project.quality?.reasons?.join(' ')} className="rounded-full bg-caution/10 px-2 py-0.5 text-[0.625rem] text-caution">QC</span>
                       ) : null}

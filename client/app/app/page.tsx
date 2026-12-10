@@ -26,6 +26,7 @@ import { DEM_FALLBACK, NDVI_FALLBACK, numericRange, rangeQuery } from '@/lib/map
 
 
 import { buildSeriesCsv, type RainRow, type VegRow } from '@/lib/exportCsv';
+import { buildEvidenceManifest } from '@/lib/manifest';
 // Dynamic imports to avoid SSR issues with Leaflet
 const MapComponent = dynamic(() => import('@/components/MapComponent'), {
   ssr: false,
@@ -2861,14 +2862,21 @@ export default function Home() {
   function exportCsv(): string {
     const rain = analysisSummary?.rainfall as
       | { product?: string | null; source?: string | null; resolution_km?: number | null;
+          evidence?: { doi?: string | null } | null;
           series?: RainRow[] | null }
       | undefined;
     return buildSeriesCsv({
       areaId: activeCacheKey,
-      rainfall: rain ?? null,
+      windowStart: startDate,
+      windowEnd: endDate,
+      generatedAt: new Date().toISOString(),
+      rainfall: rain
+        ? { ...rain, doi: (rain as any)?.doi ?? rain.evidence?.doi ?? null }
+        : null,
       vegetation: vegetationSeries?.status === 'ok'
         ? {
             source: vegetationSeries.source,
+            doi: (vegetationSeries as any)?.evidence?.doi ?? (vegetationSeries as any)?.doi ?? null,
             resolution_km: vegetationSeries.resolution_km,
             series: (vegetationSeries.series ?? []) as VegRow[],
           }
@@ -3644,40 +3652,16 @@ export default function Home() {
 
   async function downloadManifest() {
     if (!analysisSummary) return;
-    const summaryText = JSON.stringify(analysisSummary);
-    let digest = '';
-    try {
-      const bytes = new TextEncoder().encode(summaryText);
-      const hash = await crypto.subtle.digest('SHA-256', bytes);
-      digest = Array.from(new Uint8Array(hash)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
-    } catch {
-      digest = 'unavailable';
-    }
-    const manifest = {
-      schema: 'geocontext.evidence-manifest.v1',
-      generated_at: new Date().toISOString(),
-      application_version: '1.22.0',
-      cache_key: activeCacheKey,
-      window: { start: startDate, end: endDate },
+    const manifest = await buildEvidenceManifest({
+      summary: analysisSummary as unknown as Record<string, unknown>,
+      geojson: currentGeojson(),
+      quality: aoiQuality ?? undefined,
+      cacheKey: activeCacheKey,
+      windowStart: startDate,
+      windowEnd: endDate,
       datasets: selectedDatasets,
-      area: {
-        geojson: currentGeojson(),
-        quality: aoiQuality,
-      },
-      sources: Object.fromEntries(
-        (['dem', 'landcover', 'landcover_history', 'ndvi', 'rainfall'] as DatasetId[])
-          .map((id) => {
-            const payload = analysisSummary[id as keyof Summary] as Record<string, unknown> | undefined;
-            return [id, payload ? {
-              status: payload.status, source: payload.source ?? payload.source_collection,
-              resolution_m: payload.resolution_m, window: payload.window ?? payload.requested_window,
-              warning: payload.warning, caveat: payload.caveat,
-            } : null];
-          }),
-      ),
-      confidence: confidenceRows,
-      summary_sha256: digest,
-    };
+      appVersion: (analysisSummary as any)?.analysis?.app_version ?? 'unknown',
+    });
     download('evidence-manifest.json', JSON.stringify(manifest, null, 2), 'application/json');
   }
 
@@ -4219,6 +4203,11 @@ export default function Home() {
                       )}
                       <Button variant="outline" size="sm" onClick={() => void downloadManifest()}>
                         <Download className="h-4 w-4" /> Manifest
+                      </Button>
+                      <Button asChild variant="outline" size="sm">
+                        <a href="/workspace" title="Save this area and we re-read it monthly; changes and all-clear digests arrive by email">
+                          <Bell className="h-4 w-4" /> {workspaceProjectId ? 'Watch in workspace' : 'Watch this area'}
+                        </a>
                       </Button>
                       <ReadingActions
                         shareLink={shareLink}

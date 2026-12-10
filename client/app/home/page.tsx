@@ -1,37 +1,38 @@
 import Link from 'next/link';
 import { ArrowRight, Download, FileCheck2, Layers, MapPin, ShieldCheck } from 'lucide-react';
 import { SiteHeader } from '@/components/SiteHeader';
+import LeadMagnetCard from '@/components/LeadMagnetCard';
 import { Button } from '@/components/ui/button';
 
 const buyers = [
   {
-    title: 'EIA practitioners',
-    copy: 'Ground the assessment in sourced land-cover change, terrain and rainfall before the report is signed, and attach a manifest a regulator can follow back.',
+    title: 'Before the diligence call',
+    copy: 'Forty sites, forty different stories. Give them all the same baseline, in the same units, with confidence and caveats stated rather than implied.',
   },
   {
-    title: 'Nature-finance and diligence teams',
-    copy: 'Give every project in a portfolio the same baseline, in the same units, with the confidence and caveats stated rather than implied.',
+    title: 'Before your first site visit',
+    copy: 'You inherited a boundary and someone else’s claim about it. Find out what is actually there — and what changed since the last visit — before your funder does.',
   },
   {
-    title: 'Conservancy and project operators',
-    copy: 'See what changed on the ground between site visits — and have the evidence ready before a funder or verifier asks.',
+    title: 'Before you sign',
+    copy: 'Ground the assessment in sourced land-cover change, terrain and rainfall, and attach a manifest a regulator can follow back to the public datasets.',
   },
 ];
 
 const pack = [
-  ['Land-cover baseline', 'Current classes, annual change and a transition matrix, at 10 m.'],
-  ['Terrain context', 'Elevation, slope, aspect and ruggedness for the site and its buffer.'],
-  ['Climate seasonality', 'Monthly rainfall against the 1991–2020 normal, with dry months named.'],
-  ['Vegetation condition', 'NDVI series and anomalies against the area’s own history.'],
-  ['Evidence trail', 'Source, resolution, window, method, confidence, caveats and version.'],
+  ['Land-cover baseline', 'What is actually there — and what used to be there. Current classes and a transition matrix at 10 m.'],
+  ['Terrain context', 'Why the water goes where it goes: elevation, slope, aspect and ruggedness.'],
+  ['Climate seasonality', 'Was the season dry — or just a normal dry season? Monthly rainfall against the 1991–2020 normal.'],
+  ['Vegetation condition', 'Is the green real, or is it cloud? NDVI series against the area’s own history.'],
+  ['Evidence trail', 'Where every number came from, dated: source, resolution, window, method, confidence and caveats.'],
 ];
 
 const answers = [
-  'What is actually on the ground inside this boundary?',
-  'How has land cover changed, and by how much?',
-  'Was the season dry against its own normal?',
-  'Is the vegetation signal real or an artefact of the window?',
-  'Can a reviewer trace every number back to its source?',
+  '“Where did that number come from?”',
+  '“How old is that data — and what changed since?”',
+  '“Was the season dry, or is that just the normal dry season?”',
+  '“Is that the land changing — or just the rain?”',
+  '“Can you show me, figure by figure?”',
 ];
 
 const steps = [
@@ -48,24 +49,24 @@ export default function HomePage() {
       <main>
         <section className="mx-auto grid max-w-[1280px] gap-12 px-5 pb-16 pt-14 sm:px-8 sm:pt-20 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-16">
           <div>
-            <p className="label text-signal">Environmental evidence for EIA and diligence</p>
+            <p className="label text-signal">Land-baseline evidence for people who have to answer for a place</p>
             <h1 className="display display-xl mt-5 max-w-[16ch]">
-              A defensible land baseline before the EIA is signed.
+              Easy to draw. Harder to defend.
             </h1>
             <p className="mt-6 max-w-[54ch] text-[1.0625rem] leading-relaxed text-ink-2">
-              Turn a boundary into a sourced, repeatable reading: land-cover change,
-              rainfall seasonality, terrain context, vegetation condition, confidence
-              and provenance. Printable, exportable, and traceable to the public
-              datasets behind every figure.
+              GeoContextualize turns a boundary into a land baseline with the source,
+              date and caveats attached to every figure — land-cover change, rainfall
+              seasonality, terrain and vegetation. So when someone asks where it came
+              from, you point instead of improvise.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Button asChild size="lg" className="font-semibold">
                 <Link href="/app">
-                  Read your area <ArrowRight className="h-4 w-4" />
+                  Draw the boundary you’ll have to defend <ArrowRight className="h-4 w-4" />
                 </Link>
               </Button>
               <Button asChild variant="outline" size="lg">
-                <Link href="/sample">See the Mara sample</Link>
+                <Link href="/sample">See a pack, caveats showing</Link>
               </Button>
             </div>
             <p className="mt-4 text-[0.75rem] text-ink-3">
@@ -74,6 +75,8 @@ export default function HomePage() {
           </div>
 
           <div className="rounded-2xl border border-rule bg-surface p-4 shadow-2xl shadow-black/20">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/images/mara-satellite.jpg" alt="Satellite view of the Greater Mara from the GeoContextualize map" className="mb-4 h-40 w-full rounded-xl border border-rule object-cover" />
             <div className="flex items-center justify-between border-b border-rule px-1 pb-3">
               <div>
                 <p className="label text-signal">Sample baseline</p>
@@ -114,6 +117,9 @@ export default function HomePage() {
               Open the full sample <ArrowRight className="h-3 w-3" />
             </Link>
           </div>
+          <p className="mt-4 px-1 text-[0.6875rem] uppercase tracking-[0.12em] text-ink-3">
+            Works with Survey123 · KoboToolbox · ODK · EarthRanger · ArcGIS · QGIS
+          </p>
         </section>
 
         <section className="border-y border-rule bg-surface/30">
@@ -141,7 +147,8 @@ export default function HomePage() {
                 One review-ready pack for a site or a portfolio, with the findings,
                 the numbers, the evidence and the method in one place.
               </p>
-              <ul className="mt-6 space-y-2 text-sm leading-relaxed text-ink-2">
+              <p className="label mt-8 text-ink-3">The questions that arrive later</p>
+              <ul className="mt-4 space-y-2 text-sm leading-relaxed text-ink-2">
                 {answers.map((answer) => (
                   <li key={answer} className="flex gap-2.5">
                     <FileCheck2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
@@ -164,6 +171,10 @@ export default function HomePage() {
         <section className="border-y border-rule bg-surface/30">
           <div className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8">
             <p className="label text-ink-3">How it works</p>
+            <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-ink-2">
+              Draw a line. We interrogate the public record inside it. You leave with a
+              pack you can hand to a sceptic.
+            </p>
             <div className="mt-5 grid gap-4 md:grid-cols-3">
               {steps.map(([number, title, copy]) => (
                 <article key={number} className="border-l border-signal/70 pl-4">
@@ -192,8 +203,8 @@ export default function HomePage() {
               <ShieldCheck aria-hidden className="h-5 w-5 text-signal" />
               <h2 className="mt-3 text-lg font-semibold">Pilot, from $500 / month</h2>
               <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
-                A readable evidence pack for the site in front of you, delivered inside
-                one working day. Cancel if the pack is not usable.
+                A readable evidence pack for the site in front of you, in one working
+                day — or the pilot is free. Cancel if the pack is not usable.
               </p>
               <Button asChild size="sm" className="mt-4">
                 <Link href="/pricing">See the pilot</Link>
@@ -216,6 +227,10 @@ export default function HomePage() {
               </div>
             </article>
           </div>
+        </section>
+
+        <section className="mx-auto max-w-[1280px] px-5 pb-4 sm:px-8">
+          <LeadMagnetCard source="home" />
         </section>
 
         <section className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-4 border-t border-rule px-5 py-10 sm:px-8">

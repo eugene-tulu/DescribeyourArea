@@ -16,7 +16,11 @@ export function ConsentGate() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    setVisible(!localStorage.getItem(CONSENT_KEY));
+    if (localStorage.getItem(CONSENT_KEY)) return;
+    // Arrive after the first screen has spoken, not on top of it: a consent
+    // card over the headline reads as a legal interruption, not an instrument.
+    const timer = window.setTimeout(() => setVisible(true), 4000);
+    return () => window.clearTimeout(timer);
   }, []);
 
   function decide(granted: boolean) {

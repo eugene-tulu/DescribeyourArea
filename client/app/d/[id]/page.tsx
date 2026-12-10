@@ -11,6 +11,7 @@ import type { FeatureCollection, GeoJsonObject } from 'geojson';
 import TimeSection, { type RainPoint, type VegPoint } from '@/components/TimeSection';
 import MapLegend, { type LegendClass } from '@/components/MapLegend';
 import { observationsToCsv, observationsToGeojson, type EnrichedObservation } from '@/lib/observations';
+import { buildEvidenceManifest } from '@/lib/manifest';
 import { BASEMAPS, type BasemapId } from '@/lib/basemaps';
 import { LANDCOVER_COLOURS, LANDCOVER_LABELS, LANDCOVER_NAME_TO_CODE } from '@/lib/landcover';
 import { DEM_FALLBACK, NDVI_FALLBACK, numericRange, rangeQuery } from '@/lib/mapScales';
@@ -334,37 +335,14 @@ export default function DashboardPage() {
 
   async function downloadManifest() {
     if (!project) return;
-    const summaryText = JSON.stringify(project.snapshot ?? {});
-    let digest = '';
-    try {
-      const bytes = new TextEncoder().encode(summaryText);
-      const hash = await crypto.subtle.digest('SHA-256', bytes);
-      digest = Array.from(new Uint8Array(hash)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
-    } catch {
-      digest = 'unavailable';
-    }
-    const manifest = {
-      schema: 'geocontext.evidence-manifest.v1',
-      generated_at: new Date().toISOString(),
-      application_version: '1.22.0',
-      cache_key: project.cache_key ?? null,
-      window: { start: project.window_start ?? null, end: project.window_end ?? null },
-      datasets: ['dem', 'landcover', 'landcover_history', 'ndvi', 'rainfall'],
-      area: { geojson: project.geojson, quality: null },
-      sources: Object.fromEntries(
-        (['dem', 'landcover', 'landcover_history', 'ndvi', 'rainfall'] as const).map((id) => {
-          const payload = (project.snapshot as Record<string, unknown> | null | undefined)?.[id] as
-            | Record<string, unknown>
-            | undefined;
-          return [id, payload ? {
-            status: payload.status, source: payload.source ?? payload.source_collection,
-            resolution_m: payload.resolution_m, window: payload.window ?? payload.requested_window,
-            warning: payload.warning, caveat: payload.caveat,
-          } : null];
-        }),
-      ),
-      summary_sha256: digest,
-    };
+    const manifest = await buildEvidenceManifest({
+      summary: (project.snapshot ?? {}) as Record<string, unknown>,
+      geojson: project.geojson,
+      cacheKey: project.cache_key ?? null,
+      windowStart: project.window_start ?? null,
+      windowEnd: project.window_end ?? null,
+      appVersion: (project.snapshot as any)?.analysis?.app_version ?? 'unknown',
+    });
     download('evidence-manifest.json', JSON.stringify(manifest, null, 2), 'application/json');
     toast({ title: 'Manifest downloaded', description: 'Source, method and version for every figure.' });
   }
@@ -385,7 +363,7 @@ export default function DashboardPage() {
       value: `${formatNumber(rainTotal, 0)} mm`,
       caption: rain.length > 0 ? `${rain.length} months · ${formatNumber(rainNormal, 0)} mm normal` : 'no months',
     },
-  ];
+  ].filter((stat) => stat.value !== '—' && !stat.value.startsWith('—'));
 
   return (
     <div className="min-h-screen bg-void text-ink">

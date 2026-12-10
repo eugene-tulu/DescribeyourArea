@@ -29,14 +29,19 @@ export interface VegRow {
 
 export interface CsvInput {
   areaId?: string | null;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  generatedAt?: string | null;
   rainfall?: {
     product?: string | null;
     source?: string | null;
+    doi?: string | null;
     resolution_km?: number | null;
     series?: RainRow[] | null;
   } | null;
   vegetation?: {
     source?: string | null;
+    doi?: string | null;
     resolution_km?: number | null;
     series?: VegRow[] | null;
   } | null;
@@ -58,6 +63,11 @@ export const CSV_COLUMNS = [
   'ndvi_anomaly_pct',
   'ndvi_source',
   'ndvi_resolution_km',
+  'rainfall_doi',
+  'ndvi_doi',
+  'window_start',
+  'window_end',
+  'generated_at',
 ] as const;
 
 /** RFC 4180 quoting: sources contain commas ("250 m, 16-day"), so they need it. */
@@ -104,6 +114,11 @@ export function buildSeriesCsv(input: CsvInput): string {
       v?.anomaly_pct,
       v ? veg?.source : '',
       v ? veg?.resolution_km : '',
+      r ? rain?.doi ?? '' : '',
+      v ? veg?.doi ?? '' : '',
+      input.windowStart ?? '',
+      input.windowEnd ?? '',
+      input.generatedAt ?? '',
     ].map(csvCell).join(','));
   }
   return lines.join('\n');

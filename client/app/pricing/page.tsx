@@ -14,14 +14,14 @@ const plans = [
     name: 'Professional',
     price: '$1,500 / month',
     note: 'Consultancies and multi-site teams',
-    features: ['Up to 100 sites', 'Portfolios, comments and versions', 'Benchmarks and confidence grades', 'White-label reports', '5 seats and API access'],
+    features: ['Up to 100 sites', 'Portfolios, comments and versions', 'Benchmarks and confidence grades', 'API access and partner evidence jobs', '5 seats'],
     featured: true,
   },
   {
     name: 'Enterprise',
     price: 'Custom',
     note: 'Regulated or multi-entity organisations',
-    features: ['Unlimited sites and seats', 'SSO and role-based access', 'Audit trail and evidence retention', 'Approved data integrations', 'SLA and onboarding'],
+    features: ['Unlimited sites and seats', 'Role-based access (owner, admin, analyst, viewer)', 'Audit trail and evidence retention', 'Approved data integrations', 'Onboarding and priority support'],
   },
 ];
 
@@ -119,7 +119,84 @@ export default function PricingPage() {
             </p>
           </div>
         </section>
+
+        <section className="mt-12 border-t border-rule pt-8">
+          <p className="label text-ink-3">Compare plans</p>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight">What each plan actually includes</h2>
+          <p className="mt-2 max-w-[70ch] text-sm leading-relaxed text-ink-2">
+            Only features that are live today. Annual billing saves 17% — $5,000/yr on Starter,
+            $15,000/yr on Professional.
+          </p>
+          <div className="mt-6 overflow-x-auto rounded-xl border border-rule">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-rule bg-surface">
+                  <th className="px-4 py-3 font-medium text-ink-3">Capability</th>
+                  <th className="px-4 py-3 font-medium">Starter</th>
+                  <th className="px-4 py-3 font-medium">Professional</th>
+                  <th className="px-4 py-3 font-medium">Enterprise</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-rule/70">
+                {[
+                  ['Sites', '10', '100', 'Unlimited'],
+                  ['Seats', '1', '5', 'Unlimited'],
+                  ['Monthly readings, change digest and email alerts', 'Yes', 'Yes', 'Yes'],
+                  ['Evidence PDF, JSON, CSV and manifest', 'Yes', 'Yes', 'Yes'],
+                  ['Benchmarks and confidence grades', '—', 'Yes', 'Yes'],
+                  ['Partner evidence API (async jobs + manifest)', '—', 'Yes', 'Yes'],
+                  ['Role-based access', '—', 'Yes', 'Yes'],
+                  ['Audit trail (versions, owners, manifests)', '—', 'Yes', 'Yes'],
+                  ['Field-data enrichment (Survey123, Kobo, ODK, CSV)', 'Yes', 'Yes', 'Yes'],
+                ].map(([label, starter, pro, ent]) => (
+                  <tr key={label}>
+                    <td className="px-4 py-3 text-ink-2">{label}</td>
+                    <td className="px-4 py-3">{starter}</td>
+                    <td className="px-4 py-3">{pro}</td>
+                    <td className="px-4 py-3">{ent}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-[0.75rem] text-ink-3">
+            Single-factor authentication today; SSO/SAML is on the enterprise roadmap, not in any plan yet.
+          </p>
+        </section>
+
+        <section className="mt-12 grid gap-6 border-t border-rule pt-8 md:grid-cols-3">
+          <div>
+            <h3 className="font-semibold">How does the pilot work?</h3>
+            <p className="mt-2 text-sm leading-relaxed text-ink-2">
+              Send a boundary and the first pack arrives within one working day. If it is not
+              usable for your reviewer, the pilot is free.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-semibold">What if a source cannot be read?</h3>
+            <p className="mt-2 text-sm leading-relaxed text-ink-2">
+              You get the reason and the remedy in the pack itself — a missing rainfall series
+              is queued and completes offline rather than failing silently.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-semibold">Is this a compliance verdict?</h3>
+            <p className="mt-2 text-sm leading-relaxed text-ink-2">
+              No. The reading is evidence for your process — EIA, diligence or MRV — with
+              sources, dates and caveats attached. Certification stays with your own experts.
+            </p>
+          </div>
+        </section>
       </main>
+      <footer className="border-t border-rule px-5 py-8 sm:px-8">
+        <div className="mx-auto flex max-w-[1250px] flex-wrap items-center gap-4 text-[0.75rem] text-ink-3">
+          <span className="font-medium text-ink-2">GeoContextualize</span>
+          <Link href="/app" className="hover:text-ink-2">Product</Link>
+          <Link href="/sample" className="hover:text-ink-2">Sample</Link>
+          <Link href="/workspace" className="hover:text-ink-2">Workspace</Link>
+          <span className="ml-auto">Evidence, not a compliance verdict.</span>
+        </div>
+      </footer>
     </div>
   );
 }
