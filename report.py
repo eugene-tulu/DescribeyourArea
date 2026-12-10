@@ -176,6 +176,28 @@ def _e(value: Any) -> str:
     return _xml_escape(str(value if value is not None else ""))
 
 
+def _resolution(payload: dict) -> str:
+    """One unit, always metres below 1 km -- never a bare number or a mix."""
+    metres = payload.get("resolution_m")
+    if metres:
+        return f"{metres:g} m"
+    km = payload.get("resolution_km")
+    if km:
+        return f"{km * 1000:.0f} m" if km * 1000 < 1000 else f"{km:g} km"
+    return "—"
+
+
+def _doi_licence(key: str, payload: dict) -> tuple[str, str]:
+    import registry
+
+    product = registry.get(key)
+    evidence = payload.get("evidence") if isinstance(payload.get("evidence"), dict) else {}
+    doi = payload.get("doi") or evidence.get("doi") or (product.doi if product else None)
+    licence = payload.get("license") or evidence.get("license") or (product.license if product else None)
+    parts = [p for p in (doi, licence) if p]
+    return (" · ".join(parts) if parts else "—", "")
+
+
 def build_pdf(cache_key: str, window_start: Optional[str] = None,
               window_end: Optional[str] = None, product: str = "rainfall") -> bytes:
     import jobs
@@ -192,7 +214,9 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
     top_classes = _classes(landcover)
     top_class = top_classes[0] if top_classes else None
     veg_anomaly = _veg_anomaly(vegetation)
-    label = rain.get("label") or (dem.get("label") or "") or cache_key
+    label = (rain.get("label") or dem.get("label") or landcover.get("label")
+             or ndvi.get("label") or history.get("label") or "")
+    display_label = label or f"Study area {cache_key[:8]}"
     geometry = (dem.get("geometry") or landcover.get("geometry")
                 or history.get("geometry") or ndvi.get("geometry") or {})
     window = f"{(window_start or '')[:10]} → {(window_end or '')[:10]}"
@@ -239,14 +263,27 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm,
                             topMargin=16 * mm, bottomMargin=18 * mm,
-                            title=f"Environmental reading · {label}", author="GeoContextualize")
+                            title=f"Environmental reading · {display_label}", author="GeoContextualize")
     story = [
         Paragraph("GEOCONTEXTUALIZE / EVIDENCE READING", eyebrow),
         Paragraph("Environmental reading", title),
-        Paragraph(f"{_e(label)} · {_e(window)}", small),
+        Paragraph(f"{_e(display_label)} · {_e(window)}", small),
         Spacer(1, 4 * mm),
-        Paragraph(_e(" ".join(prose)) or "No selected source returned a usable value for this area.", body),
+        Paragraph(_e(" ".join(prose))
+                  or "The values available for this area are in the tables below; some sources returned no usable result.",
+                  body),
     ]
+    missing = []
+    if not dem or dem.get("status") not in (None, "ok"):
+        missing.append("elevation")
+    if not landcover or landcover.get("status") not in (None, "ok"):
+        missing.append("land cover")
+    if not rain_totals.get("months"):
+        missing.append("rainfall")
+    if missing:
+        story.append(Paragraph(
+            f"Incomplete pack: no usable result yet for {', '.join(missing)}. "
+            "Re-download this report after the reading completes.", body))
 
     kpis = []
     if dem.get("mean") is not None:
@@ -331,18 +368,22 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
     story += [_line_chart(rain_rows, "precip_mm", "normal_mm", "Rainfall, mm", "mm"), Spacer(1, 2 * mm)]
     story += [_line_chart(veg_rows, "value", "normal", "Vegetation, NDVI", "NDVI"), Spacer(1, 3 * mm)]
 
-    evidence = [[Paragraph("Source", cell_head), Paragraph("Resolution", cell_head), Paragraph("Method / notes", cell_head)]]
-    for payload in (dem, landcover, history, ndvi, vegetation, rain):
+    evidence = [[Paragraph("Source", cell_head), Paragraph("Resolution", cell_head),
+                 Paragraph("DOI / licence", cell_head), Paragraph("Method / notes", cell_head)]]
+    for key, payload in (("dem", dem), ("landcover", landcover), ("landcover_history", history),
+                         ("ndvi", ndvi), ("vegetation_series", vegetation), (product, rain)):
         if not payload:
             continue
+        doi_licence, _ = _doi_licence(key, payload)
         evidence.append([
             Paragraph(_e(payload.get("source") or payload.get("source_collection") or "—"), cell),
-            Paragraph(_e(payload.get('resolution_m') or payload.get('resolution_km') or '—'), cell),
+            Paragraph(_e(_resolution(payload)), cell),
+            Paragraph(_e(doi_licence), cell),
             Paragraph(_e(payload.get("warning") or payload.get("caveat") or payload.get("note") or ""), cell),
         ])
     if len(evidence) > 1:
         story += [Paragraph("Evidence and method", heading)]
-        table = Table(evidence, colWidths=[60 * mm, 28 * mm, 74 * mm])
+        table = Table(evidence, colWidths=[54 * mm, 24 * mm, 38 * mm, 46 * mm])
         table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), VOID), ("GRID", (0, 0), (-1, -1), 0.4, RULE),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -351,13 +392,30 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
         ]))
         story += [table]
 
-    caveats = list(dem.get("caveats") or []) + list(landcover.get("caveats") or []) + list(history.get("caveats") or [])
+    caveats: list[str] = []
+    for payload in (dem, landcover, history, ndvi, vegetation, rain):
+        if not payload:
+            continue
+        for note in list(payload.get("caveats") or []):
+            if note not in caveats:
+                caveats.append(str(note))
+        for field in ("warning", "caveat"):
+            value = payload.get(field)
+            if value and str(value) not in caveats:
+                caveats.append(str(value))
     if caveats:
         story += [Paragraph("Evidence notes", heading)]
         story += [Paragraph(f"• {_e(c)}", small) for c in caveats[:12]]
 
+    written = sorted(str(p.get("_artefact_written_at")) for p in
+                     (dem, landcover, history, ndvi, vegetation, rain)
+                     if p and p.get("_artefact_written_at"))
+    as_of = (f"Artefacts written {written[0][:10]}"
+             + (f" to {written[-1][:10]}" if len(written) > 1 and written[-1][:10] != written[0][:10] else "")
+             + ". ") if written else ""
     story += [Spacer(1, 6 * mm), Paragraph(
         f"Generated {datetime.date.today().isoformat()} from cached artifacts for {cache_key}. "
+        f"{as_of}"
         "The report describes the selected datasets and window; it is not a certification or a causal attribution.",
         small)]
 

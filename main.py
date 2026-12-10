@@ -375,7 +375,7 @@ STAC_URL = "https://planetarycomputer.microsoft.com/api/stac/v1    ".strip()
 
 # Single source of truth: /health and /version previously each hard-coded this
 # and had already drifted apart (1.2.0 vs 1.3.0).
-APP_VERSION = "1.22.0"
+APP_VERSION = "1.23.0"
 
 
 @app.middleware("http")
@@ -2592,6 +2592,55 @@ async def generate_context(
         location = await location_context_from_centroid(geom)
         country = location["country"]
 
+        # Artefact write-through: the PDF report is composed from stored
+        # artefacts, but the synchronous modules above only returned their
+        # payloads in this response. Without writing them, a downloaded PDF
+        # for a fresh area silently lost its DEM and land-cover layers while
+        # the JSON kept them -- two different deliverables for one purchase.
+        _area_label = (
+            ((geojson.get("properties") or {}).get("name") if isinstance(geojson, dict) else None)
+            or ", ".join(p for p in (location.get("admin2"), location.get("admin1"), country) if p)
+            or "Study area"
+        )
+        try:
+            _written_at = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+            for _indicator, _payload in (("dem", dem), ("landcover", landcover), ("ndvi", ndvi_stats)):
+                if isinstance(_payload, dict) and _payload.get("status") == "ok":
+                    _copy = dict(_payload)
+                    _copy["_artefact_written_at"] = _written_at
+                    _copy["label"] = _area_label
+                    _copy.setdefault("geometry", geom)
+                    await asyncio.to_thread(jobs.write_artefact, area_key, _indicator, _copy)
+        except Exception as exc:  # noqa: BLE001 - a failed write must not fail the reading
+            logger.debug("artefact write-through failed: %s", type(exc).__name__)
+
+        # Rainfall is cache-only on the request path (see above), so a fresh
+        # area arrives not_computed. Queue the series now instead of leaving
+        # the customer to discover the second step: the pack completes
+        # offline and the next read (or watch refresh) picks it up.
+        if (
+            "rainfall" in requested
+            and isinstance(rainfall_context, dict)
+            and rainfall_context.get("status") not in (None, "ok")
+        ):
+            try:
+                _job = await asyncio.to_thread(
+                    jobs.submit, geom,
+                    indicator="rainfall",
+                    start=requested_window_start or "2010-01-01",
+                    end=requested_window_end,
+                    label=_area_label,
+                    product=request.product,
+                )
+                if isinstance(_job, dict) and _job.get("state") in ("pending", "running", "rejected"):
+                    rainfall_context = dict(rainfall_context)
+                    rainfall_context["queued"] = {
+                        "state": _job.get("state"),
+                        "reason": _job.get("reason"),
+                    }
+            except Exception as exc:  # noqa: BLE001 - queueing is best-effort
+                logger.debug("rainfall auto-submit failed: %s", type(exc).__name__)
+
         # Extract scene metadata for provenance
         scene_dates = {}
         scene_ids = {}
@@ -2633,6 +2682,26 @@ async def generate_context(
         # Each Measure carries value, units, evidence, extent, observed_through
         # (required for dynamic products) and caveats -- all derived from the
         # registry, not restated per call site.
+        # Land-cover history is computed by the offline pipeline, not inline.
+        # Surface the stored artefact (or an explicit not_computed) under its
+        # own key instead of leaving requested-dataset callers to guess why
+        # the key they asked for is missing from the summary entirely.
+        _history_payload = None
+        if "landcover_history" in requested:
+            try:
+                _history_artefact = jobs.read_artefact(area_key, "landcover_history")
+            except Exception:  # noqa: BLE001 - a missing artefact is a stub, not a failure
+                _history_artefact = None
+            if isinstance(_history_artefact, dict) and _history_artefact.get("status") == "ok":
+                _history_payload = _public_module(with_evidence(
+                    "landcover_history", dict(_history_artefact),
+                    method="annual land-cover classes and cell-by-cell change"))
+            else:
+                _history_payload = _public_module(with_evidence(
+                    "landcover_history",
+                    {"status": "not_computed",
+                     "message": "Land-cover history for this area has not been computed yet; it is read from the offline pipeline."},
+                    method="annual land-cover classes and cell-by-cell change"))
         measures = _build_measures(
             dem, landcover, rainfall_context, round(aoi["bbox_area_km2"], 2))
         summary = {
@@ -2643,6 +2712,7 @@ async def generate_context(
             "dem": _public_module(_with_dem_evidence(dem)),
             "ndvi": _public_module(_with_vegetation_evidence(ndvi_stats)),
             "landcover": _public_module(_with_landcover_evidence(landcover)),
+            "landcover_history": _history_payload,
             # The resolution actually read, next to the one asked for. The
             # contract has declared this field since it was added and only the
             # worker populated it, so a synchronous caller had no way to tell a
@@ -2674,12 +2744,14 @@ async def generate_context(
                 # only be answered by measuring it again in the browser.
                 "bbox": [round(v, 6) for v in aoi["bbox"]],
                 "datasets": sorted(requested),
+                "app_version": APP_VERSION,
                 "mode": "synchronous",
                 # Stable short address for tiles; the geometry itself stays
                 # out of the response and out of the URL.
                 "area_key": area_key,
             },
             "measures": measures if measures else None,
+            "confidence": _confidence(geom, requested, dem, landcover, ndvi_stats, rainfall_context),
             "caveats": _caveats(aoi, dem, landcover, ndvi_stats, rainfall_context),
         }
         # Validating here means a change to a producer that breaks the contract
@@ -2799,6 +2871,74 @@ def _with_rainfall_evidence(result, product: str = "rainfall"):
     return with_evidence(
         product, result, source=((registry.get(product).source if registry.get(product) else None) or result.get("source")),
         method="monthly totals against the 1991-2020 normal")
+
+
+def _confidence(geom, requested, dem, landcover, ndvi, rain):
+    """Server-side confidence rows + verdict, mirroring the client's rules.
+
+    Confidence used to exist only in the browser, so API and partner-manifest
+    customers -- the tiers pricing promises grades to -- received none. The
+    summary now carries it; the UI may still derive its own for display.
+    """
+    import quality
+
+    rows = []
+
+    def add(label, payload, high=True, extra=()):
+        reasons = list(extra)
+        if not isinstance(payload, dict) or payload.get("status") != "ok" or payload.get("error"):
+            reason = (
+                (payload or {}).get("warning") or (payload or {}).get("caveat")
+                or (payload or {}).get("message") or "No usable result for this source."
+            )
+            rows.append({"label": label, "grade": "low", "reasons": [reason]})
+            return
+        if payload.get("warning"):
+            reasons.append(payload["warning"])
+        if payload.get("caveat"):
+            reasons.append(payload["caveat"])
+        rows.append({
+            "label": label,
+            "grade": "high" if high and not reasons else "medium",
+            "reasons": reasons or ["Source returned a complete result for the selected window."],
+        })
+
+    try:
+        q = quality.aoi_quality(geom)
+        rows.append({
+            "label": "Boundary",
+            "grade": "high" if q.get("valid") else "low",
+            "reasons": (
+                [f"Valid polygon with {q.get('vertices')} vertices."]
+                if q.get("valid") else (q.get("reasons") or ["Boundary did not pass validation."])
+            ),
+        })
+    except Exception:  # noqa: BLE001 - confidence must never fail the reading
+        pass
+    if "dem" in requested:
+        add("Elevation", dem, True,
+            ("Elevation extrema are flagged as outliers.",) if isinstance(dem, dict) and (dem.get("min_is_outlier") or dem.get("max_is_outlier")) else ())
+    if "landcover" in requested:
+        coarse = isinstance(landcover, dict) and (landcover.get("resolution_m") or 10) > 30
+        add("Land cover", landcover, not coarse,
+            (f"Resolution is {landcover.get('resolution_m')} m.",) if coarse else ())
+    if "ndvi" in requested:
+        add("Vegetation", ndvi, True)
+    if "rainfall" in requested:
+        months = len((rain or {}).get("series") or []) if isinstance(rain, dict) else 0
+        add("Rainfall", rain, months >= 10,
+            (f"Only {months} months are available in this window.",) if 0 < months < 10 else ())
+    core_missing = [
+        label for label in ("Elevation", "Land cover", "Vegetation", "Rainfall")
+        if any(r["label"] == label and r["grade"] == "low" for r in rows)
+    ]
+    if core_missing:
+        verdict, verdict_label = "not_yet_defensible", "Not yet defensible"
+    elif any(r["grade"] != "high" for r in rows):
+        verdict, verdict_label = "defensible_with_caveats", "Defensible with caveats"
+    else:
+        verdict, verdict_label = "defensible", "Defensible"
+    return {"rows": rows, "verdict": verdict, "label": verdict_label}
 
 
 def _caveats(aoi, dem, landcover, ndvi, rain):
@@ -3233,6 +3373,56 @@ async def partner_evidence_job(job_id: str,
     return {"status": "ok", "job": job}
 
 
+_EVIDENCE_KEYS = ("dem", "landcover", "landcover_history", "ndvi", "rainfall",
+                  "chirps", "vegetation_series")
+
+
+def _evidence_manifest(boundary, summary, *, datasets=None, window=None, extra=None):
+    """The one manifest shape, server-side. The client mirror is
+    client/lib/manifest.ts; both hash canonical JSON (sorted keys, compact
+    separators) so a manifest from either surface verifies against the
+    same summary. Sources cover every dataset present in the summary --
+    the previous hardcoded five-key list silently dropped chirps and
+    vegetation-series evidence from the provenance record."""
+    summary = summary if isinstance(summary, dict) else {}
+    sources = {}
+    for key in _EVIDENCE_KEYS:
+        payload = summary.get(key)
+        if not isinstance(payload, dict) or not payload:
+            continue
+        evidence = payload.get("evidence") if isinstance(payload.get("evidence"), dict) else {}
+        sources[key] = {
+            "status": payload.get("status"),
+            "source": payload.get("source") or payload.get("source_collection") or evidence.get("source"),
+            "doi": payload.get("doi") or evidence.get("doi"),
+            "license": payload.get("license") or evidence.get("license"),
+            "resolution_m": payload.get("resolution_m"),
+            "resolution_km": payload.get("resolution_km"),
+            "window": payload.get("window") or payload.get("requested_window"),
+            "warning": payload.get("warning"),
+            "caveat": payload.get("caveat"),
+        }
+
+    def _hash(value) -> str:
+        canonical = json.dumps(value or {}, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode()).hexdigest()
+
+    manifest = {
+        "schema": "geocontext.evidence-manifest.v1",
+        "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "application_version": APP_VERSION,
+        "datasets": list(datasets) if datasets else sorted(sources),
+        "window": window or {},
+        "boundary_sha256": _hash(boundary),
+        "summary_sha256": _hash(summary),
+        "sources": sources,
+        "confidence": summary.get("confidence"),
+    }
+    if extra:
+        manifest.update(extra)
+    return manifest
+
+
 @app.get("/v1/partner/evidence/{job_id}/manifest")
 async def partner_evidence_manifest(job_id: str,
                                     authorization: Optional[str] = Header(None)):
@@ -3249,17 +3439,13 @@ async def partner_evidence_manifest(job_id: str,
         raise HTTPException(status_code=409, detail="Evidence is not ready yet.")
     boundary = (job.get("request") or {}).get("geojson") or {}
     summary = job.get("summary") or {}
-    manifest = {
-        "schema": "geocontext.partner-evidence.v1",
-        "evidence_id": job["id"],
-        "created_at": job.get("created_at"),
-        "window": {"start": (job.get("request") or {}).get("window_start"),
-                   "end": (job.get("request") or {}).get("window_end")},
-        "datasets": (job.get("request") or {}).get("datasets"),
-        "boundary_sha256": hashlib.sha256(json.dumps(boundary, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
-        "summary_sha256": hashlib.sha256(json.dumps(summary, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
-        "summary": summary,
-    }
+    manifest = _evidence_manifest(
+        boundary, summary,
+        datasets=(job.get("request") or {}).get("datasets"),
+        window={"start": (job.get("request") or {}).get("window_start"),
+                "end": (job.get("request") or {}).get("window_end")},
+        extra={"evidence_id": job["id"], "created_at": job.get("created_at"), "summary": summary},
+    )
     return {"status": "ok", "manifest": manifest}
 
 
@@ -3392,36 +3578,20 @@ async def workspace_project_manifest(project_id: str,
         raise HTTPException(status_code=404, detail="Project not found.")
     summary = row.get("last_summary") or {}
     boundary = row.get("geojson") or {}
-    boundary_hash = hashlib.sha256(
-        json.dumps(boundary, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
-    summary_hash = hashlib.sha256(
-        json.dumps(summary, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
-    manifest = {
-        "schema": "geocontext.evidence-manifest.v1",
-        "project_id": row["id"],
-        "name": row["name"],
-        "portfolio": row.get("portfolio"),
-        "version": row.get("version"),
-        "last_checked_at": row.get("last_checked_at"),
-        "window": {"start": row.get("window_start"), "end": row.get("window_end")},
-        "datasets": row.get("datasets") or [],
-        "boundary_sha256": boundary_hash,
-        "summary_sha256": summary_hash,
-        "quality": row.get("quality"),
-        "confidence": summary.get("confidence") if isinstance(summary.get("confidence"), dict) else None,
-        "sources": {
-            key: {
-                "status": (summary.get(key) or {}).get("status"),
-                "source": (summary.get(key) or {}).get("source")
-                or (summary.get(key) or {}).get("source_collection"),
-                "window": (summary.get(key) or {}).get("window"),
-            }
-            for key in ("dem", "landcover", "landcover_history", "ndvi", "rainfall")
-            if summary.get(key)
+    manifest = _evidence_manifest(
+        boundary, summary,
+        datasets=row.get("datasets") or [],
+        window={"start": row.get("window_start"), "end": row.get("window_end")},
+        extra={
+            "project_id": row["id"],
+            "name": row["name"],
+            "portfolio": row.get("portfolio"),
+            "version": row.get("version"),
+            "last_checked_at": row.get("last_checked_at"),
+            "cache_key": row.get("cache_key"),
+            "quality": row.get("quality"),
         },
-    }
+    )
     return {"status": "ok", "manifest": manifest}
 
 

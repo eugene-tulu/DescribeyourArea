@@ -31,3 +31,15 @@ class ReportTests(unittest.TestCase):
             pdf = report.build_pdf("a" * 32, "2025-11-01", "2026-11-01", "chirps")
         self.assertTrue(pdf.startswith(b"%PDF"))
         self.assertGreater(len(pdf), 5000)
+
+    def test_resolution_is_always_labelled_in_one_unit(self):
+        self.assertEqual(report._resolution({"resolution_m": 10}), "10 m")
+        self.assertEqual(report._resolution({"resolution_km": 0.25}), "250 m")
+        self.assertEqual(report._resolution({"resolution_km": 28}), "28 km")
+        self.assertEqual(report._resolution({}), "—")
+
+    def test_a_sparse_pack_still_builds(self):
+        with mock.patch("jobs.read_artefact", return_value={}), \
+                mock.patch("rainfall.read_cache", return_value={}):
+            pdf = report.build_pdf("b" * 32, "2025-11-01", "2026-11-01", "rainfall")
+        self.assertTrue(pdf.startswith(b"%PDF"))
