@@ -2605,7 +2605,7 @@ async def generate_context(
         try:
             _written_at = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
             for _indicator, _payload in (("dem", dem), ("landcover", landcover), ("ndvi", ndvi_stats)):
-                if isinstance(_payload, dict) and _payload.get("status") == "ok":
+                if _module_ok(_payload):
                     _copy = dict(_payload)
                     _copy["_artefact_written_at"] = _written_at
                     _copy["label"] = _area_label
@@ -2873,6 +2873,23 @@ def _with_rainfall_evidence(result, product: str = "rainfall"):
         method="monthly totals against the 1991-2020 normal")
 
 
+def _module_ok(payload) -> bool:
+    """Did this module produce usable values? Raw producer payloads often
+    carry no ``status`` at all -- the contract model defaults it to ``ok``
+    on the way out -- so requiring an explicit ``status == "ok"`` misgrades
+    every DEM and land-cover read. A missing status with real values counts
+    as ok; any declared failure status or error does not."""
+    if not isinstance(payload, dict) or not payload:
+        return False
+    if payload.get("error"):
+        return False
+    status = payload.get("status")
+    if status is None:
+        return any(payload.get(k) is not None for k in
+                   ("mean", "classes", "series", "valid_pixel_count", "dominant_class"))
+    return status == "ok"
+
+
 def _confidence(geom, requested, dem, landcover, ndvi, rain):
     """Server-side confidence rows + verdict, mirroring the client's rules.
 
@@ -2886,7 +2903,7 @@ def _confidence(geom, requested, dem, landcover, ndvi, rain):
 
     def add(label, payload, high=True, extra=()):
         reasons = list(extra)
-        if not isinstance(payload, dict) or payload.get("status") != "ok" or payload.get("error"):
+        if not _module_ok(payload):
             reason = (
                 (payload or {}).get("warning") or (payload or {}).get("caveat")
                 or (payload or {}).get("message") or "No usable result for this source."

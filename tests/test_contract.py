@@ -247,3 +247,16 @@ class DeclaredFieldsSurviveTests(unittest.TestCase):
         dumped = ContextResponse(summary=summary).model_dump(exclude_none=True)
         self.assertEqual(dumped["summary"]["confidence"]["verdict"], "defensible_with_caveats")
         self.assertEqual(dumped["summary"]["analysis"]["app_version"], "1.23.0")
+
+    def test_confidence_grades_statusless_raw_payloads_as_ok(self):
+        # Raw DEM/land-cover producers return values without a status key;
+        # the contract defaults it later. Confidence must not call that low.
+        geom = {"type": "Polygon", "coordinates": [[
+            [35.0, -1.5], [35.03, -1.5], [35.03, -1.47], [35.0, -1.47], [35.0, -1.5]]]}
+        confidence = main._confidence(
+            geom, {"dem", "landcover"},
+            {"mean": 1200.0}, {"classes": {"Trees": 100.0}, "valid_pixel_count": 10},
+            None, None)
+        grades = {row["label"]: row["grade"] for row in confidence["rows"]}
+        self.assertEqual(grades["Elevation"], "high")
+        self.assertEqual(grades["Land cover"], "high")
