@@ -2610,6 +2610,16 @@ async def generate_context(
                     _copy["_artefact_written_at"] = _written_at
                     _copy["label"] = _area_label
                     _copy.setdefault("geometry", geom)
+                    # Raw payloads carry neither their source name nor the
+                    # resolution actually read; the evidence table in the PDF
+                    # would show dashes for both. Fill from the registry and
+                    # the resolutions applied above.
+                    _product = registry.get(_indicator)
+                    if _product is not None:
+                        _copy.setdefault("source", _product.source)
+                    _copy.setdefault(
+                        "resolution_m",
+                        {"dem": dem_resolution, "landcover": 10.0}.get(_indicator))
                     await asyncio.to_thread(jobs.write_artefact, area_key, _indicator, _copy)
         except Exception as exc:  # noqa: BLE001 - a failed write must not fail the reading
             logger.debug("artefact write-through failed: %s", type(exc).__name__)
