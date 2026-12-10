@@ -58,8 +58,12 @@ def recipients() -> list[str]:
 
 
 def _agentmail_endpoint() -> str:
+    # Mirrors the proven dala deployment: the v0 API takes the inbox address
+    # itself (dala@agentmail.to) URL-encoded, not an opaque inbox id.
+    from urllib.parse import quote
+
     inbox = (os.getenv("AGENTMAIL_INBOX_ID") or "").strip()
-    return f"https://api.agentmail.to/inboxes/{inbox}/messages/send"
+    return f"https://api.agentmail.to/v0/inboxes/{quote(inbox, safe='')}/messages/send"
 
 
 # --------------------------------------------------------------------------

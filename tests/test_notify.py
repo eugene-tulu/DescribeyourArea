@@ -100,7 +100,7 @@ class ConfigTests(unittest.TestCase):
         os.environ["AGENTMAIL_INBOX_ID"] = "inbox123"
         self.assertEqual(
             notify._agentmail_endpoint(),
-            "https://api.agentmail.to/inboxes/inbox123/messages/send",
+            "https://api.agentmail.to/v0/inboxes/inbox123/messages/send",
         )
 
 
