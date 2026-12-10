@@ -8,7 +8,8 @@ import { useToast } from '@/hooks/use-toast';
 
 interface WorkspaceUser {
   id: string; email: string; name?: string | null; role: string;
-  org: { id: string; name: string; plan: string; trial_ends?: string | null };
+  org: { id: string; name: string; plan: string; trial_ends?: string | null;
+         limits?: { seats: number | null; sites: number | null } | null; trial_expired?: boolean };
 }
 
 interface Feature {
@@ -201,7 +202,10 @@ function geometryPolygons(geometry: unknown): Ring[][] {
  * rather than a map so it renders in the first paint, needs no WebGL, and
  * cannot become a second place where tile URLs leak.
  */
-function PortfolioFootprint({ projects }: { projects: WorkspaceProject[] }) {
+function PortfolioFootprint({ projects, selectedId, onSelect }: {
+  projects: WorkspaceProject[]; selectedId?: string | null;
+  onSelect?: (id: string) => void;
+}) {
   const shapes = projects.flatMap((project) => {
     const polygons = geometryPolygons(project.geojson);
     return polygons.map((rings) => ({ rings, project }));
@@ -266,8 +270,10 @@ function PortfolioFootprint({ projects }: { projects: WorkspaceProject[] }) {
                     fill={ringIndex === 0 ? tone : 'var(--void)'}
                     fillOpacity={ringIndex === 0 ? 0.22 : 1}
                     stroke={tone}
-                    strokeWidth="1"
+                    strokeWidth={selectedId === row.id ? '2.5' : '1'}
                     strokeLinejoin="round"
+                    onClick={onSelect ? () => onSelect(row.id) : undefined}
+                    className={onSelect ? 'cursor-pointer' : undefined}
                   />
                 );
               })}
@@ -280,6 +286,70 @@ function PortfolioFootprint({ projects }: { projects: WorkspaceProject[] }) {
         <span className="flex items-center gap-1"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--vigour)]" />resolved</span>
         <span className="flex items-center gap-1"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--signal)]" />clear</span>
       </div>
+    </div>
+  );
+}
+
+
+function SiteFootprint({ project, selected, onSelect }: {
+  project: WorkspaceProject; selected?: boolean;
+  onSelect?: (id: string) => void;
+}) {
+  const polygons = geometryPolygons(project.geojson);
+  const tone = project.review_status === 'needs_review' ? 'var(--stressed)'
+    : project.review_status === 'resolved' ? 'var(--vigour)' : 'var(--signal)';
+  if (polygons.length === 0) {
+    return <div aria-hidden className="h-[68px] w-[112px] shrink-0 rounded-lg border border-dashed border-rule bg-void/40" />;
+  }
+  let minLon = Infinity, minLat = Infinity, maxLon = -Infinity, maxLat = -Infinity;
+  for (const rings of polygons) for (const ring of rings) for (const [lon, lat] of ring) {
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+    minLon = Math.min(minLon, lon); maxLon = Math.max(maxLon, lon);
+    minLat = Math.min(minLat, lat); maxLat = Math.max(maxLat, lat);
+  }
+  if (!Number.isFinite(minLon)) return null;
+  const width = 224, height = 136, pad = 10;
+  const scale = Math.min(
+    (width - pad * 2) / (maxLon - minLon || 1e-6),
+    (height - pad * 2) / (maxLat - minLat || 1e-6));
+  const offsetX = (width - (maxLon - minLon) * scale) / 2;
+  const offsetY = (height - (maxLat - minLat) * scale) / 2;
+  const projectPt = ([lon, lat]: [number, number]) => [
+    offsetX + (lon - minLon) * scale,
+    height - (offsetY + (lat - minLat) * scale),
+  ] as const;
+  return (
+    <button type="button" onClick={() => onSelect?.(project.id)} title={`${project.name} — show on portfolio map`}
+      aria-label={`Show ${project.name} on the portfolio map`}
+      className={`block h-[68px] w-[112px] shrink-0 overflow-hidden rounded-lg border bg-void/60 transition ${
+        selected ? 'border-signal' : 'border-rule hover:border-ink-3'}`}>
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid slice" className="h-full w-full" aria-hidden>
+        {polygons.flatMap((rings, pi) => rings.map((ring, ri) => {
+          const pts = ring.map(projectPt);
+          if (pts.length < 3) return null;
+          const d = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ') + ' Z';
+          return <path key={`${pi}-${ri}`} d={d} fill={tone} fillOpacity={ri === 0 ? 0.2 : 1}
+            stroke={tone} strokeWidth={selected ? 2.5 : 1.5} strokeDasharray="4 2.5" strokeLinejoin="round" />;
+        }))}
+      </svg>
+    </button>
+  );
+}
+
+function RainSparkline({ project }: { project: WorkspaceProject }) {
+  const summary = (project.last_summary ?? {}) as Record<string, any>;
+  const series = Array.isArray(summary.rainfall?.series) ? summary.rainfall.series : [];
+  const values = series
+    .map((m: any) => Number(m?.precip_mm))
+    .filter((v: number) => Number.isFinite(v));
+  if (values.length < 3) return null;
+  const max = Math.max(...values, 1);
+  return (
+    <div className="mt-1.5 flex h-7 items-end gap-px" title="Monthly rainfall in the current summary" aria-hidden>
+      {values.map((v: number, i: number) => (
+        <span key={i} className="min-w-[3px] flex-1 rounded-sm bg-signal/50"
+          style={{ height: `${Math.max(8, (v / max) * 100)}%` }} />
+      ))}
     </div>
   );
 }
@@ -359,6 +429,8 @@ export default function WorkspacePage() {
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
   const [newKeyName, setNewKeyName] = useState('R3WILD integration');
   const [filter, setFilter] = useState<'all' | 'review' | 'watching'>('all');
+  const [filterTouched, setFilterTouched] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [newKey, setNewKey] = useState<string | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
 
@@ -371,6 +443,20 @@ export default function WorkspacePage() {
   }, [toast]);
 
   const base = useMemo(() => (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, ''), []);
+
+  const selectProject = useCallback((id: string) => {
+    setSelectedId(id);
+    document.getElementById(`site-card-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, []);
+
+  // A returning user with changes waiting should land on the review queue,
+  // not on the full list they have to filter themselves.
+  useEffect(() => {
+    if (!filterTouched && projects.length > 0
+        && projects.some((p) => p.review_status === 'needs_review')) {
+      setFilter('review');
+    }
+  }, [projects, filterTouched]);
 
   useEffect(() => {
     // Clear the token old builds left behind. It is no longer read anywhere, so
@@ -608,7 +694,8 @@ export default function WorkspacePage() {
       <div className="min-h-screen bg-void text-ink">
         <SiteHeader />
         <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-5 py-12">
-        <div className="w-full max-w-[460px] rounded-2xl border border-rule bg-surface p-6">
+        <div className="grid w-full max-w-[980px] gap-4 lg:grid-cols-[460px_1fr]">
+        <div className="rounded-2xl border border-rule bg-surface p-6">
           <p className="label text-signal">Workspace</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight">
             {inviteToken ? 'Accept the invitation' : mode === 'login' ? 'Sign in to your workspace' : 'Create your organisation'}
@@ -645,7 +732,22 @@ export default function WorkspacePage() {
           </>
           )}
         </div>
+        <div className="hidden overflow-hidden rounded-2xl border border-rule bg-surface lg:block">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/images/mara-satellite.jpg" alt="Satellite view of the Greater Mara sample" className="h-44 w-full object-cover" />
+          <div className="p-6">
+            <p className="label text-signal">Inside the workspace</p>
+            <h2 className="mt-2 text-xl font-semibold tracking-tight">A baseline you can point at.</h2>
+            <ul className="mt-3 space-y-2 text-sm leading-relaxed text-ink-2">
+              <li>Named sites with versions, sources and caveats on every figure.</li>
+              <li>Watches re-read monthly — changes (and all-clears) arrive by email.</li>
+              <li>A manifest and PDF your reviewer can follow back to the public data.</li>
+            </ul>
+            <Link href="/sample" className="btn btn-ghost mt-5 h-9 px-3.5 text-[0.8125rem]">Open the Greater Mara sample</Link>
+          </div>
         </div>
+        </div>
+      </div>
       </div>
     );
   }
@@ -690,7 +792,7 @@ export default function WorkspacePage() {
                   </div>
                 </div>
                 <div className="w-full max-w-md space-y-2">
-                  <PortfolioFootprint projects={projects} />
+                  <PortfolioFootprint projects={projects} selectedId={selectedId} onSelect={selectProject} />
                   <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-rule bg-rule sm:grid-cols-4">
                     <div className="bg-raised px-3 py-2.5">
                       <dt className="label text-ink-3">Area</dt>
@@ -709,9 +811,51 @@ export default function WorkspacePage() {
                       <dd className={`fig mt-0.5 text-lg ${watching ? 'text-signal' : 'text-ink'}`}>{watching}</dd>
                     </div>
                   </dl>
+                  {user.org.limits && (
+                    <div className="rounded-xl border border-rule bg-raised px-3 py-2.5">
+                      <div className="flex items-baseline justify-between gap-3 text-[0.75rem]">
+                        <span className="label text-ink-3">Plan use</span>
+                        <span className="fig text-ink-2">
+                          {projects.length} site{projects.length === 1 ? '' : 's'}
+                          {user.org.limits.sites != null ? ` of ${user.org.limits.sites}` : ''} · {user.org.plan}
+                          {user.org.trial_expired ? ' · trial ended' : ''}
+                        </span>
+                      </div>
+                      {user.org.limits.sites != null && (
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-void" aria-hidden>
+                          <div className={`h-full rounded-full ${user.org.trial_expired ? 'bg-stressed' : 'bg-signal'}`}
+                            style={{ width: `${Math.min(100, (projects.length / Math.max(1, user.org.limits.sites)) * 100)}%` }} />
+                        </div>
+                      )}
+                      <p className="mt-1.5 text-[0.6875rem] text-ink-3">
+                        {members.length} seat{members.length === 1 ? '' : 's'} used
+                        {user.org.limits.seats != null ? ` of ${user.org.limits.seats}` : ''}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             </section>
+
+        {needsReview > 0 && (
+          <section aria-label="Needs review" className="mt-6 rounded-xl border border-caution/40 bg-caution/5 p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="label text-caution">On watch — {needsReview} changed</p>
+              <button type="button"
+                onClick={() => { setFilterTouched(true); setFilter('review'); }}
+                className="btn btn-ghost h-8 px-3 text-[0.75rem]">Review queue</button>
+            </div>
+            <ul className="mt-3 space-y-2">
+              {projects.filter((p) => p.review_status === 'needs_review').slice(0, 4).map((p) => (
+                <li key={p.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+                  <button type="button" onClick={() => selectProject(p.id)}
+                    className="font-medium text-ink underline decoration-dotted underline-offset-4">{p.name}</button>
+                  <span className="text-ink-2">{(p.last_digest ?? []).slice(0, 2).join(' · ') || 'Changed since the last check.'}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {error && <p className="mt-4 rounded-lg border border-stressed/40 bg-stressed/10 p-3 text-sm text-stressed">{error}</p>}
 
@@ -802,7 +946,7 @@ export default function WorkspacePage() {
               key={id}
               type="button"
               aria-pressed={filter === id}
-              onClick={() => setFilter(id)}
+              onClick={() => { setFilterTouched(true); setFilter(id); }}
               className={`rounded-full border px-3 py-1.5 text-[0.75rem] transition ${
                 filter === id
                   ? 'border-signal bg-signal/15 text-signal'
@@ -828,6 +972,11 @@ export default function WorkspacePage() {
             const area = projectAreaKm2(project);
             const sites = siteCount(project);
             const checked = project.last_checked_at || project.updated_at;
+            const summary = (project.last_summary ?? {}) as Record<string, any>;
+            const dominantClass = summary.landcover?.dominant_class as string | undefined;
+            const dominantPct = summary.landcover?.dominant_percentage as number | undefined;
+            const rainSeries = (Array.isArray(summary.rainfall?.series) ? summary.rainfall.series : []) as Array<{ precip_mm?: number }>;
+            const rainTotal = rainSeries.reduce((acc, m) => acc + (Number(m?.precip_mm) || 0), 0);
             const digest = project.last_digest ?? [];
             const comments = project.comments ?? [];
             const lifecycle = project.review_status === 'needs_review'
@@ -836,12 +985,10 @@ export default function WorkspacePage() {
                 ? { text: `Live · checked ${checked.slice(0, 10)}`, cls: 'bg-signal/10 text-signal' }
                 : { text: `Checked ${checked.slice(0, 10)}`, cls: 'bg-void/60 text-ink-3' };
             return (
-            <section key={project.id} className="group overflow-hidden rounded-xl border border-rule bg-surface transition hover:border-line-2">
+            <section key={project.id} id={`site-card-${project.id}`} className={`group overflow-hidden rounded-xl border border-rule bg-surface transition hover:border-line-2 ${selectedId === project.id ? 'ring-1 ring-signal' : ''}`}>
               <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-5">
                 <div className="flex min-w-0 items-start gap-3">
-                  <span aria-hidden className="fig mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-rule bg-void/60 text-[0.6875rem] text-ink-3">
-                    {index + 1}
-                  </span>
+                  <SiteFootprint project={project} selected={selectedId === project.id} onSelect={selectProject} />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="truncate font-semibold text-ink">{project.name}</h2>
@@ -860,13 +1007,16 @@ export default function WorkspacePage() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link href={areaHref(project)} className="btn btn-primary h-8 px-3 text-[0.75rem]">Open in map</Link>
+                  <Link href={areaHref(project)} className="btn btn-primary h-8 px-3 text-[0.75rem]">
+                    {project.review_status === 'needs_review' ? 'Review changes'
+                      : !project.last_checked_at ? 'Read now' : 'Open reading'}
+                  </Link>
                   {project.project_id && <Link href={`/d/${project.project_id}`} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Dashboard</Link>}
                   <button type="button" onClick={() => void downloadManifest(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Manifest</button>
                 </div>
               </div>
 
-              <dl className="grid grid-cols-2 gap-px border-y border-rule/70 bg-rule/50 sm:grid-cols-4">
+              <dl className="grid grid-cols-2 gap-px border-y border-rule/70 bg-rule/50 sm:grid-cols-6">
                 <div className="bg-surface px-4 py-2.5">
                   <dt className="label text-ink-3">Area</dt>
                   <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{formatArea(area)}</dd>
@@ -882,6 +1032,15 @@ export default function WorkspacePage() {
                 <div className="bg-surface px-4 py-2.5">
                   <dt className="label text-ink-3">Next check</dt>
                   <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{project.next_check_at ? project.next_check_at.slice(0, 10) : 'on demand'}</dd>
+                </div>
+                <div className="bg-surface px-4 py-2.5">
+                  <dt className="label text-ink-3">Land cover</dt>
+                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{dominantClass ? `${dominantClass}${dominantPct != null ? ` · ${formatNumber(dominantPct, 0)}%` : ''}` : '—'}</dd>
+                </div>
+                <div className="bg-surface px-4 py-2.5">
+                  <dt className="label text-ink-3">Rainfall</dt>
+                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{rainSeries.length ? `${formatNumber(rainTotal, 0)} mm · ${rainSeries.length} mo` : '—'}</dd>
+                  <RainSparkline project={project} />
                 </div>
               </dl>
 
