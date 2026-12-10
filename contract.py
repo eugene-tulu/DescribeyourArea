@@ -180,6 +180,10 @@ class RainfallResult(BaseModel):
     suspect_months: List[str] = Field(default_factory=list)
     product: Optional[str] = None
     source: Optional[str] = None
+    # Set when the request path queued the offline series because this read
+    # could only return not_computed. Declared so the queueing is visible to
+    # the caller instead of being stripped by this model.
+    queued: Optional[Dict[str, Any]] = None
     evidence: ModuleEvidence
 
 
@@ -191,6 +195,7 @@ class AnalysisMetadata(BaseModel):
     # so adding it to the payload alone put it nowhere.
     bbox: Optional[List[float]] = None
     datasets: List[str] = Field(default_factory=list)
+    app_version: Optional[str] = None
     mode: str = "synchronous"
     # The resolution actually used, which for a large area is not the native one.
     applied_resolution_m: Optional[Dict[str, int]] = None
@@ -224,6 +229,11 @@ class ContextSummary(BaseModel):
     # Built via measure.Measure.descripe(); see measure.py docstring. Absent when
     # no dynamic measures were produced.
     measures: Optional[List[Dict[str, Any]]] = None
+    # Server-side confidence rows + verdict (main._confidence). Declared for
+    # the same reason bbox is: undeclared fields are dropped by Pydantic, and
+    # API/partner consumers were receiving no confidence at all.
+    confidence: Optional[Dict[str, Any]] = None
+    applied_resolution_m: Optional[Dict[str, Any]] = None
     # Anything a reader should know before relying on the numbers above: a module
     # that was skipped and why, a repaired boundary, months worth a second look,
     # or a source that stops short of today.

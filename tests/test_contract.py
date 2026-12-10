@@ -234,3 +234,16 @@ class WindowParameterTests(unittest.TestCase):
         self.assertEqual(result["status"], "skipped")
         self.assertIn("begins on", result["warning"])
         self.assertNotIn("mean", result)
+
+
+class DeclaredFieldsSurviveTests(unittest.TestCase):
+    """Fields the producers emit must be declared, or Pydantic strips them."""
+
+    def test_confidence_and_app_version_survive_the_contract(self):
+        summary = ContextSummary(
+            confidence={"verdict": "defensible_with_caveats", "rows": []},
+            analysis={"app_version": "1.23.0"},
+        )
+        dumped = ContextResponse(summary=summary).model_dump(exclude_none=True)
+        self.assertEqual(dumped["summary"]["confidence"]["verdict"], "defensible_with_caveats")
+        self.assertEqual(dumped["summary"]["analysis"]["app_version"], "1.23.0")
