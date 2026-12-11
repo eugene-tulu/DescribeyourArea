@@ -3627,6 +3627,37 @@ async def workspace_delete_project(project_id: str,
     return {"status": "ok"}
 
 
+@app.post("/v1/workspace/projects/{project_id}/open-dashboard")
+def workspace_open_dashboard(project_id: str, authorization: Optional[str] = Header(None)):
+    """Open (creating on first use) the legacy dashboard record for a
+    workspace project. The dashboard and field-data panel still run on the
+    legacy store; this bridge mints its record from the workspace row and
+    links the ids, so one site has one front door instead of two stores the
+    user must reconcile by hand."""
+    import workspace
+    from contract import ProjectCreate
+
+    user = _workspace_user(authorization)
+    row = workspace.project(user, project_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if not row.get("project_id"):
+        legacy = projects.create(
+            ProjectCreate(
+                name=row["name"],
+                geojson=row.get("geojson") or {},
+                window_start=row.get("window_start"),
+                window_end=row.get("window_end"),
+                datasets=row.get("datasets") or [],
+            ),
+            org_id=user["org"]["id"],
+        )
+        projects.save_records(legacy.id, [], snapshot=row.get("last_summary") or {})
+        workspace.set_project_legacy_id(user, project_id, legacy.id)
+        return {"status": "ok", "dashboard_url": f"/d/{legacy.id}", "project_id": legacy.id}
+    return {"status": "ok", "dashboard_url": f"/d/{row['project_id']}", "project_id": row["project_id"]}
+
+
 @app.get("/v1/workspace/projects/{project_id}/manifest")
 async def workspace_project_manifest(project_id: str,
                                      authorization: Optional[str] = Header(None)):

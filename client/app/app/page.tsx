@@ -2814,6 +2814,19 @@ export default function Home() {
     }
   }
 
+  // The server queues rainfall itself when a sync read lands not_computed.
+  // Poll that job from here so the reading completes in place (and the PDF,
+  // composed from artefacts, gains its rainfall module) without a manual reload.
+  const autoPolledRainfall = useRef<string | null>(null);
+  useEffect(() => {
+    const queued = (analysisSummary as any)?.rainfall?.queued;
+    const key = activeCacheKey;
+    if (!queued || !key || autoPolledRainfall.current === key) return;
+    autoPolledRainfall.current = key;
+    void pollSubmission(key, 'rainfall');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analysisSummary, activeCacheKey]);
+
   // A link that reproduces this exact analysis, so a result can be sent to a
   // colleague instead of described. The area has to travel somehow; encoding the
   // drawn geometry is smaller than uploading a file.
@@ -2914,6 +2927,19 @@ export default function Home() {
     document.body.removeChild(anchor);
     URL.revokeObjectURL(url);
   }
+
+  // The server queues rainfall itself when a sync read lands not_computed.
+  // Poll that job from here so the reading completes in place (and the PDF,
+  // composed from artefacts, gains its rainfall module) without a manual reload.
+  const autoPolledRainfall = useRef<string | null>(null);
+  useEffect(() => {
+    const queued = (analysisSummary as any)?.rainfall?.queued;
+    const key = activeCacheKey;
+    if (!queued || !key || autoPolledRainfall.current === key) return;
+    autoPolledRainfall.current = key;
+    void pollSubmission(key, 'rainfall');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analysisSummary, activeCacheKey]);
 
   // A link that reproduces this exact analysis, so a result can be sent to a
   // colleague instead of described. The area travels in the query string because
@@ -4204,6 +4230,11 @@ export default function Home() {
                       <Button variant="outline" size="sm" onClick={() => void downloadManifest()}>
                         <Download className="h-4 w-4" /> Manifest
                       </Button>
+                      {(analysisSummary as any)?.rainfall?.queued && (
+                        <span className="hidden items-center gap-1.5 text-[0.75rem] text-ink-3 lg:inline-flex" role="status">
+                          Rainfall computing — the PDF completes when it lands.
+                        </span>
+                      )}
                       <Button asChild variant="outline" size="sm">
                         <a href="/workspace" title="Save this area and we re-read it monthly; changes and all-clear digests arrive by email">
                           <Bell className="h-4 w-4" /> {workspaceProjectId ? 'Watch in workspace' : 'Watch this area'}

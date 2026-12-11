@@ -198,6 +198,18 @@ def set_org_billing(org_id: str, *, plan: Optional[str] = None,
         return {"id": org["id"], "plan": org.get("plan")}
 
 
+def set_project_legacy_id(user: dict[str, Any], project_id: str, legacy_id: str) -> Optional[dict[str, Any]]:
+    """Link a workspace project to its legacy dashboard record (bridge)."""
+    with _LOCK:
+        data = _load()
+        row = data["projects"].get(project_id)
+        if not row or row.get("org_id") != user["org"]["id"]:
+            return None
+        row["project_id"] = legacy_id
+        _save(data)
+        return row
+
+
 def _user_view(user: dict[str, Any], org: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": user["id"], "email": user["email"], "name": user.get("name"),

@@ -118,6 +118,19 @@ class WorkspaceTests(unittest.TestCase):
                        "geojson": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}})
         self.assertEqual(workspace.project(user, project["id"])["id"], project["id"])
 
+    def test_legacy_dashboard_link_is_stored_on_the_workspace_row(self):
+        account = workspace.register("owner@example.com", "password123", "Owner", "Org")
+        user = workspace.auth_user(account["token"])
+        project = workspace.create_project(
+            user, {"name": "Site",
+                   "geojson": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}})
+        linked = workspace.set_project_legacy_id(user, project["id"], "abc123legacy")
+        self.assertEqual(linked["project_id"], "abc123legacy")
+        self.assertEqual(workspace.project(user, project["id"])["project_id"], "abc123legacy")
+        outsider = workspace.auth_user(
+            workspace.register("other@example.com", "password123", "Other", "Org2")["token"])
+        self.assertIsNone(workspace.set_project_legacy_id(outsider, project["id"], "zzz"))
+
     def test_api_keys_require_a_paid_plan(self):
         account = workspace.register("owner@example.com", "password123", "Owner", "Org")
         user = workspace.auth_user(account["token"])

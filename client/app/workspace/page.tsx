@@ -786,6 +786,25 @@ export default function WorkspacePage() {
   const needsReview = projects.filter((project) => project.review_status === 'needs_review').length;
   const watching = projects.filter((project) => project.watch?.enabled).length;
   const groups = groupPortfolios(projects);
+  async function openDashboard(project: WorkspaceProject) {
+    if (project.project_id) {
+      window.location.href = `/d/${project.project_id}`;
+      return;
+    }
+    try {
+      const response = await fetch(`${base}/v1/workspace/projects/${project.id}/open-dashboard`, {
+        method: 'POST', credentials: 'include',
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body?.dashboard_url) {
+        throw new Error(body?.detail || 'Could not open the dashboard.');
+      }
+      window.location.href = body.dashboard_url;
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not open the dashboard.');
+    }
+  }
+
   const visibleGroups = groups
     .map((group) => ({
       ...group,
@@ -1039,7 +1058,7 @@ export default function WorkspacePage() {
                     {project.review_status === 'needs_review' ? 'Review changes'
                       : !project.last_checked_at ? 'Read now' : 'Open reading'}
                   </Link>
-                  {project.project_id && <Link href={`/d/${project.project_id}`} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Dashboard</Link>}
+                  <button type="button" onClick={() => void openDashboard(project)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Dashboard</button>
                   <button type="button" onClick={() => void downloadManifest(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Manifest</button>
                 </div>
               </div>
