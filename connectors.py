@@ -3,8 +3,9 @@
 The pipeline is source-agnostic. Each connector knows how to authenticate,
 query and map its fields; everything after `features_to_observations` is the
 same enrich/evidence path. ArcGIS/Survey123 is first because it is the common
-collector in the Mara and dMRV workflows; EarthRanger and COPA follow the same
-interface.
+collector in the Mara and dMRV workflows; KoboToolbox and EarthRanger follow
+the same interface. ODK has no live fetcher: ODK exports arrive through the
+CSV/GeoJSON upload path in the field panel.
 """
 
 from __future__ import annotations
