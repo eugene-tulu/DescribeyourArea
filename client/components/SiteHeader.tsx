@@ -64,7 +64,7 @@ export function SiteHeader({ plan, signedIn = false, onSignOut }: SiteHeaderProp
                 href={entry.href}
                 target="_blank"
                 rel="noreferrer"
-                className="btn btn-ghost h-8 px-3 text-[0.8125rem]"
+                className="px-3 py-2 text-[0.8125rem] text-ink-2 transition hover:text-ink"
               >
                 {entry.label}
               </a>
@@ -72,7 +72,7 @@ export function SiteHeader({ plan, signedIn = false, onSignOut }: SiteHeaderProp
               <Link
                 key={entry.href}
                 href={entry.href}
-                className="btn btn-ghost h-8 px-3 text-[0.8125rem]"
+                className="px-3 py-2 text-[0.8125rem] text-ink-2 transition hover:text-ink"
                 aria-current={pathname === entry.href ? 'page' : undefined}
               >
                 {entry.label}
@@ -84,6 +84,9 @@ export function SiteHeader({ plan, signedIn = false, onSignOut }: SiteHeaderProp
               Sign out
             </button>
           ) : null}
+          {!signedIn && (
+            <Link href="/workspace" className="hidden px-2 py-2 text-[0.8125rem] text-ink-2 transition hover:text-ink sm:block">Sign in</Link>
+          )}
           <Button asChild size="sm" className="ml-1">
             <Link href="/app">Read an area</Link>
           </Button>
@@ -95,7 +98,7 @@ export function SiteHeader({ plan, signedIn = false, onSignOut }: SiteHeaderProp
           aria-expanded={open}
           aria-controls="site-menu"
           aria-label={open ? 'Close menu' : 'Open menu'}
-          className="btn btn-ghost ml-auto h-9 w-9 px-0 md:hidden"
+          className="btn btn-ghost nav-toggle ml-auto h-9 w-9 px-0 md:hidden"
         >
           {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
         </button>

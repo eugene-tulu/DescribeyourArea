@@ -7,14 +7,14 @@ const plans = [
   {
     name: 'Starter',
     price: '$500 / month',
-    note: 'One analyst or a small portfolio',
-    features: ['Up to 10 sites', 'Monthly readings and change', 'Branded evidence PDFs', 'Email alerts', '1 workspace seat'],
+    note: 'One site that has to hold up in the room',
+    features: ['Up to 10 sites, watched monthly', 'Change digests by email — including the all-clear', 'Evidence PDF, JSON, CSV and manifest', 'Field data enriched (Survey123, Kobo, ODK exports)', '1 workspace seat'],
   },
   {
     name: 'Professional',
     price: '$1,500 / month',
-    note: 'Consultancies and multi-site teams',
-    features: ['Up to 100 sites', 'Portfolios, comments and versions', 'Benchmarks and confidence grades', 'API access and partner evidence jobs', '5 seats'],
+    note: 'Portfolios that get compared, site by site',
+    features: ['Up to 100 sites, watched monthly', 'Portfolios, comments and versions', 'Benchmarks and confidence grades', 'API access and partner evidence jobs', '5 seats'],
     featured: true,
   },
   {
@@ -34,21 +34,23 @@ const included = [
 
 export default function PricingPage() {
   return (
-    <div className="min-h-screen bg-void text-ink">
+    <div className="theme-dossier min-h-screen bg-void text-ink">
       <SiteHeader />
 
       <main className="mx-auto max-w-[1250px] px-5 py-12 sm:px-8">
         <p className="label text-signal">Pricing</p>
         <h1 className="display display-lg mt-2 max-w-[18ch]">Evidence, not a map subscription.</h1>
         <p className="mt-4 max-w-[65ch] text-[1.0625rem] leading-relaxed text-ink-2">
-          Every plan produces the same thing: a sourced, repeatable reading of a site or a
-          portfolio, with the method and confidence attached. Reading one area stays free.
+          You are not paying for seats, storage or satellite pixels. You are paying for the
+          meeting not to go wrong: a baseline a reviewer can trace to its source, re-read
+          every month without anyone remembering, and delivered in a working day.
+          Reading one area stays free — that is the demonstration, not the product.
         </p>
 
         <div className="mt-8 grid gap-3 rounded-xl border border-signal/30 bg-signal/[0.06] p-4 sm:grid-cols-3 sm:p-5">
           <p className="flex items-start gap-2.5 text-sm leading-relaxed text-ink-2">
             <Clock aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
-            <span><span className="font-semibold text-ink">One working day.</span> The first pilot pack arrives inside one working day, or the pilot is free.</span>
+            <span><span className="font-semibold text-ink">Start with the pack, not the subscription.</span> One site, in one working day — or the pilot is free. Held up in your meeting? The pilot fee is credited to Starter.</span>
           </p>
           <p className="flex items-start gap-2.5 text-sm leading-relaxed text-ink-2">
             <FileText aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
@@ -79,7 +81,7 @@ export default function PricingPage() {
               </ul>
               <Button asChild variant={plan.featured ? 'default' : 'outline'} className="mt-6 w-full">
                 <Link href={plan.name === 'Enterprise' ? '/workspace' : '/app'}>
-                  {plan.name === 'Enterprise' ? 'Create a workspace' : 'Start a pilot'}
+                  {plan.name === 'Enterprise' ? 'Create a workspace' : 'Start the pilot'}
                 </Link>
               </Button>
             </section>

@@ -35,11 +35,11 @@ export function ConsentGate() {
       role="dialog"
       aria-label="Analytics consent"
       data-print-hide
-      className="fixed inset-x-4 bottom-4 z-[1200] sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-[24rem]"
+      className="fixed inset-x-3 bottom-3 z-[1200] sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-80"
     >
-      <div className="rounded-xl border border-rule bg-raised/95 p-4 leading-relaxed text-ink-2 shadow-2xl shadow-black/40 backdrop-blur-xl">
+      <div className="rounded-xl border border-rule bg-raised/95 p-3 leading-relaxed text-ink-2 shadow-xl shadow-black/25 backdrop-blur-xl">
         <p className="label text-signal">Analytics</p>
-        <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-ink-2">
+        <p className="mt-1.5 text-[0.75rem] leading-relaxed text-ink-2">
           We use privacy-preserving product analytics. Area geometry, map URLs and
           invitation tokens are never sent. You can decline without losing any feature.
         </p>

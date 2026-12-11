@@ -43,7 +43,7 @@ const steps = [
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-void text-ink">
+    <div className="theme-dossier min-h-screen bg-void text-ink">
       <SiteHeader />
 
       <main>
@@ -118,7 +118,7 @@ export default function HomePage() {
             </Link>
           </div>
           <p className="mt-4 px-1 text-[0.6875rem] uppercase tracking-[0.12em] text-ink-3">
-            Works with Survey123 · KoboToolbox · ODK · EarthRanger · ArcGIS · QGIS
+            Works with Survey123 · KoboToolbox · ODK exports · EarthRanger · ArcGIS · QGIS
           </p>
         </section>
 

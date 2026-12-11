@@ -100,6 +100,39 @@
 
 
 
+/* Dossier mode (Alabaster & Moss): the public face is a printed survey —
+   paper ground, ink text, one deep-green accent, ochre reserved for caveats.
+   Scoped by wrapper class so the dark bench (/app, signed-in workspace)
+   keeps its instrument theme untouched. */
+.theme-dossier {
+  --void: #F8F6F0;
+  --surface: #FFFFFF;
+  --raised: #FFFFFF;
+  --light: rgba(45, 90, 61, 0.06);
+  --light-strong: rgba(45, 90, 61, 0.09);
+  --line: #D8D2C0;
+  --line-2: #B8AF98;
+  --text: #1C2420;
+  --text-2: #4A5550;
+  --text-3: #55615B;
+  --signal: #2D5A3D;
+  --signal-dim: #2D5A3D;
+  --vigour: #3F6B00;
+  --deep: #2D5A3D;
+  --stressed: #9A5322;
+  --stressed-wash: #FDF3E7;
+  --bare: #B3402A;
+  --bare-wash: #FBE4DE;
+}
+.theme-dossier .btn-primary { color: #FFFFFF; }
+.theme-dossier .btn-primary:not(:disabled):hover {
+  background: color-mix(in srgb, var(--signal) 82%, black);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--signal) 16%, transparent);
+}
+@media (min-width: 768px) {
+  .nav-toggle { display: none !important; }
+}
+
 @theme inline {
   --color-paper: var(--paper);
   --radius-sm: 8px;

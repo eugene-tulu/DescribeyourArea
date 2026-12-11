@@ -366,7 +366,7 @@ export default function DashboardPage() {
   ].filter((stat) => stat.value !== '—' && !stat.value.startsWith('—'));
 
   return (
-    <div className="min-h-screen bg-void text-ink">
+    <div className="theme-dossier min-h-screen bg-void text-ink">
     <SiteHeader signedIn />
     <main className="mx-auto max-w-[1440px] px-5 py-8 sm:px-8">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-5">
