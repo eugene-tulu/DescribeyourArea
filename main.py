@@ -3450,6 +3450,42 @@ def _evidence_manifest(boundary, summary, *, datasets=None, window=None, extra=N
     return manifest
 
 
+@app.post("/v1/billing/checkout")
+def billing_checkout(payload: dict, authorization: Optional[str] = Header(None)):
+    import billing
+
+    user = _workspace_user(authorization)
+    if user.get("role") not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Only an organisation owner or admin can start billing.")
+    plan = str(payload.get("plan") or "").lower()
+    if plan not in ("starter", "professional"):
+        raise HTTPException(status_code=422, detail="Choose the Starter or Professional plan.")
+    base = (os.getenv("PUBLIC_APP_URL") or "https://geocontextualize.tech").rstrip("/")
+    try:
+        checkout = billing.create_checkout(
+            plan=plan, org_id=user["org"]["id"], email=user["email"],
+            success_url=f"{base}/workspace?billing=active")
+    except billing.BillingNotConfigured as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except billing.BillingError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"status": "ok", "checkout_url": checkout["checkout_url"]}
+
+
+@app.post("/v1/billing/webhook")
+async def billing_webhook(request: Request):
+    import billing
+
+    raw = await request.body()
+    if not billing.verify_webhook_signature(raw, request.headers.get("creem-signature")):
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
+    try:
+        payload = json.loads(raw.decode())
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=422, detail="Invalid webhook payload") from exc
+    return {"status": "ok", **billing.apply_event(payload)}
+
+
 @app.get("/v1/partner/evidence/{job_id}/manifest")
 async def partner_evidence_manifest(job_id: str,
                                     authorization: Optional[str] = Header(None)):

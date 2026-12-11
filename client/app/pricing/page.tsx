@@ -80,7 +80,7 @@ export default function PricingPage() {
                 ))}
               </ul>
               <Button asChild variant={plan.featured ? 'default' : 'outline'} className="mt-6 w-full">
-                <Link href={plan.name === 'Enterprise' ? '/workspace' : '/app'}>
+                <Link href={plan.name === 'Enterprise' ? '/workspace' : `/workspace?plan=${plan.name.toLowerCase()}`}>
                   {plan.name === 'Enterprise' ? 'Create a workspace' : 'Start the pilot'}
                 </Link>
               </Button>

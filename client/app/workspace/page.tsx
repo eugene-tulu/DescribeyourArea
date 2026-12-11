@@ -433,6 +433,7 @@ export default function WorkspacePage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [newKey, setNewKey] = useState<string | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
+  const billingAttempted = useRef(false);
 
   // Errors are shown in place and as a toast, so a rejected action is not a
   // silent one on a long page. The toast is the durable signal; the inline line
@@ -448,6 +449,33 @@ export default function WorkspacePage() {
     setSelectedId(id);
     document.getElementById(`site-card-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, []);
+
+  // Arriving from pricing with ?plan=starter|professional means: take the
+  // signed-in owner/admin straight to Creem checkout. The webhook, not this
+  // redirect, is what actually upgrades the plan.
+  useEffect(() => {
+    if (!user || billingAttempted.current) return;
+    const wanted = new URLSearchParams(window.location.search).get('plan');
+    if (!wanted || !['starter', 'professional'].includes(wanted)) return;
+    if (user.role !== 'owner' && user.role !== 'admin') return;
+    billingAttempted.current = true;
+    void (async () => {
+      try {
+        const response = await fetch(`${base}/v1/billing/checkout`, {
+          method: 'POST', credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ plan: wanted }),
+        });
+        const body = await response.json().catch(() => null);
+        if (!response.ok || !body?.checkout_url) {
+          throw new Error(body?.detail || 'Checkout could not start. Try again from the pricing page.');
+        }
+        window.location.href = body.checkout_url;
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : 'Checkout could not start. Try again from the pricing page.');
+      }
+    })();
+  }, [user, base]);
 
   // A returning user with changes waiting should land on the review queue,
   // not on the full list they have to filter themselves.

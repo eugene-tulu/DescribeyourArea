@@ -153,6 +153,51 @@ def _assert_active(user: dict[str, Any]) -> None:
             "This trial has ended. Contact GeoContextualize to continue adding sites and watches; your existing projects remain readable.")
 
 
+def org_id_for_email(email: str) -> Optional[str]:
+    data = _load()
+    for row in data["users"].values():
+        if row.get("email") == email:
+            return row.get("org_id")
+    return None
+
+
+def set_org_billing(org_id: str, *, plan: Optional[str] = None,
+                    trial_ends: Optional[str] = None,
+                    subscription_id: Optional[str] = None,
+                    customer_id: Optional[str] = None,
+                    billing_status: Optional[str] = None,
+                    event_id: Optional[str] = None) -> Optional[dict[str, Any]]:
+    """Apply a verified billing webhook to an organisation, idempotently.
+
+    Creem retries deliveries, so an event id already applied is a no-op.
+    ``trial_ends`` doubles as the paid-through date for paid plans; the
+    trial-expiry gate only reads it while the plan is ``trial``.
+    """
+    with _LOCK:
+        data = _load()
+        org = data["orgs"].get(org_id)
+        if not org:
+            return None
+        events = org.setdefault("billing_events", [])
+        if event_id and event_id in events:
+            return {"id": org["id"], "plan": org.get("plan")}
+        if event_id:
+            org["billing_events"] = [*events[-49:], event_id]
+        if plan:
+            org["plan"] = plan
+        if trial_ends is not None:
+            org["trial_ends"] = trial_ends
+        if subscription_id:
+            org["subscription_id"] = subscription_id
+        if customer_id:
+            org["customer_id"] = customer_id
+        if billing_status:
+            org["billing_status"] = billing_status
+        org["billing_updated_at"] = _now()
+        _save(data)
+        return {"id": org["id"], "plan": org.get("plan")}
+
+
 def _user_view(user: dict[str, Any], org: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": user["id"], "email": user["email"], "name": user.get("name"),
