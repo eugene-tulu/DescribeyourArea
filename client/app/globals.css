@@ -105,6 +105,7 @@
    Scoped by wrapper class so the dark bench (/app, signed-in workspace)
    keeps its instrument theme untouched. */
 .theme-dossier {
+  color-scheme: light;
   --void: #F8F6F0;
   --surface: #FFFFFF;
   --raised: #FFFFFF;
@@ -112,9 +113,15 @@
   --light-strong: rgba(45, 90, 61, 0.09);
   --line: #D8D2C0;
   --line-2: #B8AF98;
+  --rule: #D8D2C0;
   --text: #1C2420;
   --text-2: #4A5550;
   --text-3: #55615B;
+  --ink: #1C2420;
+  --ink-2: #4A5550;
+  --ink-3: #55615B;
+  --caution: #9A5322;
+  color: var(--text);
   --signal: #2D5A3D;
   --signal-dim: #2D5A3D;
   --vigour: #3F6B00;
