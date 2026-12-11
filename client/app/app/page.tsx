@@ -2928,19 +2928,6 @@ export default function Home() {
     URL.revokeObjectURL(url);
   }
 
-  // The server queues rainfall itself when a sync read lands not_computed.
-  // Poll that job from here so the reading completes in place (and the PDF,
-  // composed from artefacts, gains its rainfall module) without a manual reload.
-  const autoPolledRainfall = useRef<string | null>(null);
-  useEffect(() => {
-    const queued = (analysisSummary as any)?.rainfall?.queued;
-    const key = activeCacheKey;
-    if (!queued || !key || autoPolledRainfall.current === key) return;
-    autoPolledRainfall.current = key;
-    void pollSubmission(key, 'rainfall');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [analysisSummary, activeCacheKey]);
-
   // A link that reproduces this exact analysis, so a result can be sent to a
   // colleague instead of described. The area travels in the query string because
   // there is no account, no storage, and no id to point at.
