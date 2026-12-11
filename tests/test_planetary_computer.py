@@ -179,15 +179,19 @@ class RealLandcoverTests(unittest.TestCase):
         aoi = _bypass_sync_cap(MELAKO)
         assets = asyncio.run(_find_core_assets(aoi["bbox"], need_dem=False, need_landcover=True))
         full = compute_landcover_percentages(assets["landcover"], aoi["feature"])
-        partial = compute_landcover_percentages(assets["landcover"][:1], aoi["feature"])
         self.assertNotIn("error", full)
-        self.assertNotIn("error", partial)
         self.assertAlmostEqual(sum(full["classes"].values()), 100.0, delta=1.0)
-        self.assertGreater(
-            full["valid_pixel_count"],
-            partial["valid_pixel_count"],
-            "accumulating every tile must cover more of the AOI than the first tile alone",
-        )
+        # Accumulation semantics, independent of catalogue ordering: tiles that
+        # do not intersect the AOI contribute nothing (they error alone), and
+        # the combined count is exactly the sum of the productive tiles. The
+        # older form of this test assumed the first returned tile overlaps and
+        # that a second productive tile exists; against the live catalogue
+        # neither is guaranteed for this AOI.
+        singles = [compute_landcover_percentages([href], aoi["feature"])
+                   for href in assets["landcover"]]
+        expected = sum(r.get("valid_pixel_count") or 0 for r in singles)
+        self.assertGreater(expected, 0)
+        self.assertEqual(full["valid_pixel_count"], expected)
 
 
 @unittest.skipUnless(AVAILABLE, "Planetary Computer is unreachable")
@@ -309,6 +313,8 @@ class RealAdmissionTests(unittest.TestCase):
         self.assertIn("dem", assets)
         self.assertIn("landcover", assets)
         for name, hrefs in assets.items():
+            if name.startswith("_"):
+                continue  # internal metadata (e.g. _landcover_year), not tiles
             self.assertIsInstance(hrefs, list, f"{name} must be a list of tiles")
             self.assertTrue(all(isinstance(h, str) and h.startswith("http") for h in hrefs))
             self.assertLessEqual(len(hrefs), MAX_SOURCE_TILES)
@@ -364,7 +370,9 @@ class RealEndToEndTests(unittest.TestCase):
                 "/generate-context?datasets=dem,landcover", json={"geojson": small}
             )
         body = response.text
-        for marker in ("sig=", "skoid=", "blob.core.windows.net", "se=20"):
+        # The credential is the SAS query, not the hostname: catalogue hrefs
+        # are public blob URLs and the enrich path needs them client-side.
+        for marker in ("sig=", "skoid=", "se=20"):
             self.assertNotIn(
                 marker, body, f"response leaked an asset credential ({marker})"
             )
