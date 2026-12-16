@@ -84,15 +84,46 @@ def _purge_sessions(data: dict[str, Any]) -> None:
             data["sessions"].pop(key, None)
 
 
+class WorkspaceCorrupted(RuntimeError):
+    """Raised when the workspace file exists but cannot be trusted.
+
+    Never return an empty workspace for an unreadable file: a subsequent save
+    would otherwise persist an empty organisation/user/project store over real
+    data.
+    """
+
+
+def _quarantine(path: Path) -> Path:
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    target = path.with_name(f"{path.name}.corrupt-{stamp}")
+    os.replace(path, target)
+    return target
+
+
 def _load() -> dict[str, Any]:
     path = _path()
     if not path.exists():
         return _empty()
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
-        return value if isinstance(value, dict) else _empty()
-    except Exception:
-        return _empty()
+    except (OSError, json.JSONDecodeError) as exc:
+        try:
+            quarantined = _quarantine(path)
+        except OSError:
+            quarantined = None
+        raise WorkspaceCorrupted(
+            f"workspace data is unreadable at {path}; "
+            f"quarantined={quarantined}"
+        ) from exc
+    if not isinstance(value, dict):
+        try:
+            quarantined = _quarantine(path)
+        except OSError:
+            quarantined = None
+        raise WorkspaceCorrupted(
+            f"workspace data is not a JSON object at {path}; quarantined={quarantined}"
+        )
+    return value
 
 
 def _save(data: dict[str, Any]) -> None:
