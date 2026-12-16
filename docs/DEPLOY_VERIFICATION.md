@@ -69,6 +69,15 @@ recreated; frontend and worker were not changed.
   200, `/api/questions` is 404, health is 200. Backup `state-20261216T191933Z.tar.gz`
   and restore drill passed (6/6/120, 309 cache files).
 
+## Brave click-through (2026-12-16)
+
+- Launched Brave 158.1.100.59 via Playwright, opened `/app`, uploaded a 61 km²
+  polygon, ran a reading, dismissed the analytics consent, clicked **Preview pack**,
+  and verified the dialog showed site/window/datasets/contents and the PDF/manifest
+  actions. **Close** closed the dialog.
+- One unrelated console error: a Cloudflare Insights beacon blocked by CSP.
+  The modal itself worked.
+
 ## Pack preview modal (2026-12-16)
 
 - Added `PackPreview` in `client/app/app/page.tsx`, a “Preview pack” action in
