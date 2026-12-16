@@ -17,7 +17,7 @@ class LeadTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_a_lead_is_saved_once_and_can_return(self):
-        first = leads.add("Buyer@Example.com", "Example Co", source="playbook")
+        first = leads.add("Buyer@Example.com", "Example Co", source="checklist")
         second = leads.add("buyer@example.com", "Example Co", source="pilot")
         self.assertEqual(first["email"], "buyer@example.com")
         self.assertEqual(first["id"], second["id"])

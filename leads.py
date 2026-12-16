@@ -1,4 +1,4 @@
-"""Lead capture for the playbook and pilot requests.
+"""Lead capture for the reviewer checklist and pilot requests.
 
 File-backed for the same reason as projects: one small JSON store, atomic writes,
 and no dependency on a CRM before the sales motion is understood. A real CRM
@@ -72,7 +72,7 @@ def _save(rows: list[dict[str, Any]]) -> None:
 
 
 def add(email: str, company: Optional[str] = None, role: Optional[str] = None,
-        use_case: Optional[str] = None, source: str = "playbook") -> dict[str, Any]:
+        use_case: Optional[str] = None, source: str = "checklist") -> dict[str, Any]:
     email = (email or "").strip().lower()
     if not _valid_email(email):
         raise ValueError("Enter a valid email address.")

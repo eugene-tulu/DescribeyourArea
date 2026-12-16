@@ -3623,7 +3623,7 @@ class LeadRequest(BaseModel):
     company: Optional[str] = None
     role: Optional[str] = None
     use_case: Optional[str] = None
-    source: str = "playbook"
+    source: str = "checklist"
 
 
 @app.post("/v1/aoi/quality")
@@ -3646,7 +3646,7 @@ async def capture_lead(payload: LeadRequest, http_request: Request = None):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
         "status": "ok",
-        "download_url": "/lead-magnet/portfolio-land-evidence-playbook.pdf",
+        "download_url": "/lead-magnet/reviewer-baseline-checklist.pdf",
         "lead_id": lead["id"],
     }
 

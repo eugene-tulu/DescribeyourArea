@@ -850,7 +850,10 @@ class ProductSpineContractTests(unittest.TestCase):
         self.assertNotIn("Book a demo", page)
 
     def test_pricing_and_workspace_surfaces_exist(self):
+        magnet = (CLIENT_ROOT / "components" / "LeadMagnetCard.tsx").read_text(encoding="utf-8")
         self.assertTrue((CLIENT_ROOT / "app" / "pricing" / "page.tsx").exists())
         self.assertTrue((CLIENT_ROOT / "app" / "workspace" / "page.tsx").exists())
-        self.assertTrue((CLIENT_ROOT / "public" / "lead-magnet" / "portfolio-land-evidence-playbook.pdf").exists())
+        self.assertTrue((CLIENT_ROOT / "public" / "lead-magnet" / "reviewer-baseline-checklist.pdf").exists())
+        self.assertIn("Reviewer", magnet)
+        self.assertIn("Baseline Checklist", magnet)
         self.assertTrue((CLIENT_ROOT / "public" / "lead-magnet" / "sample-portfolio.geojson").exists())
