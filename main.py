@@ -5230,7 +5230,6 @@ async def tile_png_sync_ndvi(sync_key: str, z: int, x: int, y: int,
     The path is derived from the key, never from client input.
     """
     _validate_tile_index(z, x, y)
-    _validate_year(year)
     if not re.fullmatch(r"[0-9a-f]{32}", sync_key or ""):
         raise HTTPException(status_code=422, detail="sync key must be 32 hex characters")
     path = f"/app/.rainfall-cache/tiles/sync/{sync_key}/ndvi.tif"
