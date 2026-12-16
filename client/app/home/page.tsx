@@ -187,6 +187,48 @@ export default function HomePage() {
           </div>
         </section>
 
+        <section className="mx-auto max-w-[1280px] px-5 pb-4 sm:px-8">
+          <div className="rounded-2xl border border-signal/30 bg-signal/[0.06] p-5 sm:p-6">
+            <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
+              <div>
+                <p className="label text-signal">Field data is part of the baseline</p>
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+                  Bring your observations. Leave with evidence.
+                </h2>
+                <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-ink-2">
+                  Upload Survey123, Kobo, ODK, CSV/GeoJSON/XLSX — or connect ArcGIS/EarthRanger.
+                  Each point is joined to this area&apos;s elevation, land cover, NDVI and rainfall,
+                  with flags for gaps. It is not a separate table: it is the same evidence a reviewer
+                  follows in the pack.
+                </p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <span className="rounded-full border border-rule bg-void/50 px-2.5 py-1 text-[0.6875rem] text-ink-2">Survey123 / ArcGIS</span>
+                  <span className="rounded-full border border-rule bg-void/50 px-2.5 py-1 text-[0.6875rem] text-ink-2">KoboToolbox</span>
+                  <span className="rounded-full border border-rule bg-void/50 px-2.5 py-1 text-[0.6875rem] text-ink-2">EarthRanger</span>
+                  <span className="rounded-full border border-rule bg-void/50 px-2.5 py-1 text-[0.6875rem] text-ink-2">CSV / GeoJSON / XLSX</span>
+                </div>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <div className="rounded-xl border border-rule bg-void/50 p-3">
+                  <p className="text-[0.625rem] uppercase tracking-[0.12em] text-ink-3">In</p>
+                  <p className="mt-1 text-[0.8125rem] font-medium text-ink">Observations</p>
+                  <p className="mt-1 text-[0.6875rem] leading-relaxed text-ink-3">Points, GPS, date, type, notes, observer.</p>
+                </div>
+                <div className="rounded-xl border border-rule bg-void/50 p-3">
+                  <p className="text-[0.625rem] uppercase tracking-[0.12em] text-ink-3">Enriched</p>
+                  <p className="mt-1 text-[0.8125rem] font-medium text-ink">Evidence</p>
+                  <p className="mt-1 text-[0.6875rem] leading-relaxed text-ink-3">Elevation, land cover, NDVI, rainfall, flags.</p>
+                </div>
+                <div className="rounded-xl border border-rule bg-void/50 p-3">
+                  <p className="text-[0.625rem] uppercase tracking-[0.12em] text-ink-3">Out</p>
+                  <p className="mt-1 text-[0.8125rem] font-medium text-ink">Pack</p>
+                  <p className="mt-1 text-[0.6875rem] leading-relaxed text-ink-3">Map, table, CSV/GeoJSON, manifest.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8">
           <div className="grid gap-6 lg:grid-cols-3">
             <article className="rounded-xl border border-rule bg-surface p-5">
@@ -203,11 +245,12 @@ export default function HomePage() {
               <ShieldCheck aria-hidden className="h-5 w-5 text-signal" />
               <h2 className="mt-3 text-lg font-semibold">Pilot, from $500 / month</h2>
               <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
-                A readable evidence pack for the site in front of you, in one working
-                day — or the pilot is free. Cancel if the pack is not usable.
+                  A readable evidence pack for the site in front of you, in one working
+                day. Fixed scope; if it isn&apos;t usable for your reviewer, we remedy it or
+                refund per agreement.
               </p>
               <Button asChild size="sm" className="mt-4">
-                <Link href="/pricing">See the pilot</Link>
+                <Link href="/pricing">See the paid pilot</Link>
               </Button>
             </article>
             <article className="rounded-xl border border-rule bg-surface p-5">

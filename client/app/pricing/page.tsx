@@ -50,7 +50,7 @@ export default function PricingPage() {
         <div className="mt-8 grid gap-3 rounded-xl border border-signal/30 bg-signal/[0.06] p-4 sm:grid-cols-3 sm:p-5">
           <p className="flex items-start gap-2.5 text-sm leading-relaxed text-ink-2">
             <Clock aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
-            <span><span className="font-semibold text-ink">Start with the pack, not the subscription.</span> One site, in one working day — or the pilot is free. Held up in your meeting? The pilot fee is credited to Starter.</span>
+            <span><span className="font-semibold text-ink">Start with the pack, not the subscription.</span> One site, in one working day. Fixed scope; if it isn’t usable for your reviewer, we remedy it or refund per agreement.</span>
           </p>
           <p className="flex items-start gap-2.5 text-sm leading-relaxed text-ink-2">
             <FileText aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
@@ -81,12 +81,51 @@ export default function PricingPage() {
               </ul>
               <Button asChild variant={plan.featured ? 'default' : 'outline'} className="mt-6 w-full">
                 <Link href={plan.name === 'Enterprise' ? '/workspace' : `/workspace?plan=${plan.name.toLowerCase()}`}>
-                  {plan.name === 'Enterprise' ? 'Create a workspace' : 'Start the pilot'}
+                  {plan.name === 'Enterprise' ? 'Create a workspace' : 'Start a paid pilot'}
                 </Link>
               </Button>
             </section>
           ))}
         </div>
+
+        <section className="mt-12 rounded-2xl border border-signal/30 bg-signal/[0.06] p-5 sm:p-6">
+          <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
+            <div>
+              <p className="label text-signal">Field data is part of the baseline</p>
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+                Bring observations. Leave with evidence.
+              </h2>
+              <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-ink-2">
+                Upload Survey123, Kobo, ODK, CSV/GeoJSON/XLSX — or connect ArcGIS/EarthRanger.
+                Each point is joined to this area&apos;s elevation, land cover, NDVI and rainfall,
+                with flags for gaps. This is the same evidence used in the pack, not a separate table.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <span className="rounded-full border border-rule bg-void/50 px-2.5 py-1 text-[0.6875rem] text-ink-2">Survey123 / ArcGIS</span>
+                <span className="rounded-full border border-rule bg-void/50 px-2.5 py-1 text-[0.6875rem] text-ink-2">KoboToolbox</span>
+                <span className="rounded-full border border-rule bg-void/50 px-2.5 py-1 text-[0.6875rem] text-ink-2">EarthRanger</span>
+                <span className="rounded-full border border-rule bg-void/50 px-2.5 py-1 text-[0.6875rem] text-ink-2">CSV / GeoJSON / XLSX</span>
+              </div>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <div className="rounded-xl border border-rule bg-void/50 p-3">
+                <p className="text-[0.625rem] uppercase tracking-[0.12em] text-ink-3">In</p>
+                <p className="mt-1 text-[0.8125rem] font-medium text-ink">Observations</p>
+                <p className="mt-1 text-[0.6875rem] leading-relaxed text-ink-3">Points, GPS, date, type, notes, observer.</p>
+              </div>
+              <div className="rounded-xl border border-rule bg-void/50 p-3">
+                <p className="text-[0.625rem] uppercase tracking-[0.12em] text-ink-3">Enriched</p>
+                <p className="mt-1 text-[0.8125rem] font-medium text-ink">Evidence</p>
+                <p className="mt-1 text-[0.6875rem] leading-relaxed text-ink-3">Elevation, land cover, NDVI, rainfall, flags.</p>
+              </div>
+              <div className="rounded-xl border border-rule bg-void/50 p-3">
+                <p className="text-[0.625rem] uppercase tracking-[0.12em] text-ink-3">Out</p>
+                <p className="mt-1 text-[0.8125rem] font-medium text-ink">Pack</p>
+                <p className="mt-1 text-[0.6875rem] leading-relaxed text-ink-3">Map, table, CSV/GeoJSON, manifest.</p>
+              </div>
+            </div>
+          </div>
+        </section>
 
         <section className="mt-12 grid gap-4 border-t border-rule pt-8 sm:grid-cols-2 lg:grid-cols-4">
           {included.map(([title, copy]) => (
@@ -102,7 +141,8 @@ export default function PricingPage() {
             <p className="label text-ink-3">What is included</p>
             <p className="mt-2 text-sm leading-relaxed text-ink-2">
               Portfolio setup, boundary checks, evidence reads, change analysis, benchmarks,
-              confidence grades, branded reports and an audit manifest.
+              confidence grades, field-data enrichment and connector ingest, branded reports
+              and an audit manifest.
             </p>
           </div>
           <div>
@@ -149,7 +189,7 @@ export default function PricingPage() {
                   ['Partner evidence API (async jobs + manifest)', '—', 'Yes', 'Yes'],
                   ['Role-based access', '—', 'Yes', 'Yes'],
                   ['Audit trail (versions, owners, manifests)', '—', 'Yes', 'Yes'],
-                  ['Field-data enrichment (Survey123, Kobo, ODK, CSV)', 'Yes', 'Yes', 'Yes'],
+                  ['Field-data enrichment (Survey123, Kobo, ODK, CSV, ArcGIS/EarthRanger)', 'Yes', 'Yes', 'Yes'],
                 ].map(([label, starter, pro, ent]) => (
                   <tr key={label}>
                     <td className="px-4 py-3 text-ink-2">{label}</td>
@@ -170,8 +210,8 @@ export default function PricingPage() {
           <div>
             <h3 className="font-semibold">How does the pilot work?</h3>
             <p className="mt-2 text-sm leading-relaxed text-ink-2">
-              Send a boundary and the first pack arrives within one working day. If it is not
-              usable for your reviewer, the pilot is free.
+              Send a boundary and the first pack arrives within one working day. Fixed scope;
+              if it is not usable for your reviewer, we remedy it or refund per agreement.
             </p>
           </div>
           <div>

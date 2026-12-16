@@ -181,17 +181,17 @@ export function FieldDataPanel({
   const enriched = rows;
 
   return (
-    <section data-print-hide className="mt-6 rounded-xl border border-rule bg-raised/40 p-4 sm:p-5">
+    <section id="field-data" data-print-hide className="mt-6 rounded-xl border border-rule bg-raised/40 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h4 className="text-base font-semibold text-ink">Field data</h4>
+          <h4 className="text-base font-semibold text-ink">Field data → evidence</h4>
           <p className="mt-1 max-w-[70ch] text-sm leading-relaxed text-ink-2">
-            Upload observations from Survey123, Kobo, ODK or a CSV/GeoJSON. They are enriched
-            with this area’s elevation, land cover, NDVI and rainfall, then shown on the map
-            and in the table.
+            Upload observations from Survey123, Kobo, ODK, CSV/GeoJSON/XLSX — or connect ArcGIS/EarthRanger
+            below. Each point is joined to this area&apos;s elevation, land cover, NDVI and rainfall,
+            with flags for gaps. This is the same evidence used in the pack, not a separate table.
           </p>
         </div>
-        <span className="label whitespace-nowrap">{rows.length} observations</span>
+        <span className="label whitespace-nowrap">Core to the pack · {rows.length} observations</span>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -373,7 +373,8 @@ export function FieldDataPanel({
         <p className="mt-2 text-[0.75rem] leading-relaxed text-ink-3">
           The connector fetches points inside the current AOI and normalises them into the
           same record as an upload. Per-point elevation and land cover are sampled on the
-          backend; NDVI and rainfall come from the AOI evidence.
+          backend; NDVI and rainfall come from the AOI evidence. The enriched record is the
+          one exported and reviewed.
         </p>
       </details>
 
@@ -386,7 +387,8 @@ export function FieldDataPanel({
 
       {rows.length === 0 ? (
         <p className="mt-4 text-sm text-ink-3">
-          No observations yet. Upload a file; the points appear on the map and the table below.
+          No observations yet. Upload or connect a source; the points appear on the map and the
+          table below, enriched with the area evidence.
         </p>
       ) : (
         <div className="mt-4 max-h-80 overflow-auto rounded-lg border border-rule">
