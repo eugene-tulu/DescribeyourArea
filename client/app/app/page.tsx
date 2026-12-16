@@ -881,6 +881,133 @@ function ReadingActions({
   );
 }
 
+const PACK_DATASET_LABELS: Record<string, string> = {
+  dem: 'Elevation',
+  landcover: 'Land cover',
+  landcover_history: 'Land-cover history',
+  ndvi: 'Vegetation (NDVI)',
+  rainfall: 'Rainfall',
+};
+
+function PackPreview({
+  open,
+  onClose,
+  location,
+  windowLabel,
+  datasets,
+  reportUrl,
+  onManifest,
+}: {
+  open: boolean;
+  onClose: () => void;
+  location: string;
+  windowLabel: string | null;
+  datasets: string[];
+  reportUrl?: string;
+  onManifest: () => void;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+  const labels = datasets.map((id) => PACK_DATASET_LABELS[id] || id).join(' · ');
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-void/70 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pack-preview-title"
+      data-print-hide
+    >
+      <button
+        type="button"
+        className="absolute inset-0 cursor-default"
+        onClick={onClose}
+        aria-label="Close pack preview"
+        tabIndex={-1}
+      />
+      <div className="relative max-h-[85vh] w-full max-w-2xl overflow-auto rounded-2xl border border-rule bg-surface p-5 shadow-2xl sm:p-6">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="label text-signal">Pack preview</p>
+            <h2 id="pack-preview-title" className="mt-1 text-xl font-semibold tracking-tight">
+              What the reviewer receives
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-rule text-ink-2 transition-colors hover:bg-surface hover:text-ink"
+            aria-label="Close pack preview"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          <div className="rounded-xl border border-rule bg-raised/40 p-3">
+            <p className="text-[0.625rem] uppercase tracking-[0.12em] text-ink-3">Site</p>
+            <p className="mt-1 text-sm text-ink">{location || '—'}</p>
+          </div>
+          <div className="rounded-xl border border-rule bg-raised/40 p-3">
+            <p className="text-[0.625rem] uppercase tracking-[0.12em] text-ink-3">Window</p>
+            <p className="mt-1 text-sm text-ink">{windowLabel || '—'}</p>
+          </div>
+          <div className="rounded-xl border border-rule bg-raised/40 p-3">
+            <p className="text-[0.625rem] uppercase tracking-[0.12em] text-ink-3">Datasets</p>
+            <p className="mt-1 text-sm text-ink">{labels || '—'}</p>
+          </div>
+          <div className="rounded-xl border border-rule bg-raised/40 p-3">
+            <p className="text-[0.625rem] uppercase tracking-[0.12em] text-ink-3">Evidence</p>
+            <p className="mt-1 text-sm text-ink">Source, date, method, confidence, caveats</p>
+          </div>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-rule bg-raised/40 p-4">
+          <p className="label text-ink-3">Contents</p>
+          <ul className="mt-2 space-y-1.5 text-sm leading-relaxed text-ink-2">
+            <li>PDF dossier with findings, measures, provenance and limitations.</li>
+            <li>JSON and CSV for machines, tables and follow-up.</li>
+            <li>Evidence manifest: sources, dates, methods, processing versions.</li>
+            <li>Tiles where the reading produced them.</li>
+            <li>Field observations, if attached, with enrichment and flags.</li>
+          </ul>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-caution/30 bg-caution/10 p-4 text-sm leading-relaxed text-caution">
+          <p className="font-medium text-ink">What it is not</p>
+          <p className="mt-1">
+            Certification, legal advice, field verification, or a compliance verdict.
+            Missing sources are shown as queued/limited; confidence and caveats are
+            part of the pack.
+          </p>
+        </div>
+
+        <div className="mt-5 flex flex-wrap gap-2">
+          {reportUrl && (
+            <a href={reportUrl} target="_blank" rel="noreferrer" className="btn btn-primary h-9 px-4 text-sm font-semibold">
+              Download report (PDF)
+            </a>
+          )}
+          <button type="button" onClick={onManifest} className="btn btn-ghost h-9 px-4 text-sm font-semibold">
+            Download manifest
+          </button>
+          <button type="button" onClick={onClose} className="btn btn-ghost h-9 px-4 text-sm font-semibold">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* The per-source detail, behind one disclosure.
 
    The page used to stack the reading, four source cards and the measures into
@@ -1841,6 +1968,7 @@ export default function Home() {
   // The cache key the backend reported for this analysis, so a submission state
   // can be matched to the area that produced it and the map can request tiles.
   const [activeCacheKey, setActiveCacheKey] = useState<string | null>(null);
+  const [packPreviewOpen, setPackPreviewOpen] = useState(false);
   // A synchronous read has no artefact, but the worker wrote its NDVI composite
   // under the geometry hash; this key addresses that tile route.
   const syncKey = (analysisSummary?.ndvi as { sync_key?: string } | null | undefined)?.sync_key
@@ -4203,6 +4331,9 @@ export default function Home() {
                   </div>
                   {analysisSummary && resultPhase === 'success' && (
                     <div data-print-hide className="flex flex-wrap items-center gap-2">
+                      <Button variant="outline" size="sm" onClick={() => setPackPreviewOpen(true)}>
+                        <FileText className="h-4 w-4" /> Preview pack
+                      </Button>
                       {activeCacheKey && (
                         <Button asChild size="sm" className="font-semibold">
                           <a
@@ -4486,6 +4617,25 @@ export default function Home() {
                               </div>
                             </section>
                           )}
+                          <section className="mb-7 rounded-xl border border-signal/30 bg-signal/[0.05] p-4">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div>
+                                <p className="label text-signal">Field data → evidence</p>
+                                <p className="mt-1 max-w-[72ch] text-sm leading-relaxed text-ink-2">
+                                  Upload observations or connect a source; each point is enriched with this
+                                  area&apos;s elevation, land cover, NDVI and rainfall, with flags for gaps.
+                                  It is the same evidence used in the pack.
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => document.getElementById('field-data')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                className="btn btn-ghost h-9 px-3 text-sm font-semibold"
+                              >
+                                Add field data
+                              </button>
+                            </div>
+                          </section>
                           {areaAlerts?.status === 'ok' && (
                             <section className="mb-7 rounded-xl border border-rule bg-surface/60 p-4">
                               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -4695,6 +4845,16 @@ export default function Home() {
 
         </section>
       </main>
+
+      <PackPreview
+        open={packPreviewOpen}
+        onClose={() => setPackPreviewOpen(false)}
+        location={analysisSummary ? locationLabel(analysisSummary) : ''}
+        windowLabel={resultWindowLabel}
+        datasets={selectedDatasets}
+        reportUrl={activeCacheKey ? `${(process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '')}/v1/report/${activeCacheKey}.pdf?window_start=${encodeURIComponent(startDate)}&window_end=${encodeURIComponent(endDate)}&product=${encodeURIComponent(rainProduct)}` : undefined}
+        onManifest={() => void downloadManifest()}
+      />
 
       {/* Not hidden in print. The four sources are the provenance for every
           number below, which is exactly what belongs on the foot of a printed
