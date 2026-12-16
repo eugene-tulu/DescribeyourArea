@@ -175,10 +175,6 @@ MAX_LOOKUP_VERTICES = _env_int("MAX_LOOKUP_VERTICES", 200_000)
 # repeated name must be collapsed and the count bounded rather than turning a
 # single request into thousands of file reads.
 MAX_CONTEXT_INDICATORS = _env_int("MAX_CONTEXT_INDICATORS", 16)
-# One compare request is a table, not a country. Twenty areas is the documented
-# use; fifty leaves room for a district roll-up without letting a single POST
-# turn into thousands of resolver calls and raster plans.
-MAX_COMPARE_AREAS = _env_int("MAX_COMPARE_AREAS", 50)
 
 # Area budgets, in square kilometres of *bounding box* rather than polygon area,
 # so an irregular outline is penalised by its own rectangle. Derived from
