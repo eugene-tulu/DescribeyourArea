@@ -1,43 +1,29 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Download, Leaf, MapPin, ShieldAlert, Upload, Users } from 'lucide-react';
 import { SiteHeader } from '@/components/SiteHeader';
+import { PortfolioRanking } from '@/components/PortfolioRanking';
+import { SiteGlyph } from '@/components/SiteGlyph';
+import { SparkBars, StackedBar } from '@/components/MiniCharts';
 import { useToast } from '@/hooks/use-toast';
+import {
+  areaOfProject, landcoverSegments, readinessOf, siteMetrics,
+  type PortfolioFeature as Feature, type WorkspaceProject,
+} from '@/lib/portfolio';
+
+const PortfolioMap = dynamic(() => import('@/components/PortfolioMap'), {
+  ssr: false,
+  loading: () => <div className="h-full min-h-[380px] w-full animate-pulse bg-surface" />,
+});
 
 interface WorkspaceUser {
   id: string; email: string; name?: string | null; role: string;
   org: { id: string; name: string; plan: string; trial_ends?: string | null;
          limits?: { seats: number | null; sites: number | null } | null; trial_expired?: boolean };
-}
-
-interface Feature {
-  type: 'Feature';
-  properties?: Record<string, unknown>;
-  geometry: unknown;
-}
-
-interface WorkspaceProject {
-  id: string; name: string; portfolio: string; status: string;
-  version: number; updated_at: string; created_at: string; owner: string;
-  geojson: { type?: string; geometry?: unknown; coordinates?: unknown; features?: Feature[] };
-  window_start?: string | null; window_end?: string | null;
-  watch?: { enabled?: boolean; email?: string; rules?: string };
-  comments?: Array<{ id: string; text: string; by: string; at: string }>;
-  project_id?: string | null; cache_key?: string | null;
-  versions?: Array<{ version: number; at: string; event: string; by: string }>;
-  review_status?: string | null;
-  exception_reason?: string | null;
-  quality?: { valid?: boolean; reasons?: string[]; overlaps?: unknown[] } | null;
-  refresh_status?: string | null; refresh_error?: string | null;
-  last_checked_at?: string | null; next_check_at?: string | null;
-  last_digest?: string[] | null;
-  last_summary?: Record<string, unknown> | null;
-  field_file_name?: string | null;
-  field_count?: number | null;
-  product?: string | null;
 }
 
 interface Member { id: string; email: string; name?: string | null; role: string }
@@ -70,295 +56,12 @@ function formatArea(km2: number | null | undefined): string {
  * row that carries a server-computed bbox area wins because it was measured on
  * the equal-area grid.
  */
-const EARTH_RADIUS_KM = 6371.0088;
-
-/** Geodesic ring area, not the bounding box and not a trusted property.
- *
- * QGIS and GeoJSON.io both write an ``Area`` that is often stale or in the
- * wrong units; a mining portfolio carried the same 670,264 m2 for every one of
- * its twenty sites. The ring itself is the source of truth. This is the
- * standard spherical-excess formula, accurate to a fraction of a percent at
- * conservancy scale.
- */
-function ringAreaKm2(ring: Array<[number, number]>): number {
-  if (!Array.isArray(ring) || ring.length < 3) return 0;
-  let total = 0;
-  for (let index = 0; index < ring.length; index += 1) {
-    const [lon1, lat1] = ring[index];
-    const [lon2, lat2] = ring[(index + 1) % ring.length];
-    const a = (lon2 - lon1) * Math.PI / 180;
-    const b = Math.sin(lat1 * Math.PI / 180) + Math.sin(lat2 * Math.PI / 180);
-    total += a * b;
-  }
-  return Math.abs(total * EARTH_RADIUS_KM * EARTH_RADIUS_KM / 2);
-}
-
-function geometryAreaKm2(geometry: unknown): number | null {
-  const shape = geometry as { type?: string; coordinates?: unknown } | null;
-  if (!shape?.coordinates) return null;
-  if (shape.type === "Polygon") {
-    const rings = shape.coordinates as Array<Array<[number, number]>>;
-    if (!Array.isArray(rings) || rings.length === 0) return null;
-    return rings.slice(1).reduce((area, hole) => area - ringAreaKm2(hole), ringAreaKm2(rings[0]));
-  }
-  if (shape.type === "MultiPolygon") {
-    const polygons = shape.coordinates as Array<Array<Array<[number, number]>>>;
-    if (!Array.isArray(polygons)) return null;
-    return polygons.reduce((total, rings) => {
-      if (!Array.isArray(rings) || rings.length === 0) return total;
-      return total + rings.slice(1).reduce((area, hole) => area - ringAreaKm2(hole), ringAreaKm2(rings[0]));
-    }, 0);
-  }
-  return null;
-}
-
-function featureAreaKm2(feature: Feature): number | null {
-  return geometryAreaKm2(feature?.geometry);
-}
-
 function projectAreaKm2(project: WorkspaceProject): number | null {
-  // The polygon itself is the truth. The bounding-box area is only a fallback
-  // for rows whose outline was not retained: a portfolio of scattered parcels
-  // has a bbox many times its real extent, and a row of twenty mines in one
-  // bbox was being counted as the full rectangle.
-  const geojson = project.geojson;
-  const features: Feature[] = geojson?.features?.length
-    ? geojson.features
-    : geojson?.geometry
-      ? [geojson as Feature]
-      : [];
-  let total = 0;
-  let known = false;
-  for (const feature of features) {
-    const area = featureAreaKm2(feature);
-    if (area != null) { total += area; known = true; }
-  }
-  if (known) return total;
-  const analysis = (project.last_summary?.analysis || {}) as Record<string, unknown>;
-  const bboxArea = Number(analysis.bbox_area_km2);
-  if (Number.isFinite(bboxArea) && bboxArea > 0) return bboxArea;
-  const properties = ((project.geojson as Record<string, unknown>)?.properties || {}) as Record<string, unknown>;
-  const squareMetres = Number(properties.Area ?? properties.area_m2 ?? properties.AREA);
-  if (Number.isFinite(squareMetres) && squareMetres > 0) return squareMetres / 1_000_000;
-  const squareKilometres = Number(properties.area_km2 ?? properties.Area_km2);
-  if (Number.isFinite(squareKilometres) && squareKilometres > 0) return squareKilometres;
-  return null;
+  return areaOfProject(project);
 }
 
 function siteCount(project: WorkspaceProject): number {
   return project.geojson?.features?.length || 1;
-}
-
-const EVIDENCE_SOURCES = ['dem', 'landcover', 'ndvi', 'rainfall', 'landcover_history'] as const;
-
-function evidenceReady(project: WorkspaceProject): number {
-  const summary = project.last_summary as Record<string, unknown> | null | undefined;
-  if (!summary) return 0;
-  return EVIDENCE_SOURCES.filter((key) => {
-    const product = summary[key];
-    return !!(product && typeof product === 'object' && (product as Record<string, unknown>).status === 'ok');
-  }).length;
-}
-
-function EvidenceBar({ project }: { project: WorkspaceProject }) {
-  const ready = evidenceReady(project);
-  const missing = EVIDENCE_SOURCES.length - ready;
-  const tone = missing === 0 ? 'bg-signal' : ready === 0 ? 'bg-caution' : 'bg-caution/60';
-  return (
-    <div className="mt-2 flex items-center gap-2" title={`${ready} of ${EVIDENCE_SOURCES.length} sources have results`}>
-      <span aria-hidden className="flex h-1.5 w-24 overflow-hidden rounded-full bg-rule/60">
-        <span className={`h-full ${tone}`} style={{ width: `${(ready / EVIDENCE_SOURCES.length) * 100}%` }} />
-      </span>
-      <span className="fig text-[0.625rem] text-ink-3">{ready}/{EVIDENCE_SOURCES.length} sources</span>
-    </div>
-  );
-}
-
-type Ring = Array<[number, number]>;
-
-function geometryPolygons(geometry: unknown): Ring[][] {
-  const shape = geometry as { type?: string; coordinates?: unknown } | null;
-  if (!shape) return [];
-  if (shape.type === "FeatureCollection") {
-    try {
-      const features = (shape as { features?: Feature[] }).features || [];
-      return features.flatMap((feature) => geometryPolygons(feature.geometry));
-    } catch {
-      return [];
-    }
-  }
-  if (shape.type === "Feature") {
-    return geometryPolygons((shape as { geometry?: unknown }).geometry);
-  }
-  if (!shape.coordinates) return [];
-  if (shape.type === "Polygon") {
-    const rings = shape.coordinates as Ring[];
-    return Array.isArray(rings) && rings.length ? [rings] : [];
-  }
-  if (shape.type === "MultiPolygon") {
-    const polygons = shape.coordinates as Ring[][];
-    return Array.isArray(polygons) ? polygons.filter((rings) => rings?.length) : [];
-  }
-  return [];
-}
-
-/** A footprint of every boundary in the workspace, drawn as plain SVG.
- *
- * This is the one thing a portfolio owner wants before reading any card: where
- * the sites actually are, and which of them are waiting on them. It is an SVG
- * rather than a map so it renders in the first paint, needs no WebGL, and
- * cannot become a second place where tile URLs leak.
- */
-function PortfolioFootprint({ projects, selectedId, onSelect }: {
-  projects: WorkspaceProject[]; selectedId?: string | null;
-  onSelect?: (id: string) => void;
-}) {
-  const shapes = projects.flatMap((project) => {
-    const polygons = geometryPolygons(project.geojson);
-    return polygons.map((rings) => ({ rings, project }));
-  });
-  if (shapes.length === 0) {
-    return (
-      <div className="flex h-[190px] items-center justify-center rounded-xl border border-dashed border-rule bg-void/40">
-        <p className="max-w-[16rem] text-center text-[0.75rem] leading-relaxed text-ink-3">
-          Your sites will appear here once you add a boundary. One outline is enough to start.
-        </p>
-      </div>
-    );
-  }
-  let minLon = Infinity, minLat = Infinity, maxLon = -Infinity, maxLat = -Infinity;
-  for (const { rings } of shapes) {
-    for (const ring of rings) {
-      for (const [lon, lat] of ring) {
-        if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
-        minLon = Math.min(minLon, lon); maxLon = Math.max(maxLon, lon);
-        minLat = Math.min(minLat, lat); maxLat = Math.max(maxLat, lat);
-      }
-    }
-  }
-  if (!Number.isFinite(minLon)) return null;
-  const width = 320, height = 170, pad = 12;
-  const spanLon = maxLon - minLon || 1e-6;
-  const spanLat = maxLat - minLat || 1e-6;
-  const scale = Math.min((width - pad * 2) / spanLon, (height - pad * 2) / spanLat);
-  const offsetX = (width - spanLon * scale) / 2;
-  const offsetY = (height - spanLat * scale) / 2;
-  const project = ([lon, lat]: [number, number]) => [
-    offsetX + (lon - minLon) * scale,
-    height - (offsetY + (lat - minLat) * scale),
-  ] as const;
-  return (
-    <div className="overflow-hidden rounded-xl border border-rule bg-void">
-      <div className="flex items-center justify-between border-b border-rule/60 px-3 py-2">
-        <p className="label text-ink-3">Room footprint</p>
-        <span className="fig text-[0.625rem] text-ink-3">{shapes.length} site{shapes.length === 1 ? '' : 's'}</span>
-      </div>
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Map of site boundaries in this workspace" className="block h-[170px] w-full">
-        <defs>
-          <pattern id="portfolio-grid" width="20" height="20" patternUnits="userSpaceOnUse">
-            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(186,200,229,0.10)" strokeWidth="0.5" />
-          </pattern>
-        </defs>
-        <rect width={width} height={height} fill="url(#portfolio-grid)" />
-        {shapes.map(({ rings, project: row }, index) => {
-          const tone = row.review_status === 'needs_review' ? 'var(--stressed)'
-            : row.review_status === 'resolved' ? 'var(--vigour)' : 'var(--signal)';
-          return (
-            <g key={`${row.id}-${index}`}>
-              <title>{row.name}</title>
-              {rings.map((ring, ringIndex) => {
-                const points = ring.map(project);
-                if (points.length < 3) return null;
-                const d = points.map(([x, y], pointIndex) => `${pointIndex === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ') + ' Z';
-                return (
-                  <path
-                    key={ringIndex}
-                    d={d}
-                    fill={ringIndex === 0 ? tone : 'var(--void)'}
-                    fillOpacity={ringIndex === 0 ? 0.22 : 1}
-                    stroke={tone}
-                    strokeWidth={selectedId === row.id ? '2.5' : '1'}
-                    strokeLinejoin="round"
-                    onClick={onSelect ? () => onSelect(row.id) : undefined}
-                    className={onSelect ? 'cursor-pointer' : undefined}
-                  />
-                );
-              })}
-            </g>
-          );
-        })}
-      </svg>
-      <div className="flex flex-wrap items-center gap-3 border-t border-rule/60 px-3 py-2 text-[0.625rem] text-ink-3">
-        <span className="flex items-center gap-1"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--stressed)]" />needs review</span>
-        <span className="flex items-center gap-1"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--vigour)]" />resolved</span>
-        <span className="flex items-center gap-1"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--signal)]" />clear</span>
-      </div>
-    </div>
-  );
-}
-
-
-function SiteFootprint({ project, selected, onSelect }: {
-  project: WorkspaceProject; selected?: boolean;
-  onSelect?: (id: string) => void;
-}) {
-  const polygons = geometryPolygons(project.geojson);
-  const tone = project.review_status === 'needs_review' ? 'var(--stressed)'
-    : project.review_status === 'resolved' ? 'var(--vigour)' : 'var(--signal)';
-  if (polygons.length === 0) {
-    return <div aria-hidden className="h-[68px] w-[112px] shrink-0 rounded-lg border border-dashed border-rule bg-void/40" />;
-  }
-  let minLon = Infinity, minLat = Infinity, maxLon = -Infinity, maxLat = -Infinity;
-  for (const rings of polygons) for (const ring of rings) for (const [lon, lat] of ring) {
-    if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
-    minLon = Math.min(minLon, lon); maxLon = Math.max(maxLon, lon);
-    minLat = Math.min(minLat, lat); maxLat = Math.max(maxLat, lat);
-  }
-  if (!Number.isFinite(minLon)) return null;
-  const width = 224, height = 136, pad = 10;
-  const scale = Math.min(
-    (width - pad * 2) / (maxLon - minLon || 1e-6),
-    (height - pad * 2) / (maxLat - minLat || 1e-6));
-  const offsetX = (width - (maxLon - minLon) * scale) / 2;
-  const offsetY = (height - (maxLat - minLat) * scale) / 2;
-  const projectPt = ([lon, lat]: [number, number]) => [
-    offsetX + (lon - minLon) * scale,
-    height - (offsetY + (lat - minLat) * scale),
-  ] as const;
-  return (
-    <button type="button" onClick={() => onSelect?.(project.id)} title={`${project.name} — show on the room map`}
-      aria-label={`Show ${project.name} on the room map`}
-      className={`block h-[68px] w-[112px] shrink-0 overflow-hidden rounded-lg border bg-void/60 transition ${
-        selected ? 'border-signal' : 'border-rule hover:border-ink-3'}`}>
-      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid slice" className="h-full w-full" aria-hidden>
-        {polygons.flatMap((rings, pi) => rings.map((ring, ri) => {
-          const pts = ring.map(projectPt);
-          if (pts.length < 3) return null;
-          const d = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ') + ' Z';
-          return <path key={`${pi}-${ri}`} d={d} fill={tone} fillOpacity={ri === 0 ? 0.2 : 1}
-            stroke={tone} strokeWidth={selected ? 2.5 : 1.5} strokeDasharray="4 2.5" strokeLinejoin="round" />;
-        }))}
-      </svg>
-    </button>
-  );
-}
-
-function RainSparkline({ project }: { project: WorkspaceProject }) {
-  const summary = (project.last_summary ?? {}) as { rainfall?: { series?: Array<{ precip_mm?: number }> } };
-  const series = Array.isArray(summary.rainfall?.series) ? summary.rainfall.series : [];
-  const values = series
-    .map((m) => Number(m?.precip_mm))
-    .filter((v: number) => Number.isFinite(v));
-  if (values.length < 3) return null;
-  const max = Math.max(...values, 1);
-  return (
-    <div className="mt-1.5 flex h-7 items-end gap-px" title="Monthly rainfall in the current summary" aria-hidden>
-      {values.map((v: number, i: number) => (
-        <span key={i} className="min-w-[3px] flex-1 rounded-sm bg-signal/50"
-          style={{ height: `${Math.max(8, (v / max) * 100)}%` }} />
-      ))}
-    </div>
-  );
 }
 
 function reviewTone(status?: string | null): string {
@@ -496,6 +199,10 @@ export default function WorkspacePage() {
       setFilter('review');
     }
   }, [projects, filterTouched]);
+
+  useEffect(() => {
+    if (!selectedId && projects.length > 0) setSelectedId(projects[0].id);
+  }, [projects, selectedId]);
 
   useEffect(() => {
     // Clear the token old builds left behind. It is no longer read anywhere, so
@@ -953,79 +660,117 @@ export default function WorkspacePage() {
     }))
     .filter((group) => group.rows.length > 0);
 
+  const selectedProject = projects.find((project) => project.id === selectedId) ?? null;
+  const selectedMetrics = selectedProject ? siteMetrics(selectedProject) : null;
+  const roomReadiness = projects.length
+    ? Math.round(projects.reduce((sum, project) => sum + readinessOf(project).score, 0) / projects.length)
+    : null;
+
   return (
-    <div className="min-h-screen bg-void text-ink">
+    <div className="min-h-screen overflow-x-clip bg-void text-ink">
       <SiteHeader plan={user.org.plan} signedIn onSignOut={() => void signOut()} />
       <main className="mx-auto max-w-[1300px] px-5 py-9 sm:px-8">
-        <section className="relative overflow-hidden rounded-2xl border border-rule bg-surface px-5 py-6 sm:px-7 sm:py-7">
-              <div aria-hidden className="pointer-events-none absolute -right-24 -top-32 h-72 w-72 rounded-full bg-signal/10 blur-3xl" />
-              <div className="relative flex flex-wrap items-start justify-between gap-6">
-                <div className="max-w-xl">
+        <section className="relative overflow-hidden rounded-[28px] border border-rule bg-surface shadow-[0_36px_80px_-64px_rgba(26,33,29,0.55)]">
+          <div className="grid lg:grid-cols-[0.9fr_1.1fr]">
+            <div className="flex min-w-0 flex-col justify-between p-6 sm:p-8 lg:p-10">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
                   <p className="label text-signal">{user.org.name} · Evidence Room</p>
-                  <h1 className="display display-md mt-1">
-                    {projects.length > 0 ? 'Your evidence, ready before the meeting.' : 'Start with one boundary.'}
-                  </h1>
-                  <p className="mt-2 text-sm leading-relaxed text-ink-3">
-                    {projects.length > 0
-                      ? `${totalSites} site${totalSites === 1 ? '' : 's'} across ${portfolioCount} group${portfolioCount === 1 ? '' : 's'}. Every reading carries its source, method and version so a reviewer can follow the number back.`
-                      : 'Add a site boundary. You get a named, versioned baseline — land cover, rainfall, terrain and NDVI — that holds up when a reviewer asks how you know.'}
-                  </p>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <Link href="/app" className="btn btn-primary h-9 px-3.5 text-[0.8125rem]">Read a new area</Link>
-                    <Link href="/sample" className="btn btn-ghost h-9 px-3.5 text-[0.8125rem]">See sample packs</Link>
-                    {projects.length > 0 && (
-                      <button type="button" onClick={downloadPortfolioCsv} className="btn btn-ghost h-9 px-3.5 text-[0.8125rem]">Export portfolio CSV</button>
-                    )}
-                  </div>
+                  <span className="rounded-full border border-rule px-2 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-3">{user.org.plan}</span>
                 </div>
-                <div className="w-full max-w-md space-y-2">
-                  <PortfolioFootprint projects={projects} selectedId={selectedId} onSelect={selectProject} />
-                  <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-rule bg-rule sm:grid-cols-4">
-                    <div className="bg-raised px-3 py-2.5">
-                      <dt className="label text-ink-3">Area</dt>
-                      <dd className="fig mt-0.5 text-lg text-ink">{projects.length ? `${formatNumber(totalArea, 0)} km²` : '—'}</dd>
-                    </div>
-                    <div className="bg-raised px-3 py-2.5">
-                      <dt className="label text-ink-3">Sites</dt>
-                      <dd className="fig mt-0.5 text-lg text-ink">{totalSites}</dd>
-                    </div>
-                    <div className="bg-raised px-3 py-2.5">
-                      <dt className="label text-ink-3">Review</dt>
-                      <dd className={`fig mt-0.5 text-lg ${needsReview ? 'text-caution' : 'text-ink'}`}>{needsReview}</dd>
-                    </div>
-                    <div className="bg-raised px-3 py-2.5">
-                      <dt className="label text-ink-3">Watching</dt>
-                      <dd className={`fig mt-0.5 text-lg ${watching ? 'text-signal' : 'text-ink'}`}>{watching}</dd>
-                    </div>
-                  </dl>
-                  {user.org.limits && (
-                    <div className="rounded-xl border border-rule bg-raised px-3 py-2.5">
-                      <div className="flex items-baseline justify-between gap-3 text-[0.75rem]">
-                        <span className="label text-ink-3">Plan use</span>
-                        <span className="fig text-ink-2">
-                          {projects.length} site{projects.length === 1 ? '' : 's'}
-                          {user.org.limits.sites != null ? ` of ${user.org.limits.sites}` : ''} · {user.org.plan}
-                          {user.org.trial_expired ? ' · trial ended' : ''}
-                        </span>
-                      </div>
-                      {user.org.limits.sites != null && (
-                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-void" aria-hidden>
-                          <div className={`h-full rounded-full ${user.org.trial_expired ? 'bg-stressed' : 'bg-signal'}`}
-                            style={{ width: `${Math.min(100, (projects.length / Math.max(1, user.org.limits.sites)) * 100)}%` }} />
-                        </div>
-                      )}
-                      <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[0.6875rem] text-ink-3">
-                        <span>
-                          {members.length} seat{members.length === 1 ? '' : 's'} used
-                          {user.org.limits.seats != null ? ` of ${user.org.limits.seats}` : ''}
-                        </span>
-                        <Link href="/pricing" className="link">See plans</Link>
-                      </p>
-                    </div>
+                <h1 className="display display-lg mt-4 max-w-[11ch] text-ink">
+                  {projects.length > 0
+                    ? <>Your evidence, ready <span className="mark">before the meeting.</span></>
+                    : <>Start with <span className="mark">one boundary.</span></>}
+                </h1>
+                <p className="lede mt-5 max-w-[40ch] text-[0.9375rem]">
+                  {projects.length > 0
+                    ? `${totalSites} site${totalSites === 1 ? '' : 's'} across ${portfolioCount} group${portfolioCount === 1 ? '' : 's'}. Every reading carries its source, method and version so a reviewer can follow the number back.`
+                    : 'Add a boundary and the room turns into a living map: baselines, sources, change and field data, ready when a reviewer asks how you know.'}
+                </p>
+                <div className="mt-6 flex flex-wrap gap-2">
+                  <Link href="/app" className="btn btn-primary h-10 px-4 text-[0.8125rem] font-semibold">
+                    Read a new area <ArrowUpRight className="h-4 w-4" />
+                  </Link>
+                  <Link href="/sample" className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">See sample packs</Link>
+                  {projects.length > 0 && (
+                    <button type="button" onClick={downloadPortfolioCsv} className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">
+                      <Download className="h-3.5 w-3.5" /> Portfolio CSV
+                    </button>
                   )}
                 </div>
               </div>
-            </section>
+
+              <div className="mt-8">
+                <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-rule bg-rule sm:grid-cols-4">
+                  <div className="bg-raised px-4 py-3.5">
+                    <dt className="flex items-center gap-1.5 label text-ink-3"><MapPin className="h-3.5 w-3.5 text-signal" /> Area</dt>
+                    <dd className="fig mt-1 whitespace-nowrap text-[1.1rem] leading-none text-ink">{projects.length ? `${formatNumber(totalArea, 0)} km²` : '—'}</dd>
+                  </div>
+                  <div className="bg-raised px-4 py-3.5">
+                    <dt className="flex items-center gap-1.5 label text-ink-3"><Leaf className="h-3.5 w-3.5 text-signal" /> Sites</dt>
+                    <dd className="fig mt-1 whitespace-nowrap text-[1.1rem] leading-none text-ink">{totalSites}</dd>
+                  </div>
+                  <div className="bg-raised px-4 py-3.5">
+                    <dt className="flex items-center gap-1.5 label text-ink-3"><ShieldAlert className="h-3.5 w-3.5 text-caution" /> Review</dt>
+                    <dd className={`fig mt-1 whitespace-nowrap text-[1.1rem] leading-none ${needsReview ? 'text-caution' : 'text-ink'}`}>{needsReview}</dd>
+                  </div>
+                  <div className="bg-raised px-4 py-3.5">
+                    <dt className="flex items-center gap-1.5 label text-ink-3"><Users className="h-3.5 w-3.5 text-signal" /> Watching</dt>
+                    <dd className={`fig mt-1 whitespace-nowrap text-[1.1rem] leading-none ${watching ? 'text-signal' : 'text-ink'}`}>{watching}</dd>
+                  </div>
+                </dl>
+
+                {user.org.limits && (
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-rule bg-void/50 px-4 py-2.5 text-[0.75rem]">
+                    <span className="label text-ink-3">Plan use</span>
+                    <span className="fig text-ink-2">
+                      {projects.length} site{projects.length === 1 ? '' : 's'}
+                      {user.org.limits.sites != null ? ` of ${user.org.limits.sites}` : ''}
+                      {user.org.trial_expired ? ' · trial ended' : ''}
+                    </span>
+                    {user.org.limits.sites != null && (
+                      <span className="h-1.5 min-w-[70px] flex-1 overflow-hidden rounded-full bg-rule/70" aria-hidden>
+                        <span
+                          className={`block h-full rounded-full ${user.org.trial_expired ? 'bg-stressed' : 'bg-signal'}`}
+                          style={{ width: `${Math.min(100, (projects.length / Math.max(1, user.org.limits.sites)) * 100)}%` }}
+                        />
+                      </span>
+                    )}
+                    <span className="text-ink-3">{members.length} seat{members.length === 1 ? '' : 's'} used{user.org.limits.seats != null ? ` of ${user.org.limits.seats}` : ''}</span>
+                    <Link href="/pricing" className="link ml-auto text-[0.75rem]">See plans</Link>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="relative min-h-[360px] overflow-hidden border-t border-rule bg-[#E8E2D3] sm:min-h-[420px] lg:min-h-[570px] lg:border-l lg:border-t-0">
+              <PortfolioMap projects={projects} selectedId={selectedId} onSelect={setSelectedId} />
+              {projects.length > 0 && (
+                <div className="pointer-events-none absolute inset-x-4 bottom-14 flex justify-start sm:bottom-16">
+                  <div className="max-w-[19rem] rounded-2xl border border-[#F4F0E6]/20 bg-[#14271d]/86 px-4 py-3.5 text-[#F4F0E6] shadow-[0_20px_40px_-24px_rgba(0,0,0,0.7)] backdrop-blur">
+                    <p className="label text-[#B8C9BD]">{selectedProject ? 'Selected site' : 'Room map'}</p>
+                    <p className="serif mt-1 truncate text-[1.5rem] leading-none tracking-[-0.015em]">
+                      {selectedProject ? selectedProject.name : 'Select a site on the map'}
+                    </p>
+                    {selectedProject && selectedMetrics ? (
+                      <p className="mt-2 text-[0.75rem] leading-relaxed text-[#D5E0D8]">
+                        {formatArea(selectedMetrics.areaKm2)}
+                        {selectedMetrics.dominantClass ? ` · ${selectedMetrics.dominantClass}` : ''}
+                        {selectedMetrics.rainMonths ? ` · ${formatNumber(selectedMetrics.rainTotal, 0)} mm` : ''}
+                        {' · '}readiness {readinessOf(selectedProject).score}/100
+                      </p>
+                    ) : (
+                      <p className="mt-2 text-[0.75rem] leading-relaxed text-[#D5E0D8]">
+                        {roomReadiness != null ? `Room readiness ${roomReadiness}/100. ` : ''}Click a boundary or a pin; the ranking below follows the same selection.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
 
         {needsReview > 0 && (
           <section aria-label="Needs review" className="mt-6 rounded-xl border border-caution/40 bg-caution/5 p-4">
@@ -1048,6 +793,17 @@ export default function WorkspacePage() {
         )}
 
         {error && <p className="mt-4 rounded-lg border border-stressed/40 bg-stressed/10 p-3 text-sm text-stressed">{error}</p>}
+
+        {projects.length > 0 && (
+          <PortfolioRanking
+            projects={projects}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onOpenReviewer={openDashboard}
+            readingHref={areaHref}
+            onExport={downloadPortfolioCsv}
+          />
+        )}
 
         <details className="mt-8 rounded-xl border border-rule bg-surface">
           <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3 text-left">
@@ -1115,14 +871,23 @@ export default function WorkspacePage() {
           </div>
         </details>
 
-        <section className="mt-4 rounded-xl border border-rule bg-surface p-4">
-          <p className="label text-ink-3">Add sites</p>
-          <form onSubmit={createProject} className="mt-3 grid gap-2 md:grid-cols-[1.1fr_1fr_auto_auto]">
-            <input value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="Site name" className="h-9 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
-            <input value={portfolio} onChange={(e) => setPortfolio(e.target.value)} placeholder="Portfolio" className="h-9 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
+        <section className="mt-4 rounded-[22px] border border-rule bg-surface p-4 sm:p-5">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="label text-signal">Add sites</p>
+              <p className="mt-1 text-[0.8125rem] text-ink-2">Upload a GeoJSON file with one or more boundaries. The room turns them into sites you can read, rank and share.</p>
+            </div>
+            <span className="rounded-full border border-rule px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-ink-3">GeoJSON · .json</span>
+          </div>
+          <form onSubmit={createProject} className="mt-4 grid gap-2 md:grid-cols-[1.1fr_1fr_auto_auto]">
+            <input value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="Site name" className="h-10 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none placeholder:text-ink-3 focus:border-signal" />
+            <input value={portfolio} onChange={(e) => setPortfolio(e.target.value)} placeholder="Portfolio" className="h-10 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none placeholder:text-ink-3 focus:border-signal" />
             <input ref={input} type="file" accept=".geojson,.json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void onSite(file); }} />
-            <button type="button" onClick={() => input.current?.click()} className="btn btn-ghost h-9 px-3 text-[0.8125rem]">{site ? `${site.features.length} site${site.features.length === 1 ? '' : 's'} · ${site.label}` : 'Choose portfolio'}</button>
-            <button type="submit" disabled={busy || !site} className="btn btn-primary h-9 px-4 text-[0.8125rem]">Add portfolio</button>
+            <button type="button" onClick={() => input.current?.click()} className="btn btn-ghost h-10 px-3 text-[0.8125rem]">
+              <Upload className="h-3.5 w-3.5" />
+              {site ? `${site.features.length} site${site.features.length === 1 ? '' : 's'} · ${site.label}` : 'Choose portfolio'}
+            </button>
+            <button type="submit" disabled={busy || !site} className="btn btn-primary h-10 px-4 text-[0.8125rem] font-semibold">Add portfolio</button>
           </form>
         </section>
 
@@ -1148,76 +913,23 @@ export default function WorkspacePage() {
           ))}
         </section>
 
-        {projects.length > 0 && (
-          <section aria-label="Portfolio comparison" className="mt-8 overflow-hidden rounded-2xl border border-rule bg-surface">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-3 sm:px-5">
-              <div>
-                <p className="label text-ink-3">Portfolio view</p>
-                <p className="mt-0.5 text-[0.8125rem] text-ink-2">Every site on one page; the same numbers the reviewer sees.</p>
-              </div>
-              <button type="button" onClick={downloadPortfolioCsv} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Export CSV</button>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] border-collapse text-left">
-                <thead>
-                  <tr>
-                    {['Site', 'Group', 'Area', 'Land cover', 'Rainfall', 'NDVI', 'Status', 'Reviewer'].map((heading) => (
-                      <th key={heading} scope="col" className="label border-b border-rule px-4 py-2.5">{heading}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {projects.map((row) => {
-                    const summary = (row.last_summary ?? {}) as {
-                      landcover?: { dominant_class?: string; dominant_percentage?: number };
-                      rainfall?: { series?: Array<{ precip_mm?: number }> };
-                      ndvi?: { mean?: number };
-                    };
-                    const rain = (summary.rainfall?.series ?? []).reduce((sum, m) => sum + (Number(m?.precip_mm) || 0), 0);
-                    return (
-                      <tr key={row.id} className="border-b border-rule/60 last:border-b-0">
-                        <th scope="row" className="px-4 py-2.5 text-left text-[0.8125rem] font-medium text-ink">{row.name}</th>
-                        <td className="px-4 py-2.5 text-[0.8125rem] text-ink-2">{row.portfolio}</td>
-                        <td className="fig px-4 py-2.5 text-[0.75rem] text-ink-2">{formatArea(projectAreaKm2(row))}</td>
-                        <td className="px-4 py-2.5 text-[0.8125rem] text-ink-2">{summary.landcover?.dominant_class ? `${summary.landcover.dominant_class}${summary.landcover.dominant_percentage != null ? ` · ${formatNumber(summary.landcover.dominant_percentage, 0)}%` : ''}` : '—'}</td>
-                        <td className="fig px-4 py-2.5 text-[0.75rem] text-ink-2">{summary.rainfall?.series?.length ? `${formatNumber(rain, 0)} mm · ${summary.rainfall.series.length} mo` : '—'}</td>
-                        <td className="fig px-4 py-2.5 text-[0.75rem] text-ink-2">{summary.ndvi?.mean != null ? formatNumber(summary.ndvi.mean, 2) : '—'}</td>
-                        <td className="px-4 py-2.5 text-[0.8125rem] text-ink-2">{row.last_summary ? 'Read' : 'Draft'}</td>
-                        <td className="px-4 py-2.5 text-[0.8125rem]">
-                          {row.project_id ? <Link href={`/d/${row.project_id}`} className="link">Open</Link> : <span className="text-ink-3">—</span>}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-
         <div className="mt-4 space-y-7">
           {visibleGroups.map((group) => (
           <div key={group.name} className="space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-rule/70 pb-2">
               <div className="flex flex-wrap items-baseline gap-2">
-                <h2 className="text-lg font-semibold tracking-tight text-ink">{group.name}</h2>
+                <h2 className="serif text-[1.55rem] leading-none tracking-[-0.015em] text-ink">{group.name}</h2>
                 <span className="text-[0.75rem] text-ink-3">{group.sites} site{group.sites === 1 ? '' : 's'}{group.area != null ? ` · ${formatArea(group.area)}` : ''}</span>
               </div>
               {group.needsReview > 0 && <span className="rounded-full bg-caution/10 px-2 py-0.5 text-[0.625rem] text-caution">{group.needsReview} need review</span>}
             </div>
           {group.rows.map((project: WorkspaceProject) => {
             const area = projectAreaKm2(project);
-            const sites = siteCount(project);
             const hasReading = Boolean(project.last_summary && Object.keys(project.last_summary).length > 0);
             const checked = project.last_checked_at || project.updated_at;
-            const summary = (project.last_summary ?? {}) as {
-              landcover?: { dominant_class?: string; dominant_percentage?: number };
-              rainfall?: { series?: Array<{ precip_mm?: number }> };
-            };
-            const dominantClass = summary.landcover?.dominant_class;
-            const dominantPct = summary.landcover?.dominant_percentage;
-            const rainSeries = Array.isArray(summary.rainfall?.series) ? summary.rainfall.series ?? [] : [];
-            const rainTotal = rainSeries.reduce((acc, m) => acc + (Number(m?.precip_mm) || 0), 0);
+            const cardMetrics = siteMetrics(project);
+            const cardReadiness = readinessOf(project, cardMetrics);
+            const cardSegments = landcoverSegments(cardMetrics.landcoverClasses);
             const digest = project.last_digest ?? [];
             const comments = project.comments ?? [];
             const lifecycle = project.review_status === 'needs_review'
@@ -1228,66 +940,112 @@ export default function WorkspacePage() {
                   ? { text: `Live · checked ${checked.slice(0, 10)}`, cls: 'bg-signal/10 text-signal' }
                   : { text: `Checked ${checked.slice(0, 10)}`, cls: 'bg-void/60 text-ink-3' };
             return (
-            <section key={project.id} id={`site-card-${project.id}`} className={`group overflow-hidden rounded-xl border border-rule bg-surface transition hover:border-line-2 ${selectedId === project.id ? 'ring-1 ring-signal' : ''}`}>
-              <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-5">
-                <div className="flex min-w-0 items-start gap-3">
-                  <SiteFootprint project={project} selected={selectedId === project.id} onSelect={selectProject} />
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="truncate font-semibold text-ink">{project.name}</h2>
-                      <span className="rounded-full border border-rule px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] text-ink-3">{hasReading ? 'read' : 'draft'}</span>
-                      {(project.review_status === 'needs_review' || project.review_status === 'resolved') && (
-                        <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${reviewTone(project.review_status)}`}>{project.review_status.replace('_', ' ')}</span>
-                      )}
-                      <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${lifecycle.cls}`}>{lifecycle.text}</span>
-                      {project.quality?.reasons?.length ? (
-                        <span title={project.quality?.reasons?.join(' ')} className="rounded-full bg-caution/10 px-2 py-0.5 text-[0.625rem] text-caution">QC</span>
-                      ) : null}
+            <section key={project.id} id={`site-card-${project.id}`} className={`group overflow-hidden rounded-[22px] border border-rule bg-surface transition duration-300 hover:-translate-y-0.5 hover:border-line-2 hover:shadow-[0_28px_50px_-42px_rgba(26,33,29,0.5)] ${selectedId === project.id ? 'ring-1 ring-signal' : ''}`}>
+              <div className="grid lg:grid-cols-[220px_minmax(0,1fr)]">
+                <button
+                  type="button"
+                  onClick={() => selectProject(project.id)}
+                  className="relative block min-h-[200px] w-full overflow-hidden border-b border-rule/70 text-left lg:min-h-full lg:border-b-0 lg:border-r"
+                  aria-label={`Select ${project.name}`}
+                >
+                  <SiteGlyph project={project} className="absolute inset-0 h-full w-full" rounded="rounded-none" />
+                  <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-[#F4F0E6]/25 bg-[#14271d]/78 px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-[#F4F0E6] backdrop-blur">
+                    <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${project.review_status === 'needs_review' ? 'bg-[#E8A85B]' : hasReading ? 'bg-[#9AD0AA]' : 'bg-[#A7B0A9]'}`} />
+                    {hasReading ? 'read' : 'draft'}
+                  </span>
+                  <span className="absolute bottom-3 left-3 inline-flex items-baseline gap-2 rounded-full border border-[#F4F0E6]/35 bg-[#F4F0E6]/94 px-3 py-1 text-ink shadow-sm backdrop-blur">
+                    <span className="fig text-[0.75rem] font-semibold">{cardReadiness.score}</span>
+                    <span className="text-[0.625rem] uppercase tracking-[0.08em] text-ink-3">readiness</span>
+                  </span>
+                </button>
+
+                <div className="min-w-0 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="truncate text-[1.05rem] font-semibold tracking-[-0.01em] text-ink">{project.name}</h2>
+                        {(project.review_status === 'needs_review' || project.review_status === 'resolved') && (
+                          <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${reviewTone(project.review_status)}`}>{project.review_status.replace('_', ' ')}</span>
+                        )}
+                        <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${lifecycle.cls}`}>{lifecycle.text}</span>
+                        {project.quality?.reasons?.length ? (
+                          <span title={project.quality?.reasons?.join(' ')} className="rounded-full bg-caution/10 px-2 py-0.5 text-[0.625rem] text-caution">QC</span>
+                        ) : null}
+                      </div>
+                      <p className="mt-1 truncate text-[0.75rem] text-ink-3">
+                        {project.portfolio} · v{project.version} · {hasReading ? `updated ${project.updated_at.slice(0, 10)}` : 'boundary saved'} · {project.owner}
+                        {project.refresh_status && project.refresh_status !== 'ready' ? ` · ${project.refresh_status}` : ''}
+                      </p>
                     </div>
-                    <p className="mt-1 truncate text-[0.75rem] text-ink-3">
-                      {project.portfolio} · v{project.version} · {hasReading ? `updated ${project.updated_at.slice(0, 10)}` : 'boundary saved'} · {project.owner}
-                      {project.refresh_status && project.refresh_status !== 'ready' ? ` · ${project.refresh_status}` : ''}
-                    </p>
-                    <EvidenceBar project={project} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={areaHref(project)} className="btn btn-primary h-8 px-3 text-[0.75rem]">
+                        {project.review_status === 'needs_review' ? 'Review changes'
+                          : hasReading ? 'Open reading' : 'Read now'}
+                      </Link>
+                      <button type="button" onClick={() => void openDashboard(project)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Reviewer page</button>
+                      <button type="button" onClick={() => void downloadManifest(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Manifest</button>
+                    </div>
+                  </div>
+
+                  {hasReading ? (
+                    <div className="mt-4 grid grid-cols-2 gap-2 xl:grid-cols-4">
+                      <div className="rounded-xl border border-rule/80 bg-void/45 px-3 py-2.5">
+                        <p className="label text-ink-3">Land cover</p>
+                        <p className="mt-1 truncate text-[0.8125rem] font-medium text-ink">
+                          {cardMetrics.dominantClass ? `${cardMetrics.dominantClass}${cardMetrics.dominantPct != null ? ` · ${formatNumber(cardMetrics.dominantPct, 0)}%` : ''}` : '—'}
+                        </p>
+                        <StackedBar segments={cardSegments} height={6} className="mt-2" />
+                      </div>
+                      <div className="rounded-xl border border-rule/80 bg-void/45 px-3 py-2.5">
+                        <p className="label text-ink-3">Rainfall</p>
+                        <p className="fig mt-1 text-[0.8125rem] font-medium text-ink">
+                          {cardMetrics.rainMonths ? `${formatNumber(cardMetrics.rainTotal, 0)} mm` : '—'}
+                          {cardMetrics.rainAnomalyPct != null && (
+                            <span className={`ml-1.5 font-sans text-[0.6875rem] font-normal ${Math.abs(cardMetrics.rainAnomalyPct) > 20 ? 'text-caution' : 'text-ink-3'}`}>
+                              {cardMetrics.rainAnomalyPct > 0 ? '+' : ''}{formatNumber(cardMetrics.rainAnomalyPct, 1)}%
+                            </span>
+                          )}
+                        </p>
+                        <div className="mt-1.5 h-[26px] w-full"><SparkBars values={cardMetrics.rainValues} height={26} width={96} /></div>
+                      </div>
+                      <div className="rounded-xl border border-rule/80 bg-void/45 px-3 py-2.5">
+                        <p className="label text-ink-3">Change · NDVI</p>
+                        <p className="fig mt-1 text-[0.8125rem] font-medium text-ink">
+                          {cardMetrics.changePct != null ? `${formatNumber(cardMetrics.changePct, 1)}%` : '—'}
+                          <span className="ml-1.5 font-sans text-[0.6875rem] font-normal text-ink-3">changed</span>
+                        </p>
+                        <p className="fig mt-1.5 text-[0.6875rem] text-ink-3">
+                          NDVI {cardMetrics.ndviMean != null ? formatNumber(cardMetrics.ndviMean, 2) : '—'}
+                          {cardMetrics.ndviAnomalyPct != null ? ` · ${cardMetrics.ndviAnomalyPct > 0 ? '+' : ''}${formatNumber(cardMetrics.ndviAnomalyPct, 1)}%` : ''}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-rule/80 bg-void/45 px-3 py-2.5">
+                        <p className="label text-ink-3">Observations</p>
+                        <p className="fig mt-1 text-[0.8125rem] font-medium text-ink">
+                          {cardMetrics.fieldCount} <span className="font-sans text-[0.6875rem] font-normal text-ink-3">field point{cardMetrics.fieldCount === 1 ? '' : 's'}</span>
+                        </p>
+                        <p className="mt-1.5 truncate text-[0.6875rem] text-ink-3" title={project.field_file_name ?? undefined}>
+                          {project.field_file_name || (cardMetrics.fieldCount ? 'attached' : 'none attached')}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line-2 bg-void/40 px-4 py-3">
+                      <p className="text-[0.8125rem] leading-relaxed text-ink-2">
+                        No reading attached yet. Open the boundary to attach a baseline, evidence register and reviewer link.
+                      </p>
+                      <Link href={areaHref(project)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Read this boundary</Link>
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.6875rem] text-ink-3">
+                    <span>Area <span className="fig text-ink-2">{formatArea(area)}</span></span>
+                    <span>Last checked <span className="fig text-ink-2">{hasReading ? checked.slice(0, 10) : '—'}</span></span>
+                    <span>Next check <span className="fig text-ink-2">{project.next_check_at ? project.next_check_at.slice(0, 10) : 'on demand'}</span></span>
+                    <span>{cardMetrics.fieldCount} obs · {cardReadiness.grade} readiness</span>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link href={areaHref(project)} className="btn btn-primary h-8 px-3 text-[0.75rem]">
-                    {project.review_status === 'needs_review' ? 'Review changes'
-                      : !project.last_checked_at ? 'Read now' : 'Open reading'}
-                  </Link>
-                  <button type="button" onClick={() => void openDashboard(project)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Reviewer page</button>
-                  <button type="button" onClick={() => void downloadManifest(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Manifest</button>
-                </div>
               </div>
-
-              <dl className="grid grid-cols-2 gap-px border-y border-rule/70 bg-rule/50 sm:grid-cols-6">
-                <div className="bg-surface px-4 py-2.5">
-                  <dt className="label text-ink-3">Area</dt>
-                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{formatArea(area)}</dd>
-                </div>
-                <div className="bg-surface px-4 py-2.5">
-                  <dt className="label text-ink-3">Sites</dt>
-                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{sites}</dd>
-                </div>
-                <div className="bg-surface px-4 py-2.5">
-                  <dt className="label text-ink-3">Last checked</dt>
-                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{hasReading ? checked.slice(0, 10) : '—'}</dd>
-                </div>
-                <div className="bg-surface px-4 py-2.5">
-                  <dt className="label text-ink-3">Next check</dt>
-                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{project.next_check_at ? project.next_check_at.slice(0, 10) : 'on demand'}</dd>
-                </div>
-                <div className="bg-surface px-4 py-2.5">
-                  <dt className="label text-ink-3">Land cover</dt>
-                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{dominantClass ? `${dominantClass}${dominantPct != null ? ` · ${formatNumber(dominantPct, 0)}%` : ''}` : '—'}</dd>
-                </div>
-                <div className="bg-surface px-4 py-2.5">
-                  <dt className="label text-ink-3">Rainfall</dt>
-                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{rainSeries.length ? `${formatNumber(rainTotal, 0)} mm · ${rainSeries.length} mo` : '—'}</dd>
-                  <RainSparkline project={project} />
-                </div>
-              </dl>
 
               <details className="border-t border-rule/60 px-4 sm:px-5">
                 <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 py-3">
