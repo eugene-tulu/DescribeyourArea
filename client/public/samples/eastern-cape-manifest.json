@@ -1,7 +1,7 @@
 {
   "schema": "geocontext.evidence-manifest.v1",
-  "generated_at": "2026-12-19T11:44:46+00:00",
-  "application_version": "2.4.0",
+  "generated_at": "2026-12-19T15:54:59+00:00",
+  "application_version": "1.23.0",
   "datasets": [
     "dem",
     "landcover",
@@ -10,24 +10,29 @@
     "rainfall"
   ],
   "window": {
-    "start": "2021-12-19",
-    "end": "2026-12-19"
+    "start": "2025-01-01",
+    "end": "2025-12-31"
   },
-  "boundary_sha256": "8fb4b6ff207fdde7e154b4ab280a1088ae7dd908491c68c95d6d4ae9f0f48a6c",
-  "summary_sha256": "9909ed6a2b3bff3fd22fe85ba837ce53ab2d341fb9a703974338d94df0b2631f",
+  "boundary_sha256": "7c5ff1d1883a53ccd4d574e8c3d4880b14b00bc36f7acbd8112bf3c3e5bf8f78",
+  "summary_sha256": "8702edf2b4d95beb09ac8922d626f5f7dfa90351bf63752b93ee554b0b1c7f54",
   "area": {
-    "label": "South Africa \u00b7 Eastern Cape \u00b7 Sarah Baartman",
-    "bbox_area_km2": 66.54,
-    "bbox": null,
+    "label": null,
+    "bbox_area_km2": 23611.49,
+    "bbox": [
+      28.302029998000023,
+      -32.05934999799996,
+      30.04764,
+      -30.77166959899995
+    ],
     "quality": null
   },
   "sources": {
     "dem": {
       "status": "ok",
-      "source": "Copernicus DEM GLO-30",
-      "doi": null,
+      "source": "Copernicus DEM GLO-30 (30 m, TanDEM-X)",
+      "doi": "10.5270/ESA-copdem-glo",
       "license": null,
-      "resolution_m": 30,
+      "resolution_m": null,
       "resolution_km": null,
       "window": null,
       "warning": null,
@@ -35,64 +40,73 @@
     },
     "landcover": {
       "status": "ok",
-      "source": "Esri 10 m Land Cover",
-      "doi": null,
+      "source": "io-lulc-annual-v02",
+      "doi": "10.5061/DZYR-JMP",
       "license": null,
-      "resolution_m": 10,
+      "resolution_m": 250.0,
       "resolution_km": null,
-      "window": null,
+      "window": {
+        "end": "2023-12-31",
+        "start": "2023-01-01"
+      },
       "warning": null,
       "caveat": null
     },
     "landcover_history": {
       "status": "ok",
-      "source": "Esri 10 m annual series",
-      "doi": null,
+      "source": "Esri 10 m Land Cover (Impact Observatory, Sentinel-2)",
+      "doi": "10.5061/DZYR-JMP",
       "license": null,
-      "resolution_m": 20,
+      "resolution_m": 250,
       "resolution_km": null,
-      "window": null,
+      "window": {
+        "end": "2023-12-31",
+        "start": "2017-01-01"
+      },
       "warning": null,
       "caveat": null
     },
     "ndvi": {
       "status": "ok",
-      "source": "Landsat Collection 2 Level 2",
+      "source": "Landsat C2 L2, Sentinel-2 L2A or MODIS MOD13Q1, chosen per area",
       "doi": null,
       "license": null,
-      "resolution_m": 20,
+      "resolution_m": 250,
       "resolution_km": null,
       "window": {
-        "start": "2021-12-19",
-        "end": "2026-12-19"
+        "end": "2025-12-31",
+        "start": "2025-01-01"
       },
-      "warning": "Four scenes in the window; cloud and seasonal gaps reduce representation.",
+      "warning": null,
       "caveat": null
     },
     "rainfall": {
       "status": "ok",
-      "source": "CHIRPS v2.0",
-      "doi": null,
-      "license": null,
+      "source": "ERA5 (Earthmover Icechunk edition)",
+      "doi": "10.24381/cds.adbb2d47",
+      "license": "CC-BY 4.0",
       "resolution_m": null,
-      "resolution_km": 5.6,
+      "resolution_km": 27.8,
       "window": {
-        "start": "2021-12-19",
-        "end": "2026-12-19"
+        "start": "2025-01-01",
+        "end": "2025-12-31"
       },
       "warning": null,
-      "caveat": "Grid is coarser than the boundary."
+      "caveat": null
     },
     "vegetation_series": {
       "status": "ok",
-      "source": "Landsat Collection 2 Level 2",
-      "doi": null,
+      "source": "MODIS MOD13Q1 (250 m, 16-day) via Planetary Computer",
+      "doi": "10.5067/MODIS/MOD13Q1.061",
       "license": null,
       "resolution_m": null,
-      "resolution_km": 0.02,
-      "window": null,
+      "resolution_km": 0.232,
+      "window": {
+        "end": "2025-12-31",
+        "start": "2025-01-01"
+      },
       "warning": null,
-      "caveat": null
+      "caveat": "Co-variation with rainfall is not attribution. Vegetation responds to rainfall with a lag that varies by season, and in semi-arid rangeland water is not always the limiting factor."
     }
   },
   "confidence": {
@@ -101,7 +115,7 @@
         "label": "Boundary",
         "grade": "high",
         "reasons": [
-          "Valid polygon with 5 vertices."
+          "Valid polygon with 1435 vertices."
         ]
       },
       {
@@ -113,30 +127,30 @@
       },
       {
         "label": "Land cover",
+        "grade": "medium",
+        "reasons": [
+          "Resolution is 250.0 m."
+        ]
+      },
+      {
+        "label": "Vegetation",
         "grade": "high",
         "reasons": [
           "Source returned a complete result for the selected window."
         ]
       },
       {
-        "label": "Vegetation",
-        "grade": "medium",
-        "reasons": [
-          "Four scenes in the window; cloud and seasonal gaps reduce representation."
-        ]
-      },
-      {
         "label": "Rainfall",
-        "grade": "medium",
+        "grade": "high",
         "reasons": [
-          "Grid is coarser than the boundary."
+          "Source returned a complete result for the selected window."
         ]
       }
     ],
     "verdict": "defensible_with_caveats",
     "label": "Defensible with caveats"
   },
-  "cache_key": "ea48386a5dfcb2cafe9310d3542f7ef6",
+  "cache_key": "7c5ff1d1883a53ccd4d574e8c3d4880b",
   "field_observations": {
     "count": 0,
     "file_name": null

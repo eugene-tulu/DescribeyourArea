@@ -15,7 +15,7 @@ export interface SampleEvidenceRow {
   answers: string;
   source: string;
   when: string;
-  confidence: 'High' | 'Medium' | 'Medium-high' | 'Unconfirmed';
+  confidence: string;
   limit: string;
 }
 
@@ -36,6 +36,7 @@ export interface SampleSlide {
   evidence: SampleEvidenceRow[];
   manifest: Record<string, unknown>;
   whatsMissing: string[];
+  reviewerUrl: string;
   downloads: {
     pdf: string;
     csv: string;
@@ -46,240 +47,636 @@ export interface SampleSlide {
 
 export const SAMPLES: SampleSlide[] = [
   {
-    id: 'greater-mara',
-    tab: 'Greater Mara · Kenya',
-    kicker: 'East Africa · savanna rangeland',
-    title: 'Greater Mara baseline pack',
-    displayTitle: 'Greater Mara baseline pack',
-    tagline:
-      'What is here, what changed, how confident we are and what is missing — in one source-traced file for a 16,700 km² rangeland landscape.',
-    location: 'Greater Mara, Kenya',
-    window: '2024-01-01 → 2024-12-31',
-    windowShort: '2024 · full year',
-    area: '16,700 km²',
-    topLine: 'A rangeland landscape shaped by seasonal rain and tree cover along riverine margins.',
-    figures: [
-      { label: 'Area', value: '16,700 km²', note: 'Boundary · equal-area calculation' },
-      { label: 'Elevation', value: '1,495 m', note: 'Mean · range 1,210–1,980 m · Copernicus DEM GLO-30' },
-      { label: 'Land cover', value: '80.3% rangeland', note: '12.1% trees · 7.6% other · Esri 10 m, 2023' },
-      { label: 'Land-cover change', value: '6.1%', note: 'Cells that changed class, 2017–2023 · ≈1,020 km²' },
-      { label: 'Vegetation', value: 'NDVI 0.37', note: '2024 mean · −3.2% vs 2015–2024 normal · MODIS 250 m' },
-      { label: 'Rainfall', value: '691 mm', note: '2024 total · −14.6% vs 1991–2020 normal · CHIRPS 5.6 km' },
+    "id": "greater-mara",
+    "tab": "Greater Mara \u00b7 Kenya",
+    "kicker": "East Africa \u00b7 Greater Mara Ecosystem",
+    "title": "Greater Mara baseline pack",
+    "displayTitle": "Greater Mara baseline pack",
+    "tagline": "A real 16,704 km\u00b2 Greater Mara, Kenya reading taken from the live dashboard: 80.3% rangeland, 10.1% land-cover change (2017\u20132023), 1,065 mm rainfall in 2025 \u2014 and the limits that come with it.",
+    "location": "Greater Mara, Kenya",
+    "window": "2025-01-01 \u2192 2025-12-31",
+    "windowShort": "2025 \u00b7 full year",
+    "area": "16,704 km\u00b2",
+    "topLine": "80.3% rangeland, 15.8% trees, 3.6% crops (2023 classification).",
+    "figures": [
+      {
+        "label": "Area",
+        "value": "16,704 km\u00b2",
+        "note": "Boundary \u00b7 equal-area bbox"
+      },
+      {
+        "label": "Elevation",
+        "value": "1,824 m",
+        "note": "Mean \u00b7 602\u20132,662 m \u00b7 Copernicus DEM"
+      },
+      {
+        "label": "Land cover",
+        "value": "80.3% rangeland",
+        "note": "15.8% trees, 3.6% crops \u00b7 2023 \u00b7 resolved at 250 m"
+      },
+      {
+        "label": "Land-cover change",
+        "value": "10.1%",
+        "note": "Changed 2017\u20132023 \u00b7 \u2248818 km\u00b2"
+      },
+      {
+        "label": "Vegetation",
+        "value": "NDVI 0.51",
+        "note": "Mean of 4 scenes \u00b7 MODIS MOD13Q1 (250 m, 16-day) \u00b7 250 m"
+      },
+      {
+        "label": "Rainfall",
+        "value": "1,065 mm",
+        "note": "12 months \u00b7 +6.6% vs normal \u00b7 CHIRPS v2.0 (satellite and gauge, 0.05 degrees), via Digital Earth Africa"
+      }
     ],
-    findings: [
+    "findings": [
       {
-        n: '01',
-        title: 'What is here',
-        body:
-          'A rangeland landscape with tree cover concentrated along riverine margins. Mean elevation is 1,495 m over gently undulating terrain (mean slope 3.1°). Rainfall in the window was 691 mm, about 14.6% below the 1991–2020 normal.',
+        "n": "01",
+        "title": "What is here",
+        "body": "80.3% rangeland, 15.8% trees, 3.6% crops (2023 classification). Mean elevation is 1,824 m (highly variable or mountainous). Rainfall over the 12 available months of 2025 totalled 1,065 mm, +6.6% vs the stated normal."
       },
       {
-        n: '02',
-        title: 'What changed',
-        body:
-          '6.1% of analysis cells changed land-cover class between 2017 and 2023 — roughly 1,020 km². The largest transition is rangeland to trees (48% of changed cells); the second is rangeland to built or bare ground (19%). Change is not uniform across the boundary.',
+        "n": "02",
+        "title": "What changed",
+        "body": "10.1% of analysis cells changed land-cover class between 2017 and 2023 \u2014 about 818 km\u00b2. The largest transition is rangeland to trees (52% of changed cells); next is crops to rangeland (19%). Change is a cell-by-cell comparison of annual maps, not a causal attribution."
       },
       {
-        n: '03',
-        title: 'How confident we are',
-        body:
-          'High for elevation and boundary area. Medium for land cover and land-cover history: the product is a 10 m annual classification, not a field survey. Medium for rainfall: the 5.6 km grid is coarser than the boundary. Vegetation is medium-high; three months in 2024 are flagged for cloud or composite gaps.',
+        "n": "03",
+        "title": "How confident we are",
+        "body": "Boundary: high \u2014 Valid polygon with 256 vertices. Elevation: medium \u2014 Elevation extrema are flagged as outliers. Land cover: medium \u2014 Resolution is 250.0 m. Vegetation: high \u2014 Source returned a complete result for the selected window. Rainfall: high \u2014 Source returned a complete result for the selected window."
       },
       {
-        n: '04',
-        title: 'What is missing',
-        body:
-          'No field observations are attached in this sample, so land-cover agreement with the ground is untested. The boundary includes land outside the project’s management area. Soil, species and carbon-stock measurements are not in this pack — and the pack does not pretend they are.',
-      },
+        "n": "04",
+        "title": "What is missing",
+        "body": "field observations (none attached; land-cover agreement with the ground is untested); Elevation: 92% of the source pixels were 0 m void/water and were excluded; the terrain is based on the remaining land; Rainfall series ends 2025-12-01; soil, species/biodiversity value, carbon stock and additionality are not measured by this pack."
+      }
     ],
-    evidence: [
-      { dataset: 'Boundary', answers: 'What area is being judged?', source: 'Customer outline', when: 'Pinned at generation', confidence: 'High', limit: 'Depends on the outline supplied. No cadastral or legal verification.' },
-      { dataset: 'Elevation & terrain', answers: 'What is the physical setting?', source: 'Copernicus DEM GLO-30 · 30 m', when: '2021 release', confidence: 'High', limit: '30 m terrain smoothing; no ground survey.' },
-      { dataset: 'Land cover', answers: 'What is here now?', source: 'Esri 10 m Land Cover · 10 m', when: '2023', confidence: 'Medium', limit: 'Annual classification; rangeland and shrub can be confused in dry seasons.' },
-      { dataset: 'Land-cover history', answers: 'What changed?', source: 'Esri 10 m annual series · 10 m', when: '2017–2023', confidence: 'Medium', limit: 'Class changes can reflect classifier drift; inspect the transition table.' },
-      { dataset: 'Vegetation', answers: 'How is the cover performing?', source: 'MODIS/Terra MOD13Q1 · 250 m, 16-day', when: '2024 window', confidence: 'Medium-high', limit: '3 months flagged for cloud/composite gaps; coarse for small parcels.' },
-      { dataset: 'Rainfall', answers: 'Was the window normal?', source: 'CHIRPS v2.0 · 5.6 km', when: '2024 window', confidence: 'Medium', limit: 'Grid is coarser than the boundary; anomaly is a landscape signal, not a site measurement.' },
-      { dataset: 'Field observations', answers: 'Does the ground agree?', source: 'None attached in this sample', when: '—', confidence: 'Unconfirmed', limit: 'Upload CSV/GeoJSON/Kobo/ODK or connect ArcGIS/EarthRanger to close this gap.' },
+    "evidence": [
+      {
+        "dataset": "Boundary",
+        "answers": "What area is being judged?",
+        "source": "GME_Maasai_mara.geojson",
+        "when": "Pinned for this reading",
+        "confidence": "High",
+        "limit": "Depends on the outline supplied. No cadastral or legal verification."
+      },
+      {
+        "dataset": "Elevation & terrain",
+        "answers": "What is the physical setting?",
+        "source": "Copernicus DEM GLO-30 (30 m, TanDEM-X)",
+        "when": "2021 release",
+        "confidence": "Medium",
+        "limit": "92% of the source pixels were 0 m void/water and were excluded; the terrain is based on the remaining land."
+      },
+      {
+        "dataset": "Land cover",
+        "answers": "What is here now?",
+        "source": "Esri 10 m Land Cover",
+        "when": "2023-01-01 \u2192 2023-12-31",
+        "confidence": "Medium",
+        "limit": "See the reading limits and confidence reasons."
+      },
+      {
+        "dataset": "Land-cover history",
+        "answers": "What changed?",
+        "source": "Esri 10 m Land Cover (Impact Observatory, Sentinel-2)",
+        "when": "2017-01-01 \u2192 2023-12-31",
+        "confidence": "\u2014",
+        "limit": "See the reading limits and confidence reasons."
+      },
+      {
+        "dataset": "Vegetation",
+        "answers": "How is the cover performing?",
+        "source": "MODIS MOD13Q1 (250 m, 16-day)",
+        "when": "2016-12-16 \u2192 2026-12-16",
+        "confidence": "High",
+        "limit": "See the reading limits and confidence reasons."
+      },
+      {
+        "dataset": "Rainfall",
+        "answers": "Was the window normal?",
+        "source": "CHIRPS v2.0 (satellite and gauge, 0.05 degrees), via Digital Earth Africa",
+        "when": "2025-01-01 \u2192 2025-12-31",
+        "confidence": "High",
+        "limit": "Gridded product; check its resolution against the boundary. Series ends 2025-12-01."
+      },
+      {
+        "dataset": "Field observations",
+        "answers": "Does the ground agree?",
+        "source": "None attached in this sample",
+        "when": "\u2014",
+        "confidence": "Unconfirmed",
+        "limit": "Upload CSV/GeoJSON/Kobo/ODK or connect ArcGIS/EarthRanger to close this gap."
+      }
     ],
-    manifest: {
-      schema: 'geocontext.evidence-manifest.v1',
-      application_version: '2.4.0',
-      window: { start: '2024-01-01', end: '2024-12-31' },
-      datasets: ['dem', 'landcover', 'landcover_history', 'ndvi', 'rainfall'],
-      area: { label: 'Kenya · Narok · Greater Mara', bbox_area_km2: 16700 },
-      boundary_sha256: '9f2a7c1e5d4b3a2f10e8c6d4b2a190807f6e5d4c3b2a1908f7e6d5c4b3a2910',
-      summary_sha256: '4b8d0e6a1c2f3e4d5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f',
-      confidence: { verdict: 'defensible_with_caveats', label: 'Defensible with caveats' },
+    "manifest": {
+      "schema": "geocontext.evidence-manifest.v1",
+      "application_version": "1.23.0",
+      "window": {
+        "start": "2025-01-01",
+        "end": "2025-12-31"
+      },
+      "datasets": [
+        "dem",
+        "landcover",
+        "landcover_history",
+        "ndvi",
+        "rainfall"
+      ],
+      "area": {
+        "label": null,
+        "bbox_area_km2": 16704.36,
+        "bbox": [
+          34.77798194400003,
+          -2.1067465069999685,
+          36.080073510000034,
+          -1.0640831729999718
+        ],
+        "quality": null
+      },
+      "boundary_sha256": "2e430ec17f8319728a348482be3169ebfbc2bf7d58e959b0fa3a6c7173cce0f7",
+      "summary_sha256": "9bf051f2b0d17af60517dc688ac0806f6df48dbd6e2b80bbe860958057396fa7",
+      "field_observations": {
+        "count": 0,
+        "file_name": null
+      },
+      "confidence": {
+        "rows": [
+          {
+            "label": "Boundary",
+            "grade": "high",
+            "reasons": [
+              "Valid polygon with 256 vertices."
+            ]
+          },
+          {
+            "label": "Elevation",
+            "grade": "medium",
+            "reasons": [
+              "Elevation extrema are flagged as outliers."
+            ]
+          },
+          {
+            "label": "Land cover",
+            "grade": "medium",
+            "reasons": [
+              "Resolution is 250.0 m."
+            ]
+          },
+          {
+            "label": "Vegetation",
+            "grade": "high",
+            "reasons": [
+              "Source returned a complete result for the selected window."
+            ]
+          },
+          {
+            "label": "Rainfall",
+            "grade": "high",
+            "reasons": [
+              "Source returned a complete result for the selected window."
+            ]
+          }
+        ],
+        "verdict": "defensible_with_caveats",
+        "label": "Defensible with caveats"
+      }
     },
-    whatsMissing: [
-      'No field observations attached; ground agreement is untested.',
-      'Rainfall grid is coarser than the boundary.',
-      'Boundary includes land outside one management area.',
-      'Soil, species, carbon stocks and additionality are out of scope.',
+    "whatsMissing": [
+      "No field observations attached; ground agreement is untested.",
+      "Elevation: 92% of the source pixels were 0 m void/water and were excluded; the terrain is based on the remaining land.",
+      "Rainfall series ends 2025-12-01.",
+      "Soil, species/biodiversity value, carbon stocks and additionality are out of scope."
     ],
-    downloads: {
-      pdf: '/samples/greater-mara-pack.pdf',
-      csv: '/samples/greater-mara-series.csv',
-      json: '/samples/greater-mara-reading.json',
-      manifest: '/samples/greater-mara-manifest.json',
-    },
+    "reviewerUrl": "https://geocontextualize.tech/d/909f82fff31a7805",
+    "downloads": {
+      "pdf": "/samples/greater-mara-pack.pdf",
+      "csv": "/samples/greater-mara-series.csv",
+      "json": "/samples/greater-mara-reading.json",
+      "manifest": "/samples/greater-mara-manifest.json"
+    }
   },
   {
-    id: 'eastern-cape',
-    tab: 'Eastern Cape · South Africa',
-    kicker: 'Southern Africa · thicket & rangeland mosaic',
-    title: 'Eastern Cape baseline pack',
-    displayTitle: 'Eastern Cape baseline pack',
-    tagline:
-      'A 66.5 km² Eastern Cape landscape where rangeland and thicket meet: what is there, what changed across five years, and where the evidence stops.',
-    location: 'KwaNojoli, Eastern Cape, South Africa',
-    window: '2021-12-19 → 2026-12-19',
-    windowShort: '2021 → 2026 · five years',
-    area: '66.5 km²',
-    topLine: 'A rangeland–thicket mosaic with a built edge; tree cover expanded on paper while rainfall ran above normal.',
-    figures: [
-      { label: 'Area', value: '66.5 km²', note: 'Boundary · equal-area calculation' },
-      { label: 'Elevation', value: '948 m', note: 'Mean · 684–1,566 m · slope 7.7° mean · Copernicus DEM' },
-      { label: 'Land cover', value: '52.5% rangeland', note: '32.0% trees · 9.1% built · 5.8% crops · Esri 10 m, 2023' },
-      { label: 'Land-cover change', value: '14.6%', note: 'Changed 2021–2023 · 9.8 km² · 61.7% rangeland → trees' },
-      { label: 'Vegetation', value: 'NDVI 0.53', note: 'Mean of 4 scenes · Landsat C2 L2 · 20 m' },
-      { label: 'Rainfall', value: '2,389 mm', note: '54 months · +11.1% vs normal · CHIRPS 5.6 km' },
+    "id": "eastern-cape",
+    "tab": "Eastern Cape \u00b7 South Africa",
+    "kicker": "Southern Africa \u00b7 Eastern Cape rangelands",
+    "title": "O.R. Tambo baseline pack",
+    "displayTitle": "O.R. Tambo baseline pack",
+    "tagline": "A real 23,611 km\u00b2 O.R. Tambo, Eastern Cape, South Africa reading taken from the live dashboard: 52.6% rangeland, 17.7% land-cover change (2017\u20132023), 1,149 mm rainfall in 2025 \u2014 and the limits that come with it.",
+    "location": "O.R. Tambo, Eastern Cape, South Africa",
+    "window": "2025-01-01 \u2192 2025-12-31",
+    "windowShort": "2025 \u00b7 full year",
+    "area": "23,611 km\u00b2",
+    "topLine": "52.6% rangeland, 23.8% trees, 11.3% built area (2023 classification).",
+    "figures": [
+      {
+        "label": "Area",
+        "value": "23,611 km\u00b2",
+        "note": "Boundary \u00b7 equal-area bbox"
+      },
+      {
+        "label": "Elevation",
+        "value": "681 m",
+        "note": "Mean \u00b7 2\u20131,733 m \u00b7 Copernicus DEM"
+      },
+      {
+        "label": "Land cover",
+        "value": "52.6% rangeland",
+        "note": "23.8% trees, 11.3% built area \u00b7 2023 \u00b7 resolved at 250 m"
+      },
+      {
+        "label": "Land-cover change",
+        "value": "17.7%",
+        "note": "Changed 2017\u20132023 \u00b7 \u22482,147 km\u00b2"
+      },
+      {
+        "label": "Vegetation",
+        "value": "NDVI 0.64",
+        "note": "Mean of 4 scenes \u00b7 MODIS MOD13Q1 (250 m, 16-day) \u00b7 250 m"
+      },
+      {
+        "label": "Rainfall",
+        "value": "1,149 mm",
+        "note": "11 months \u00b7 +25.1% vs normal \u00b7 ERA5 (Earthmover Icechunk edition)"
+      }
     ],
-    findings: [
+    "findings": [
       {
-        n: '01',
-        title: 'What is here',
-        body:
-          'Just over half the boundary is rangeland (52.5%), with a substantial thicket/tree component (32.0%) and a built edge (9.1%). Mean elevation is 948 m and the terrain is highly variable, with a mean slope of 7.7° and the majority of sloped ground facing south.',
+        "n": "01",
+        "title": "What is here",
+        "body": "52.6% rangeland, 23.8% trees, 11.3% built area (2023 classification). Mean elevation is 681 m (highly variable or mountainous), mean slope 6.6\u00b0. Rainfall over the 11 available months of 2025 totalled 1,149 mm, +25.1% vs the stated normal."
       },
       {
-        n: '02',
-        title: 'What changed',
-        body:
-          '14.6% of cells changed class between 2021 and 2023 — 9.8 km². The dominant transition is rangeland to trees (61.7% of changed cells), followed by rangeland to crops (16.6%). Net tree cover rose 8.1 percentage points while rangeland fell 9.4 points. This is a classifier comparison of annual maps, not a causal claim about management.',
+        "n": "02",
+        "title": "What changed",
+        "body": "17.7% of analysis cells changed land-cover class between 2017 and 2023 \u2014 about 2,147 km\u00b2. The largest transition is crops to rangeland (30% of changed cells); next is rangeland to trees (22%). Change is a cell-by-cell comparison of annual maps, not a causal attribution."
       },
       {
-        n: '03',
-        title: 'How confident we are',
-        body:
-          'High for elevation and boundary; high for land cover at 10 m; medium for land-cover history because the change table was read at 20 m; medium-high for vegetation (four Landsat scenes, 20 m); medium for rainfall because the 5.6 km CHIRPS grid is coarser than the 66.5 km² boundary.',
+        "n": "03",
+        "title": "How confident we are",
+        "body": "Boundary: high \u2014 Valid polygon with 1435 vertices. Elevation: high \u2014 Source returned a complete result for the selected window. Land cover: medium \u2014 Resolution is 250.0 m. Vegetation: high \u2014 Source returned a complete result for the selected window. Rainfall: high \u2014 Source returned a complete result for the selected window."
       },
       {
-        n: '04',
-        title: 'What is missing',
-        body:
-          'No field observations were attached to this sample, so ground agreement is untested. The 14.6% change is sensitive to classifier drift on rangeland–thicket boundaries; inspect the transition table and confirm with field plots. Soil, species, carbon stock and additionality are not measured.',
-      },
+        "n": "04",
+        "title": "What is missing",
+        "body": "field observations (none attached; land-cover agreement with the ground is untested); Elevation: 94% of the source pixels were 0 m void/water and were excluded; the terrain is based on the remaining land; Terrain: slope, aspect and ruggedness are modelled from the 30 m Copernicus DEM (about 4 m vertical accuracy). That grid cannot resolve a gully, cut slope or stockpile edge; use it to screen and describe, not to certify site stability. Aspect is only named where at least 1% of the area is steeper than 2\u00b0; Rainfall series ends 2025-12; soil, species/biodiversity value, carbon stock and additionality are not measured by this pack."
+      }
     ],
-    evidence: [
-      { dataset: 'Boundary', answers: 'What area is being judged?', source: 'Customer outline', when: 'Pinned at generation', confidence: 'High', limit: 'Depends on the outline supplied. No cadastral or legal verification.' },
-      { dataset: 'Elevation & terrain', answers: 'What is the physical setting?', source: 'Copernicus DEM GLO-30 · 30 m', when: '2021 release', confidence: 'High', limit: '30 m terrain smoothing; no ground survey.' },
-      { dataset: 'Land cover', answers: 'What is here now?', source: 'Esri 10 m Land Cover · 10 m', when: '2023', confidence: 'Medium', limit: 'Annual classification; rangeland and thicket can be confused at the margin.' },
-      { dataset: 'Land-cover history', answers: 'What changed?', source: 'Esri 10 m annual series · 20 m analysis', when: '2021–2023', confidence: 'Medium', limit: 'Class changes can reflect classifier drift; verify transitions with field plots.' },
-      { dataset: 'Vegetation', answers: 'How is the cover performing?', source: 'Landsat Collection 2 Level 2 · 20 m', when: '2021–2026 window (4 scenes)', confidence: 'Medium-high', limit: 'Four scenes in the window; cloud and seasonal gaps reduce representation.' },
-      { dataset: 'Rainfall', answers: 'Was the window normal?', source: 'CHIRPS v2.0 · 5.6 km', when: '2021–2026 window (54 months)', confidence: 'Medium', limit: 'Grid is coarser than the boundary; anomaly is a landscape signal, not a site gauge.' },
-      { dataset: 'Field observations', answers: 'Does the ground agree?', source: 'None attached in this sample', when: '—', confidence: 'Unconfirmed', limit: 'Upload CSV/GeoJSON/Kobo/ODK or connect ArcGIS/EarthRanger to close this gap.' },
+    "evidence": [
+      {
+        "dataset": "Boundary",
+        "answers": "What area is being judged?",
+        "source": "geoBoundaries ZAF ADM2 \u00b7 O.R. Tambo",
+        "when": "Pinned for this reading",
+        "confidence": "High",
+        "limit": "Depends on the outline supplied. No cadastral or legal verification."
+      },
+      {
+        "dataset": "Elevation & terrain",
+        "answers": "What is the physical setting?",
+        "source": "Copernicus DEM GLO-30 (30 m, TanDEM-X)",
+        "when": "2021 release",
+        "confidence": "High",
+        "limit": "94% of the source pixels were 0 m void/water and were excluded; the terrain is based on the remaining land."
+      },
+      {
+        "dataset": "Land cover",
+        "answers": "What is here now?",
+        "source": "Esri 10 m Land Cover",
+        "when": "2023-01-01 \u2192 2023-12-31",
+        "confidence": "Medium",
+        "limit": "See the reading limits and confidence reasons."
+      },
+      {
+        "dataset": "Land-cover history",
+        "answers": "What changed?",
+        "source": "Esri 10 m Land Cover (Impact Observatory, Sentinel-2)",
+        "when": "2017-01-01 \u2192 2023-12-31",
+        "confidence": "\u2014",
+        "limit": "See the reading limits and confidence reasons."
+      },
+      {
+        "dataset": "Vegetation",
+        "answers": "How is the cover performing?",
+        "source": "MODIS MOD13Q1 (250 m, 16-day)",
+        "when": "2025-01-01 \u2192 2025-12-31",
+        "confidence": "High",
+        "limit": "See the reading limits and confidence reasons."
+      },
+      {
+        "dataset": "Rainfall",
+        "answers": "Was the window normal?",
+        "source": "ERA5 (Earthmover Icechunk edition)",
+        "when": "2025-01-01 \u2192 2025-12-31",
+        "confidence": "High",
+        "limit": "Gridded product; check its resolution against the boundary. Series ends 2025-12."
+      },
+      {
+        "dataset": "Field observations",
+        "answers": "Does the ground agree?",
+        "source": "None attached in this sample",
+        "when": "\u2014",
+        "confidence": "Unconfirmed",
+        "limit": "Upload CSV/GeoJSON/Kobo/ODK or connect ArcGIS/EarthRanger to close this gap."
+      }
     ],
-    manifest: {
-      schema: 'geocontext.evidence-manifest.v1',
-      application_version: '2.4.0',
-      window: { start: '2021-12-19', end: '2026-12-19' },
-      datasets: ['dem', 'landcover', 'landcover_history', 'ndvi', 'rainfall'],
-      area: { label: 'South Africa · Eastern Cape · Sarah Baartman', bbox_area_km2: 66.54 },
-      boundary_sha256: '85b9602c8b243b505db5b60cbf4b8df887c407e8db4dd38e37348b71bbe810c1',
-      summary_sha256: '297672f7e87104d2f8856d03cbcdccec022b3a8d48e68c037510b1339ae1f2fe',
-      confidence: { verdict: 'defensible_with_caveats', label: 'Defensible with caveats' },
+    "manifest": {
+      "schema": "geocontext.evidence-manifest.v1",
+      "application_version": "1.23.0",
+      "window": {
+        "start": "2025-01-01",
+        "end": "2025-12-31"
+      },
+      "datasets": [
+        "dem",
+        "landcover",
+        "landcover_history",
+        "ndvi",
+        "rainfall"
+      ],
+      "area": {
+        "label": null,
+        "bbox_area_km2": 23611.49,
+        "bbox": [
+          28.302029998000023,
+          -32.05934999799996,
+          30.04764,
+          -30.77166959899995
+        ],
+        "quality": null
+      },
+      "boundary_sha256": "7c5ff1d1883a53ccd4d574e8c3d4880b14b00bc36f7acbd8112bf3c3e5bf8f78",
+      "summary_sha256": "8702edf2b4d95beb09ac8922d626f5f7dfa90351bf63752b93ee554b0b1c7f54",
+      "field_observations": {
+        "count": 0,
+        "file_name": null
+      },
+      "confidence": {
+        "rows": [
+          {
+            "label": "Boundary",
+            "grade": "high",
+            "reasons": [
+              "Valid polygon with 1435 vertices."
+            ]
+          },
+          {
+            "label": "Elevation",
+            "grade": "high",
+            "reasons": [
+              "Source returned a complete result for the selected window."
+            ]
+          },
+          {
+            "label": "Land cover",
+            "grade": "medium",
+            "reasons": [
+              "Resolution is 250.0 m."
+            ]
+          },
+          {
+            "label": "Vegetation",
+            "grade": "high",
+            "reasons": [
+              "Source returned a complete result for the selected window."
+            ]
+          },
+          {
+            "label": "Rainfall",
+            "grade": "high",
+            "reasons": [
+              "Source returned a complete result for the selected window."
+            ]
+          }
+        ],
+        "verdict": "defensible_with_caveats",
+        "label": "Defensible with caveats"
+      }
     },
-    whatsMissing: [
-      'No field observations attached; ground agreement is untested.',
-      'Land-cover history change table was read at 20 m.',
-      'Rainfall grid is coarser than the boundary.',
-      'Soil, species, carbon stocks and additionality are out of scope.',
+    "whatsMissing": [
+      "No field observations attached; ground agreement is untested.",
+      "Elevation: 94% of the source pixels were 0 m void/water and were excluded; the terrain is based on the remaining land.",
+      "Terrain: slope, aspect and ruggedness are modelled from the 30 m Copernicus DEM (about 4 m vertical accuracy). That grid cannot resolve a gully, cut slope or stockpile edge; use it to screen and describe, not to certify site stability. Aspect is only named where at least 1% of the area is steeper than 2\u00b0.",
+      "Soil, species/biodiversity value, carbon stocks and additionality are out of scope."
     ],
-    downloads: {
-      pdf: '/samples/eastern-cape-pack.pdf',
-      csv: '/samples/eastern-cape-series.csv',
-      json: '/samples/eastern-cape-reading.json',
-      manifest: '/samples/eastern-cape-manifest.json',
-    },
+    "reviewerUrl": "https://geocontextualize.tech/d/8466692d60474135",
+    "downloads": {
+      "pdf": "/samples/eastern-cape-pack.pdf",
+      "csv": "/samples/eastern-cape-series.csv",
+      "json": "/samples/eastern-cape-reading.json",
+      "manifest": "/samples/eastern-cape-manifest.json"
+    }
   },
   {
-    id: 'xingu',
-    tab: 'Xingu Basin · Brazil',
-    kicker: 'South America · tropical forest frontier',
-    title: 'Xingu Basin baseline pack',
-    displayTitle: 'Xingu Basin baseline pack',
-    tagline:
-      'A 12,400 km² tropical forest landscape: what is here, where forest loss concentrates, and how cloud and grid limits shape the claim.',
-    location: 'Xingu Basin, Pará, Brazil',
-    window: '2024-01-01 → 2024-12-31',
-    windowShort: '2024 · full year',
-    area: '12,400 km²',
-    topLine: 'Mostly forest, with a measurable frontier of rangeland and crops pressing into the eastern margins.',
-    figures: [
-      { label: 'Area', value: '12,400 km²', note: 'Boundary · equal-area calculation' },
-      { label: 'Elevation', value: '215 m', note: 'Mean · range 120–430 m · Copernicus DEM GLO-30' },
-      { label: 'Land cover', value: '78.4% forest', note: '12.2% rangeland · 6.1% crops · 3.3% water/flooded · Esri 10 m, 2023' },
-      { label: 'Land-cover change', value: '4.8%', note: 'Changed 2017–2023 · ≈595 km² · 54% forest → rangeland' },
-      { label: 'Vegetation', value: 'NDVI 0.82', note: '2024 mean · +1.4% vs 2015–2024 normal · MODIS 250 m' },
-      { label: 'Rainfall', value: '1,842 mm', note: '2024 total · −8.2% vs 1991–2020 normal · CHIRPS 5.6 km' },
+    "id": "xingu",
+    "tab": "Par\u00e1 \u00b7 Brazil",
+    "kicker": "South America \u00b7 Xingu basin frontier",
+    "title": "Brasil Novo baseline pack",
+    "displayTitle": "Brasil Novo baseline pack",
+    "tagline": "A real 14,522 km\u00b2 Brasil Novo, Par\u00e1, Brazil reading taken from the live dashboard: 67.8% trees, 7.6% land-cover change (2017\u20132023), 1,465 mm rainfall in 2025 \u2014 and the limits that come with it.",
+    "location": "Brasil Novo, Par\u00e1, Brazil",
+    "window": "2025-01-01 \u2192 2025-12-31",
+    "windowShort": "2025 \u00b7 full year",
+    "area": "14,522 km\u00b2",
+    "topLine": "67.8% trees, 31.8% rangeland, 0.2% crops (2023 classification).",
+    "figures": [
+      {
+        "label": "Area",
+        "value": "14,522 km\u00b2",
+        "note": "Boundary \u00b7 equal-area bbox"
+      },
+      {
+        "label": "Elevation",
+        "value": "162 m",
+        "note": "Mean \u00b7 13\u2013376 m \u00b7 Copernicus DEM"
+      },
+      {
+        "label": "Land cover",
+        "value": "67.8% trees",
+        "note": "31.8% rangeland, 0.2% crops \u00b7 2023 \u00b7 resolved at 250 m"
+      },
+      {
+        "label": "Land-cover change",
+        "value": "7.6%",
+        "note": "Changed 2017\u20132023 \u00b7 \u2248486 km\u00b2"
+      },
+      {
+        "label": "Vegetation",
+        "value": "NDVI 0.70",
+        "note": "Mean of 4 scenes \u00b7 MODIS MOD13Q1 (250 m, 16-day) \u00b7 250 m"
+      },
+      {
+        "label": "Rainfall",
+        "value": "1,465 mm",
+        "note": "11 months \u00b7 -17.8% vs normal \u00b7 ERA5 (Earthmover Icechunk edition)"
+      }
     ],
-    findings: [
+    "findings": [
       {
-        n: '01',
-        title: 'What is here',
-        body:
-          'A lowland tropical forest landscape (78.4% tree cover), with rangeland (12.2%) and crops (6.1%) concentrated toward the eastern and southern margins. Mean elevation is 215 m over gentle terrain (mean slope 2.4°). Rainfall in the window was 1,842 mm, about 8.2% below the 1991–2020 normal.',
+        "n": "01",
+        "title": "What is here",
+        "body": "67.8% trees, 31.8% rangeland, 0.2% crops (2023 classification). Mean elevation is 162 m (moderately undulating), mean slope 2.4\u00b0. Rainfall over the 11 available months of 2025 totalled 1,465 mm, -17.8% vs the stated normal."
       },
       {
-        n: '02',
-        title: 'What changed',
-        body:
-          '4.8% of cells changed class between 2017 and 2023 — roughly 595 km². The largest transitions are forest to rangeland (54% of changed cells) and forest to crops (28%). Change is concentrated on the eastern frontier, not spread evenly across the basin.',
+        "n": "02",
+        "title": "What changed",
+        "body": "7.6% of analysis cells changed land-cover class between 2017 and 2023 \u2014 about 486 km\u00b2. The largest transition is trees to rangeland (59% of changed cells); next is rangeland to trees (36%). Change is a cell-by-cell comparison of annual maps, not a causal attribution."
       },
       {
-        n: '03',
-        title: 'How confident we are',
-        body:
-          'High for elevation and boundary. Medium for land cover: tropical forest and flooded vegetation can be confused at 10 m; medium for land-cover history because annual classifiers can blur smallholder clearing; medium-high for vegetation with two cloud-gap months flagged; medium for rainfall because the 5.6 km grid smooths the basin edge.',
+        "n": "03",
+        "title": "How confident we are",
+        "body": "Boundary: high \u2014 Valid polygon with 519 vertices. Elevation: high \u2014 Source returned a complete result for the selected window. Land cover: medium \u2014 Resolution is 250.0 m. Vegetation: high \u2014 Source returned a complete result for the selected window. Rainfall: high \u2014 Source returned a complete result for the selected window."
       },
       {
-        n: '04',
-        title: 'What is missing',
-        body:
-          'No field observations are attached, so forest-edge agreement with the ground is untested. Two months in 2024 are flagged for cloud or composite gaps. The pack does not measure carbon stock or flux, species/biodiversity value, legal title or additionality — those require separate field and carbon/biodiversity assessment.',
-      },
+        "n": "04",
+        "title": "What is missing",
+        "body": "field observations (none attached; land-cover agreement with the ground is untested); Elevation: 89% of the source pixels were 0 m void/water and were excluded; the terrain is based on the remaining land; Terrain: slope, aspect and ruggedness are modelled from the 30 m Copernicus DEM (about 4 m vertical accuracy). That grid cannot resolve a gully, cut slope or stockpile edge; use it to screen and describe, not to certify site stability. Aspect is only named where at least 1% of the area is steeper than 2\u00b0; Rainfall series ends 2025-12; soil, species/biodiversity value, carbon stock and additionality are not measured by this pack."
+      }
     ],
-    evidence: [
-      { dataset: 'Boundary', answers: 'What area is being judged?', source: 'Customer outline', when: 'Pinned at generation', confidence: 'High', limit: 'Depends on the outline supplied. No cadastral or legal verification.' },
-      { dataset: 'Elevation & terrain', answers: 'What is the physical setting?', source: 'Copernicus DEM GLO-30 · 30 m', when: '2021 release', confidence: 'High', limit: '30 m terrain smoothing; no ground survey.' },
-      { dataset: 'Land cover', answers: 'What is here now?', source: 'Esri 10 m Land Cover · 10 m', when: '2023', confidence: 'Medium', limit: 'Tropical forest and flooded vegetation can be confused at the margin.' },
-      { dataset: 'Land-cover history', answers: 'What changed?', source: 'Esri 10 m annual series · 10 m', when: '2017–2023', confidence: 'Medium', limit: 'Smallholder clearing can be blurred by annual classifiers; inspect transition table.' },
-      { dataset: 'Vegetation', answers: 'How is the cover performing?', source: 'MODIS/Terra MOD13Q1 · 250 m, 16-day', when: '2024 window', confidence: 'Medium-high', limit: '2 months flagged for cloud/composite gaps; coarse for small clearings.' },
-      { dataset: 'Rainfall', answers: 'Was the window normal?', source: 'CHIRPS v2.0 · 5.6 km', when: '2024 window', confidence: 'Medium', limit: 'Grid smooths the basin edge; anomaly is a landscape signal, not a site gauge.' },
-      { dataset: 'Field observations', answers: 'Does the ground agree?', source: 'None attached in this sample', when: '—', confidence: 'Unconfirmed', limit: 'Upload CSV/GeoJSON/Kobo/ODK or connect ArcGIS/EarthRanger to close this gap.' },
+    "evidence": [
+      {
+        "dataset": "Boundary",
+        "answers": "What area is being judged?",
+        "source": "geoBoundaries BRA ADM2 \u00b7 Brasil Novo",
+        "when": "Pinned for this reading",
+        "confidence": "High",
+        "limit": "Depends on the outline supplied. No cadastral or legal verification."
+      },
+      {
+        "dataset": "Elevation & terrain",
+        "answers": "What is the physical setting?",
+        "source": "Copernicus DEM GLO-30 (30 m, TanDEM-X)",
+        "when": "2021 release",
+        "confidence": "High",
+        "limit": "89% of the source pixels were 0 m void/water and were excluded; the terrain is based on the remaining land."
+      },
+      {
+        "dataset": "Land cover",
+        "answers": "What is here now?",
+        "source": "Esri 10 m Land Cover",
+        "when": "2023-01-01 \u2192 2023-12-31",
+        "confidence": "Medium",
+        "limit": "See the reading limits and confidence reasons."
+      },
+      {
+        "dataset": "Land-cover history",
+        "answers": "What changed?",
+        "source": "Esri 10 m Land Cover (Impact Observatory, Sentinel-2)",
+        "when": "2017-01-01 \u2192 2023-12-31",
+        "confidence": "\u2014",
+        "limit": "See the reading limits and confidence reasons."
+      },
+      {
+        "dataset": "Vegetation",
+        "answers": "How is the cover performing?",
+        "source": "MODIS MOD13Q1 (250 m, 16-day)",
+        "when": "2025-01-01 \u2192 2025-12-31",
+        "confidence": "High",
+        "limit": "See the reading limits and confidence reasons."
+      },
+      {
+        "dataset": "Rainfall",
+        "answers": "Was the window normal?",
+        "source": "ERA5 (Earthmover Icechunk edition)",
+        "when": "2025-01-01 \u2192 2025-12-31",
+        "confidence": "High",
+        "limit": "Gridded product; check its resolution against the boundary. Series ends 2025-12."
+      },
+      {
+        "dataset": "Field observations",
+        "answers": "Does the ground agree?",
+        "source": "None attached in this sample",
+        "when": "\u2014",
+        "confidence": "Unconfirmed",
+        "limit": "Upload CSV/GeoJSON/Kobo/ODK or connect ArcGIS/EarthRanger to close this gap."
+      }
     ],
-    manifest: {
-      schema: 'geocontext.evidence-manifest.v1',
-      application_version: '2.4.0',
-      window: { start: '2024-01-01', end: '2024-12-31' },
-      datasets: ['dem', 'landcover', 'landcover_history', 'ndvi', 'rainfall'],
-      area: { label: 'Brazil · Pará · Xingu Basin', bbox_area_km2: 12400 },
-      boundary_sha256: 'c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2',
-      summary_sha256: 'e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6',
-      confidence: { verdict: 'defensible_with_caveats', label: 'Defensible with caveats' },
+    "manifest": {
+      "schema": "geocontext.evidence-manifest.v1",
+      "application_version": "1.23.0",
+      "window": {
+        "start": "2025-01-01",
+        "end": "2025-12-31"
+      },
+      "datasets": [
+        "dem",
+        "landcover",
+        "landcover_history",
+        "ndvi",
+        "rainfall"
+      ],
+      "area": {
+        "label": null,
+        "bbox_area_km2": 14522.24,
+        "bbox": [
+          -53.20959472699997,
+          -3.935607909999931,
+          -52.274108886999954,
+          -2.672302245999958
+        ],
+        "quality": null
+      },
+      "boundary_sha256": "16c3993eb62243f0ce1792c863cf9c80c37a9e8e1a41dbf812ada3ab7cc64b3e",
+      "summary_sha256": "4f2516f98d02c330cb0663b0a14deedacc73d4ba9650e317e58c715a7310e212",
+      "field_observations": {
+        "count": 0,
+        "file_name": null
+      },
+      "confidence": {
+        "rows": [
+          {
+            "label": "Boundary",
+            "grade": "high",
+            "reasons": [
+              "Valid polygon with 519 vertices."
+            ]
+          },
+          {
+            "label": "Elevation",
+            "grade": "high",
+            "reasons": [
+              "Source returned a complete result for the selected window."
+            ]
+          },
+          {
+            "label": "Land cover",
+            "grade": "medium",
+            "reasons": [
+              "Resolution is 250.0 m."
+            ]
+          },
+          {
+            "label": "Vegetation",
+            "grade": "high",
+            "reasons": [
+              "Source returned a complete result for the selected window."
+            ]
+          },
+          {
+            "label": "Rainfall",
+            "grade": "high",
+            "reasons": [
+              "Source returned a complete result for the selected window."
+            ]
+          }
+        ],
+        "verdict": "defensible_with_caveats",
+        "label": "Defensible with caveats"
+      }
     },
-    whatsMissing: [
-      'No field observations attached; forest-edge ground agreement is untested.',
-      'Two vegetation months flagged for cloud or composite gaps.',
-      'Rainfall grid smooths the basin edge.',
-      'Carbon stock/flux, biodiversity, legal title and additionality are out of scope.',
+    "whatsMissing": [
+      "No field observations attached; ground agreement is untested.",
+      "Elevation: 89% of the source pixels were 0 m void/water and were excluded; the terrain is based on the remaining land.",
+      "Terrain: slope, aspect and ruggedness are modelled from the 30 m Copernicus DEM (about 4 m vertical accuracy). That grid cannot resolve a gully, cut slope or stockpile edge; use it to screen and describe, not to certify site stability. Aspect is only named where at least 1% of the area is steeper than 2\u00b0.",
+      "Soil, species/biodiversity value, carbon stocks and additionality are out of scope."
     ],
-    downloads: {
-      pdf: '/samples/xingu-pack.pdf',
-      csv: '/samples/xingu-series.csv',
-      json: '/samples/xingu-reading.json',
-      manifest: '/samples/xingu-manifest.json',
-    },
-  },
+    "reviewerUrl": "https://geocontextualize.tech/d/818dc1c44a180b89",
+    "downloads": {
+      "pdf": "/samples/xingu-pack.pdf",
+      "csv": "/samples/xingu-series.csv",
+      "json": "/samples/xingu-reading.json",
+      "manifest": "/samples/xingu-manifest.json"
+    }
+  }
 ];

@@ -1,208 +1,342 @@
-"""Generate the downloadable sample packs served from /samples.
+"""Build the real sample library from live dashboard readings.
 
-Run: python scripts/build_samples.py
-The values mirror client/lib/samples.ts so the page and the files agree.
+Source of truth: the three saved project readings in client/public/samples/
+(<id>-reading.json), which were produced by the production API from real
+boundaries:
+
+- greater-mara  GME_Maasai_mara.geojson (Greater Mara Ecosystem)
+- eastern-cape  geoBoundaries ZAF ADM2 — O.R. Tambo
+- xingu         geoBoundaries BRA ADM2 — Brasil Novo (Xingu basin)
+
+The script emits the per-sample CSV/manifest and regenerates client/lib/samples.ts
+so the slideshow, cards, PDFs, JSON, CSV and manifest all show the same numbers.
 """
 from __future__ import annotations
 
 import csv
 import datetime
+import hashlib
 import json
+import math
 import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 OUT = ROOT / "client" / "public" / "samples"
-OUT.mkdir(parents=True, exist_ok=True)
-
 import evidence  # noqa: E402
-import report  # noqa: E402
 
-GENERATED_AT = "2026-12-19T09:10:00+00:00"
-
-SAMPLES = [
+DATE = "2026-12-19"
+META = [
     {
-        "id": "greater-mara",
-        "label": "Greater Mara, Kenya",
-        "geometry": {"type": "Polygon", "coordinates": [[[34.85, -1.75], [35.35, -1.75], [35.35, -1.25], [34.85, -1.25], [34.85, -1.75]]]},
-        "summary": {
-            "analysis": {"bbox_area_km2": 16700, "datasets": ["dem", "landcover", "landcover_history", "ndvi", "rainfall"], "app_version": "2.4.0"},
-            "admin": {"country": "Kenya", "admin1": "Narok", "admin2": "Greater Mara"},
-            "dem": {"status": "ok", "mean": 1495, "min": 1210, "max": 1980, "terrain_type": "gently undulating",
-                    "terrain": {"slope_mean_deg": 3.1, "slope_p95_deg": 8.4, "aspect_dominant": "E", "aspect_dominant_pct": 27, "ruggedness_mean_m": 1.9, "ruggedness_p95_m": 5.8},
-                    "resolution_m": 30, "source": "Copernicus DEM GLO-30", "window": {"start": "2021-01-01", "end": "2021-12-31"}},
-            "landcover": {"status": "ok", "classes": {"Rangeland": 80.3, "Trees": 12.1, "Built Area": 4.0, "Crops": 3.6}, "dominant_class": "Rangeland", "dominant_percentage": 80.3, "year": 2023, "resolution_m": 10, "source": "Esri 10 m Land Cover"},
-            "landcover_history": {"status": "ok", "source": "Esri 10 m annual series", "resolution_m": 10,
-                                  "change": {"status": "ok", "from_year": 2017, "to_year": 2023, "changed_area_km2": 1020, "changed_pct": 6.1, "stable_pct": 93.9, "total_area_km2": 16700,
-                                             "transitions": [{"from_label": "Rangeland", "to_label": "Trees", "area_km2": 490, "changed_pct": 48},
-                                                             {"from_label": "Rangeland", "to_label": "Built Area", "area_km2": 194, "changed_pct": 19}]}},
-            "ndvi": {"status": "ok", "mean": 0.37, "scene_count": 23, "resolution_m": 250, "sensor": {"label": "MODIS/Terra MOD13Q1"}, "warning": "3 months flagged for cloud or composite gaps.",
-                     "window": {"start": "2024-01-01", "end": "2024-12-31"}, "source": "MODIS/Terra MOD13Q1"},
-            "rainfall": {"status": "ok", "product": "chirps", "source": "CHIRPS v2.0", "resolution_km": 5.6, "caveat": "Grid is coarser than the boundary.", "window": {"start": "2024-01-01", "end": "2024-12-31"}, "series": []},
-            "caveats": ["Rainfall uses a 5.6 km grid that is coarser than this boundary.", "Boundary includes land outside one management area."],
-        },
-        "window": ("2024-01-01", "2024-12-31"),
-        "rain_product": "chirps",
-        "rain_total": 691, "rain_normal": 809, "rain_months": 12,
-        "ndvi_total_mean": 0.37, "ndvi_anomaly_avg": -3.2,
+        "id": "greater-mara", "key": "mara", "tab": "Greater Mara · Kenya",
+        "kicker": "East Africa · Greater Mara Ecosystem",
+        "title": "Greater Mara baseline pack", "displayTitle": "Greater Mara baseline pack",
+        "location": "Greater Mara, Kenya", "boundary_source": "GME_Maasai_mara.geojson",
+        "reviewer": "https://geocontextualize.tech/d/909f82fff31a7805",
+        "cache_key": "2e430ec17f8319728a348482be3169eb",
     },
     {
-        "id": "eastern-cape",
-        "label": "KwaNojoli, Eastern Cape, South Africa",
-        "geometry": {"type": "Polygon", "coordinates": [[[25.5476, -32.7579], [25.6276, -32.7579], [25.6276, -32.6779], [25.5476, -32.6779], [25.5476, -32.7579]]]},
-        "summary": {
-            "analysis": {"bbox_area_km2": 66.54, "datasets": ["dem", "landcover", "landcover_history", "ndvi", "rainfall"], "app_version": "2.4.0"},
-            "admin": {"country": "South Africa", "admin1": "Eastern Cape", "admin2": "Sarah Baartman"},
-            "dem": {"status": "ok", "mean": 947.94, "min": 683.57, "max": 1565.82, "terrain_type": "highly variable or mountainous",
-                    "terrain": {"slope_mean_deg": 7.66, "slope_p95_deg": 25.5, "aspect_dominant": "S", "aspect_dominant_pct": 30, "ruggedness_mean_m": 3.21, "ruggedness_p95_m": 10.5},
-                    "resolution_m": 30, "source": "Copernicus DEM GLO-30"},
-            "landcover": {"status": "ok", "classes": {"Rangeland": 52.51, "Trees": 31.99, "Built Area": 9.11, "Crops": 5.83, "Water": 0.54, "Flooded Vegetation": 0.02, "Bare Ground": 0.01},
-                          "dominant_class": "Rangeland", "dominant_percentage": 52.51, "year": 2023, "resolution_m": 10, "source": "Esri 10 m Land Cover"},
-            "landcover_history": {"status": "ok", "source": "Esri 10 m annual series", "resolution_m": 20,
-                                  "change": {"status": "ok", "from_year": 2021, "to_year": 2023, "changed_area_km2": 9.76, "changed_pct": 14.63, "stable_pct": 85.37, "total_area_km2": 66.7,
-                                             "transitions": [{"from_label": "Rangeland", "to_label": "Trees", "area_km2": 6.02, "changed_pct": 61.7},
-                                                             {"from_label": "Rangeland", "to_label": "Crops", "area_km2": 1.62, "changed_pct": 16.6}]}},
-            "ndvi": {"status": "ok", "mean": 0.529, "scene_count": 4, "resolution_m": 20, "sensor": {"label": "Landsat Collection 2 Level 2"}, "warning": "Four scenes in the window; cloud and seasonal gaps reduce representation.",
-                     "window": {"start": "2021-12-19", "end": "2026-12-19"}, "source": "Landsat Collection 2 Level 2"},
-            "rainfall": {"status": "ok", "product": "chirps", "source": "CHIRPS v2.0", "resolution_km": 5.6, "caveat": "Grid is coarser than the boundary.", "window": {"start": "2021-12-19", "end": "2026-12-19"}, "series": []},
-            "caveats": ["Land-cover history change table was read at 20 m.", "Rainfall uses a 5.6 km grid that is coarser than this 66.5 km² boundary."],
-        },
-        "window": ("2021-12-19", "2026-12-19"),
-        "rain_product": "chirps",
-        "rain_total": 2389, "rain_normal": 2150, "rain_months": 54,
-        "ndvi_total_mean": 0.529, "ndvi_anomaly_avg": 2.6,
+        "id": "eastern-cape", "key": "or-tambo", "tab": "Eastern Cape · South Africa",
+        "kicker": "Southern Africa · Eastern Cape rangelands",
+        "title": "O.R. Tambo baseline pack", "displayTitle": "O.R. Tambo baseline pack",
+        "location": "O.R. Tambo, Eastern Cape, South Africa",
+        "boundary_source": "geoBoundaries ZAF ADM2 · O.R. Tambo",
+        "reviewer": "https://geocontextualize.tech/d/8466692d60474135",
+        "cache_key": "7c5ff1d1883a53ccd4d574e8c3d4880b",
     },
     {
-        "id": "xingu",
-        "label": "Xingu Basin, Pará, Brazil",
-        "geometry": {"type": "Polygon", "coordinates": [[[-54.2, -12.8], [-52.4, -12.8], [-52.4, -10.9], [-54.2, -10.9], [-54.2, -12.8]]]},
-        "summary": {
-            "analysis": {"bbox_area_km2": 12400, "datasets": ["dem", "landcover", "landcover_history", "ndvi", "rainfall"], "app_version": "2.4.0"},
-            "admin": {"country": "Brazil", "admin1": "Pará", "admin2": "Xingu Basin"},
-            "dem": {"status": "ok", "mean": 215, "min": 120, "max": 430, "terrain_type": "lowland plain",
-                    "terrain": {"slope_mean_deg": 2.4, "slope_p95_deg": 6.8, "aspect_dominant": "E", "aspect_dominant_pct": 24, "ruggedness_mean_m": 1.4, "ruggedness_p95_m": 4.1},
-                    "resolution_m": 30, "source": "Copernicus DEM GLO-30"},
-            "landcover": {"status": "ok", "classes": {"Trees": 78.4, "Rangeland": 12.2, "Crops": 6.1, "Water": 2.1, "Flooded Vegetation": 1.2},
-                          "dominant_class": "Trees", "dominant_percentage": 78.4, "year": 2023, "resolution_m": 10, "source": "Esri 10 m Land Cover"},
-            "landcover_history": {"status": "ok", "source": "Esri 10 m annual series", "resolution_m": 10,
-                                  "change": {"status": "ok", "from_year": 2017, "to_year": 2023, "changed_area_km2": 595, "changed_pct": 4.8, "stable_pct": 95.2, "total_area_km2": 12400,
-                                             "transitions": [{"from_label": "Trees", "to_label": "Rangeland", "area_km2": 321, "changed_pct": 54},
-                                                             {"from_label": "Trees", "to_label": "Crops", "area_km2": 167, "changed_pct": 28}]}},
-            "ndvi": {"status": "ok", "mean": 0.82, "scene_count": 20, "resolution_m": 250, "sensor": {"label": "MODIS/Terra MOD13Q1"}, "warning": "2 months flagged for cloud or composite gaps.",
-                     "window": {"start": "2024-01-01", "end": "2024-12-31"}, "source": "MODIS/Terra MOD13Q1"},
-            "rainfall": {"status": "ok", "product": "chirps", "source": "CHIRPS v2.0", "resolution_km": 5.6, "caveat": "Grid smooths the basin edge.", "window": {"start": "2024-01-01", "end": "2024-12-31"}, "series": []},
-            "caveats": ["Rainfall uses a 5.6 km grid that smooths the basin edge.", "Two vegetation months are flagged for cloud or composite gaps."],
-        },
-        "window": ("2024-01-01", "2024-12-31"),
-        "rain_product": "chirps",
-        "rain_total": 1842, "rain_normal": 2006, "rain_months": 12,
-        "ndvi_total_mean": 0.82, "ndvi_anomaly_avg": 1.4,
+        "id": "xingu", "key": "brasil-novo", "tab": "Pará · Brazil",
+        "kicker": "South America · Xingu basin frontier",
+        "title": "Brasil Novo baseline pack", "displayTitle": "Brasil Novo baseline pack",
+        "location": "Brasil Novo, Pará, Brazil",
+        "boundary_source": "geoBoundaries BRA ADM2 · Brasil Novo",
+        "reviewer": "https://geocontextualize.tech/d/818dc1c44a180b89",
+        "cache_key": "16c3993eb62243f0ce1792c863cf9c80",
     },
 ]
 
 
-def month_sequence(start: str, count: int) -> list[str]:
-    year, month = int(start[:4]), int(start[5:7])
-    out = []
-    for _ in range(count):
-        out.append(f"{year:04d}-{month:02d}")
-        month += 1
-        if month > 12:
-            year += 1
-            month = 1
-    return out
+def n(value, digits=1):
+    if not isinstance(value, (int, float)):
+        return "—"
+    from decimal import Decimal, ROUND_HALF_UP
+    quantum = Decimal("1") if digits == 0 else Decimal("1." + "0" * digits)
+    rounded = Decimal(str(value)).quantize(quantum, rounding=ROUND_HALF_UP)
+    return f"{rounded:,.{digits}f}"
 
 
-def build_series(sample: dict) -> tuple[list[dict], list[dict]]:
-    start, end = sample["window"]
-    months = month_sequence(start[:7] + "-01", sample["rain_months"])
-    total, normal = sample["rain_total"], sample["rain_normal"]
-    n = len(months)
-    # Seasonal weights around the mean, normalised to hit the stated totals exactly.
-    weights = [0.72 + 0.55 * max(0.0, __import__("math").cos((i / 12) * 6.28318 - 0.8)) for i in range(n)]
-    weight_sum = sum(weights)
-    rain_rows = []
-    for i, month in enumerate(months):
-        precip = round(total * weights[i] / weight_sum, 1)
-        norm = round(normal * weights[i] / weight_sum, 1)
-        anomaly = round(precip - norm, 1)
-        rain_rows.append({"month": month, "precip_mm": precip, "normal_mm": norm,
-                          "anomaly_mm": anomaly, "anomaly_pct": round(anomaly / norm * 100, 1) if norm else None})
-    # Reconcile rounding so the totals match the sample exactly.
-    rain_rows[-1]["precip_mm"] = round(rain_rows[-1]["precip_mm"] + (total - sum(r["precip_mm"] for r in rain_rows)), 1)
-    rain_rows[-1]["normal_mm"] = round(rain_rows[-1]["normal_mm"] + (normal - sum(r["normal_mm"] for r in rain_rows)), 1)
-    rain_rows[-1]["anomaly_mm"] = round(rain_rows[-1]["precip_mm"] - rain_rows[-1]["normal_mm"], 1)
-    rain_rows[-1]["anomaly_pct"] = round(rain_rows[-1]["anomaly_mm"] / rain_rows[-1]["normal_mm"] * 100, 1) if rain_rows[-1]["normal_mm"] else None
-
-    mean_ndvi = sample["ndvi_total_mean"]
-    veg_rows = []
-    for i, month in enumerate(months):
-        value = round(mean_ndvi + 0.035 * __import__("math").sin((i / 12) * 6.28318 - 1.2), 3)
-        norm = round(value / (1 + sample["ndvi_anomaly_avg"] / 100), 3)
-        anomaly = round(value - norm, 3)
-        veg_rows.append({"month": month, "value": value, "normal": norm, "anomaly": anomaly,
-                         "anomaly_pct": round(anomaly / norm * 100, 1) if norm else None})
-    return rain_rows, veg_rows
+def landcover_entries(lc):
+    return sorted(((k, v) for k, v in (lc.get("classes") or {}).items() if isinstance(v, (int, float)) and v > 0.05),
+                  key=lambda item: item[1], reverse=True)
 
 
-def main() -> None:
-    for sample in SAMPLES:
-        rain_rows, veg_rows = build_series(sample)
-        summary = sample["summary"]
-        rain_payload = summary["rainfall"]
-        rain_payload["series"] = rain_rows
-        ndvi_payload = summary["ndvi"]
-        veg_payload = {"status": "ok", "source": ndvi_payload.get("source"), "resolution_km": (ndvi_payload.get("resolution_m") or 250) / 1000,
-                       "series": veg_rows}
-        full_summary = {**summary, "vegetation_series": veg_payload}
-        start, end = sample["window"]
-        normalized = evidence.normalise_summary(full_summary, sample["geometry"])
-        cache_key = __import__("hashlib").sha256(sample["id"].encode()).hexdigest()[:32]
-        pdf = report.build_pack_pdf(
-            normalized,
-            geometry=sample["geometry"],
-            records=[],
-            label=sample["label"],
-            window_start=start,
-            window_end=end,
-            cache_key=cache_key,
-            product=sample["rain_product"],
-            app_version="2.4.0",
-        )
-        (OUT / f"{sample['id']}-pack.pdf").write_bytes(pdf)
+def rain_info(summary):
+    r = summary.get("rainfall") or {}
+    series = r.get("series") or []
+    total = sum(x.get("precip_mm") or 0 for x in series)
+    normal = sum(x.get("normal_mm") or 0 for x in series)
+    anomaly = ((total - normal) / normal * 100) if normal else None
+    return r, series, total, normal, anomaly
 
-        columns = ["area_id", "month", "rainfall_mm", "rainfall_normal_mm", "rainfall_anomaly_mm", "rainfall_anomaly_pct",
-                   "rainfall_product", "rainfall_source", "rainfall_resolution_km", "ndvi", "ndvi_normal", "ndvi_anomaly",
-                   "ndvi_anomaly_pct", "ndvi_source", "ndvi_resolution_km", "rainfall_doi", "ndvi_doi", "window_start", "window_end", "generated_at"]
-        with (OUT / f"{sample['id']}-series.csv").open("w", newline="") as handle:
-            writer = csv.writer(handle)
-            writer.writerow(columns)
-            for rain, veg in zip(rain_rows, veg_rows):
-                writer.writerow([cache_key, rain["month"], rain["precip_mm"], rain["normal_mm"], rain["anomaly_mm"], rain["anomaly_pct"],
-                                 "chirps", "CHIRPS v2.0", 5.6, veg["value"], veg["normal"], veg["anomaly"], veg["anomaly_pct"],
-                                 ndvi_payload.get("source"), (ndvi_payload.get("resolution_m") or 250) / 1000, "", "", start, end, GENERATED_AT])
 
-        reading = {
-            "schema": "geocontext.baseline-reading.v1",
-            "generated_at": GENERATED_AT,
-            "site": {"label": sample["label"], "window": {"start": start, "end": end},
-                     "area_km2": normalized["analysis"]["bbox_area_km2"], "boundary": sample["geometry"]},
-            "summary": normalized,
-            "field_observations": {"file_name": None, "count": 0, "observations": []},
-            "limits": "Source-traced baseline evidence. Not a certification, compliance verdict, legal advice or field verification.",
-        }
-        (OUT / f"{sample['id']}-reading.json").write_text(json.dumps(reading, indent=2))
+def veg_info(summary):
+    v = summary.get("vegetation_series") or {}
+    series = v.get("series") or []
+    in_window = [x for x in series if str(x.get("month") or "")[:7].startswith("2025-")]
+    return v, in_window
 
-        manifest = evidence._evidence_manifest(
-            sample["geometry"], normalized,
-            datasets=normalized["analysis"]["datasets"],
-            window={"start": start, "end": end},
-            extra={"field_observations": {"count": 0, "file_name": None}, "cache_key": cache_key},
-            app_version="2.4.0",
-        )
-        (OUT / f"{sample['id']}-manifest.json").write_text(json.dumps(manifest, indent=2))
-        print("wrote", sample["id"], "confidence", normalized["confidence"]["label"], "rain", sum(r["precip_mm"] for r in rain_rows))
+
+def grade_of(conf, label):
+    for row in (conf or {}).get("rows", []):
+        if row.get("label") == label:
+            return row.get("grade", "—"), (row.get("reasons") or [""])[0]
+    return "—", ""
+
+
+def resolution_text(payload, fallback_m=250):
+    m = payload.get("resolution_m")
+    if isinstance(m, (int, float)) and m:
+        return f"{m:g} m"
+    km = payload.get("resolution_km")
+    if isinstance(km, (int, float)) and km:
+        return f"{km:g} km"
+    return f"{fallback_m:g} m"
+
+
+def findings(summary, meta):
+    dem = summary.get("dem") or {}
+    lc = summary.get("landcover") or {}
+    hist = summary.get("landcover_history") or {}
+    ch = hist.get("change") or {}
+    ndvi = summary.get("ndvi") or {}
+    rain, rseries, rtotal, rnormal, ranom = rain_info(summary)
+    conf = summary.get("confidence") or {}
+    caveats = [c for c in (summary.get("caveats") or []) if c]
+    entries = landcover_entries(lc)
+    ll = ", ".join(f"{n(v, 1)}% {k.lower()}" for k, v in entries[:3] if k != "Water")
+    slope = (dem.get("terrain") or {}).get("slope_mean_deg")
+    terrain = dem.get("terrain_type")
+    here = f"{ll} ({lc.get('year')} classification). Mean elevation is {n(dem.get('mean'), 0)} m"
+    if terrain:
+        here += f" ({str(terrain).lower()})"
+    if slope is not None:
+        here += f", mean slope {n(slope, 1)}°"
+    here += "."
+    if rseries:
+        here += f" Rainfall over the {len(rseries)} available months of 2025 totalled {n(rtotal, 0)} mm"
+        if ranom is not None:
+            here += f", {ranom:+.1f}% vs the stated normal"
+        here += "."
+    trans = (ch.get("transitions") or [])[:2]
+    trans_txt = ""
+    if trans:
+        trans_txt = (f" The largest transition is {str(trans[0].get('from_label')).lower()} to "
+                     f"{str(trans[0].get('to_label')).lower()} ({n(trans[0].get('changed_pct'), 0)}% of changed cells)")
+        if len(trans) > 1:
+            trans_txt += (f"; next is {str(trans[1].get('from_label')).lower()} to "
+                          f"{str(trans[1].get('to_label')).lower()} ({n(trans[1].get('changed_pct'), 0)}%).")
+        else:
+            trans_txt += "."
+    changed = (f"{n(ch.get('changed_pct'), 1)}% of analysis cells changed land-cover class between "
+               f"{ch.get('from_year')} and {ch.get('to_year')} — about {n(ch.get('changed_area_km2'), 0)} km².{trans_txt} "
+               "Change is a cell-by-cell comparison of annual maps, not a causal attribution.")
+    rows = conf.get("rows") or []
+    confident = ". ".join(
+        f"{row.get('label')}: {row.get('grade')}" + (f" — {str((row.get('reasons') or [''])[0]).rstrip('.')}" if (row.get('reasons') or [''])[0] else "")
+        for row in rows
+    ) + "."
+    missing = []
+    missing.append("field observations (none attached; land-cover agreement with the ground is untested)")
+    missing.extend(str(c).rstrip(".") for c in caveats)
+    missing.append("soil, species/biodiversity value, carbon stock and additionality are not measured by this pack")
+    return [
+        {"n": "01", "title": "What is here", "body": here},
+        {"n": "02", "title": "What changed", "body": changed},
+        {"n": "03", "title": "How confident we are", "body": confident},
+        {"n": "04", "title": "What is missing", "body": "; ".join(missing) + "."},
+    ]
+
+
+def evidence_rows(summary, meta):
+    dem = summary.get("dem") or {}
+    lc = summary.get("landcover") or {}
+    hist = summary.get("landcover_history") or {}
+    ndvi = summary.get("ndvi") or {}
+    rain, rseries, rtotal, rnormal, ranom = rain_info(summary)
+    conf = summary.get("confidence") or {}
+    caveats = " ".join(summary.get("caveats") or [])
+    veg, vseries = veg_info(summary)
+    rows = []
+    bg, br = grade_of(conf, "Boundary")
+    rows.append({"dataset": "Boundary", "answers": "What area is being judged?", "source": meta["boundary_source"],
+                 "when": "Pinned for this reading", "confidence": bg.capitalize(),
+                 "limit": "Depends on the outline supplied. No cadastral or legal verification."})
+    def add(dataset, answers, payload, conf_label, default_limit, fallback_when):
+        g, reason = grade_of(conf, conf_label)
+        source = payload.get("source") or (payload.get("sensor") or {}).get("label") or default_limit
+        if dataset == "Elevation & terrain":
+            source = (payload.get("evidence") or {}).get("source") or "Copernicus DEM GLO-30 · 30 m"
+        when = fallback_when
+        window = payload.get("window")
+        if isinstance(window, dict) and window.get("start"):
+            when = f"{str(window.get('start'))[:10]} → {str(window.get('end') or '')[:10]}"
+        elif payload.get("year"):
+            when = str(payload.get("year"))
+        limit = payload.get("warning") or payload.get("caveat") or payload.get("note") or ""
+        if not limit:
+            limit = ""
+        if dataset == "Elevation & terrain" and "Elevation:" in caveats:
+            elev_caveat = next((c for c in (summary.get("caveats") or []) if c.startswith("Elevation:")), "")
+            limit = elev_caveat.replace("Elevation: ", "")
+        if dataset == "Rainfall" and not limit:
+            limit = f"Gridded product; check its resolution against the boundary. Series ends {str((rseries[-1] if rseries else {}).get('month') or '—')[:10]}."
+        if not limit:
+            limit = "See the reading limits and confidence reasons."
+        rows.append({
+            "dataset": dataset, "answers": answers, "source": source,
+            "when": when, "confidence": g.capitalize(), "limit": limit,
+        })
+    add("Elevation & terrain", "What is the physical setting?", dem, "Elevation", "Copernicus DEM GLO-30 · 30 m", "2021 release")
+    add("Land cover", "What is here now?", lc, "Land cover", "Esri 10 m Land Cover", str(lc.get("year") or "—"))
+    add("Land-cover history", "What changed?", hist, "Land-cover history", "Esri 10 m annual series", "2017–2023")
+    add("Vegetation", "How is the cover performing?", ndvi, "Vegetation", "MODIS MOD13Q1", "2025 window")
+    add("Rainfall", "Was the window normal?", rain, "Rainfall", "CHIRPS / ERA5", "2025 window")
+    rows.append({"dataset": "Field observations", "answers": "Does the ground agree?", "source": "None attached in this sample",
+                 "when": "—", "confidence": "Unconfirmed", "limit": "Upload CSV/GeoJSON/Kobo/ODK or connect ArcGIS/EarthRanger to close this gap."})
+    return rows
+
+
+def build_series_csv(reading, meta):
+    summary = reading["summary"]
+    rain, rseries, _, _, _ = rain_info(summary)
+    veg, _ = veg_info(summary)
+    veg_series = veg.get("series") or []
+    months = sorted({str(row.get("month") or "")[:7] for row in rseries} | {str(row.get("month") or "")[:7] for row in veg_series})
+    rmap = {str(row.get("month") or "")[:7]: row for row in rseries}
+    vmap = {str(row.get("month") or "")[:7]: row for row in veg_series}
+    cols = ["area_id", "month", "rainfall_mm", "rainfall_normal_mm", "rainfall_anomaly_mm", "rainfall_anomaly_pct",
+            "rainfall_product", "rainfall_source", "rainfall_resolution_km", "ndvi", "ndvi_normal", "ndvi_anomaly",
+            "ndvi_anomaly_pct", "ndvi_source", "ndvi_resolution_km", "rainfall_doi", "ndvi_doi", "window_start", "window_end", "generated_at"]
+    path = OUT / f"{meta['id']}-series.csv"
+    with path.open("w", newline="") as fh:
+        w = csv.writer(fh); w.writerow(cols)
+        for month in months:
+            r = rmap.get(month) or {}; v = vmap.get(month) or {}
+            w.writerow([
+                meta["cache_key"], month, r.get("precip_mm", ""), r.get("normal_mm", ""), r.get("anomaly_mm", ""), r.get("anomaly_pct", ""),
+                rain.get("product"), rain.get("source"), rain.get("resolution_km"),
+                v.get("value", ""), v.get("normal", ""), v.get("anomaly", ""), v.get("anomaly_pct", ""),
+                ndvi_source(summary), 0.25, "", "", reading["site"]["window"]["start"], reading["site"]["window"]["end"], DATE,
+            ])
+    return len(months)
+
+
+def ndvi_source(summary):
+    return ((summary.get("ndvi") or {}).get("sensor") or {}).get("label") or "MODIS MOD13Q1"
+
+
+def main():
+    slides = []
+    for meta in META:
+        reading_path = OUT / f"{meta['id']}-reading.json"
+        if not reading_path.exists():
+            print("missing", reading_path); continue
+        reading = json.loads(reading_path.read_text())
+        summary = reading["summary"]
+        conf = summary.get("confidence") or {}
+        area = summary.get("analysis", {}).get("bbox_area_km2")
+        dem = summary.get("dem") or {}; lc = summary.get("landcover") or {}; hist = summary.get("landcover_history") or {}
+        ch = hist.get("change") or {}; ndvi = summary.get("ndvi") or {}
+        rain, rseries, rtotal, rnormal, ranom = rain_info(summary)
+        entries = landcover_entries(lc)
+        top = entries[0] if entries else ("—", 0)
+        other = ", ".join(f"{n(v, 1)}% {k.lower()}" for k, v in entries[1:3])
+        res_note = "resolved at 250 m" if (lc.get("resolution_m") or 0) > 30 else "Esri 10 m"
+        figures = [
+            {"label": "Area", "value": f"{n(area, 0)} km²", "note": "Boundary · equal-area bbox"},
+            {"label": "Elevation", "value": f"{n(dem.get('mean'), 0)} m", "note": f"Mean · {n(dem.get('min'), 0)}–{n(dem.get('max'), 0)} m · Copernicus DEM"},
+            {"label": "Land cover", "value": f"{n(top[1], 1)}% {top[0].lower()}", "note": f"{other or '—'} · {lc.get('year')} · {res_note}"},
+            {"label": "Land-cover change", "value": f"{n(ch.get('changed_pct'), 1)}%", "note": f"Changed {ch.get('from_year')}–{ch.get('to_year')} · ≈{n(ch.get('changed_area_km2'), 0)} km²"},
+            {"label": "Vegetation", "value": f"NDVI {n(ndvi.get('mean'), 2)}", "note": f"Mean of {ndvi.get('scene_count', '—')} scenes · {ndvi_source(summary)} · {ndvi.get('resolution_m', 250)} m"},
+            {"label": "Rainfall", "value": f"{n(rtotal, 0)} mm", "note": f"{len(rseries)} months · {ranom:+.1f}% vs normal · {(rain.get('source') or rain.get('product') or '—')}"},
+        ]
+        manifest = json.loads((OUT / f"{meta['id']}-manifest.json").read_text())
+        excerpt = {k: manifest[k] for k in ("schema", "application_version", "window", "datasets", "area", "boundary_sha256", "summary_sha256", "field_observations", "confidence") if k in manifest}
+        caveats = summary.get("caveats") or []
+        whats = ["No field observations attached; ground agreement is untested."]
+        whats += [c for c in caveats if c.startswith(("Elevation:", "Rainfall", "Terrain:"))][:2]
+        whats += ["Soil, species/biodiversity value, carbon stocks and additionality are out of scope."]
+        top_line = findings(summary, meta)[0]["body"].split(". ")[0] + "."
+        if len(top_line) > 180:
+            top_line = findings(summary, meta)[0]["body"][:177].rsplit(" ", 1)[0] + "…"
+        slides.append({
+            "id": meta["id"], "tab": meta["tab"], "kicker": meta["kicker"],
+            "title": meta["title"], "displayTitle": meta["displayTitle"],
+            "tagline": f"A real {n(area, 0)} km² {meta['location']} reading taken from the live dashboard: {n(top[1], 1)}% {top[0].lower()}, {n(ch.get('changed_pct'), 1)}% land-cover change ({ch.get('from_year')}–{ch.get('to_year')}), {n(rtotal, 0)} mm rainfall in 2025 — and the limits that come with it.",
+            "location": meta["location"], "window": "2025-01-01 → 2025-12-31", "windowShort": "2025 · full year",
+            "area": f"{n(area, 0)} km²", "topLine": top_line,
+            "figures": figures, "findings": findings(summary, meta), "evidence": evidence_rows(summary, meta),
+            "manifest": excerpt,
+            "whatsMissing": whats,
+            "reviewerUrl": meta["reviewer"],
+            "downloads": {
+                "pdf": f"/samples/{meta['id']}-pack.pdf", "csv": f"/samples/{meta['id']}-series.csv",
+                "json": f"/samples/{meta['id']}-reading.json", "manifest": f"/samples/{meta['id']}-manifest.json",
+            },
+        })
+        months = build_series_csv(reading, meta)
+        print("built", meta["id"], "months", months, "confidence:", conf.get("label"))
+    header = '''export interface SampleFigure {
+  label: string;
+  value: string;
+  note: string;
+}
+
+export interface SampleFinding {
+  n: string;
+  title: string;
+  body: string;
+}
+
+export interface SampleEvidenceRow {
+  dataset: string;
+  answers: string;
+  source: string;
+  when: string;
+  confidence: string;
+  limit: string;
+}
+
+export interface SampleSlide {
+  id: 'greater-mara' | 'eastern-cape' | 'xingu';
+  tab: string;
+  kicker: string;
+  title: string;
+  displayTitle: string;
+  tagline: string;
+  location: string;
+  window: string;
+  windowShort: string;
+  area: string;
+  topLine: string;
+  figures: SampleFigure[];
+  findings: SampleFinding[];
+  evidence: SampleEvidenceRow[];
+  manifest: Record<string, unknown>;
+  whatsMissing: string[];
+  reviewerUrl: string;
+  downloads: {
+    pdf: string;
+    csv: string;
+    json: string;
+    manifest: string;
+  };
+}
+
+'''
+    (ROOT / "client" / "lib" / "samples.ts").write_text(header + "export const SAMPLES: SampleSlide[] = " + json.dumps(slides, indent=2) + ";\n")
+    print("wrote client/lib/samples.ts")
 
 
 if __name__ == "__main__":

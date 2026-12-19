@@ -6,7 +6,7 @@ import { SampleSlideshow } from '@/components/SampleSlideshow';
 
 export const metadata = {
   title: 'Sample packs',
-  description: 'Representative baseline packs for Greater Mara (Kenya), Eastern Cape (South Africa) and the Xingu Basin (Brazil): findings, evidence register, limits and downloadable PDF/CSV/JSON/manifest.',
+  description: 'Real baseline readings from the live dashboard for Greater Mara (Kenya), O.R. Tambo (Eastern Cape, South Africa) and Brasil Novo (Pará, Brazil): findings, evidence register, limits and downloadable PDF/CSV/JSON/manifest.',
 };
 
 export default function SamplePage() {
@@ -24,9 +24,10 @@ export default function SamplePage() {
                 </h1>
               </div>
               <p className="lede lg:pb-2">
-                Greater Mara, Eastern Cape and the Xingu Basin — rangeland, thicket mosaic and tropical
-                forest frontier. Browse the slideshow, read the evidence register and open the real
-                PDF, CSV, JSON and manifest for each sample.
+                Greater Mara, O.R. Tambo and Brasil Novo — savanna rangeland, Eastern Cape
+                rangelands and the Xingu basin frontier. Each slide is a real boundary reading captured
+                from the live reviewer dashboard; open the same PDF, CSV, JSON, manifest and live
+                reviewer link a customer receives.
               </p>
             </div>
           </div>
@@ -46,7 +47,7 @@ export default function SamplePage() {
                 Evidence, not a <span className="mark">verdict.</span>
               </h2>
               <p className="lede mt-5">
-                These samples are not certifications, compliance verdicts, legal advice or field
+                These real readings are not certifications, compliance verdicts, legal advice or field
                 verifications. They are the source-traced baseline and change evidence a reviewer can
                 follow — including where it stops.
               </p>

@@ -38,7 +38,7 @@ Reading one area is free. A 14-day trial is available for the room (10 sites, 1 
 |---|---|
 | `/` | Landing page: the promise, the problem evidence, the pack, field data, the next problem, who it is for, what it is not, offer + Reviewer's Baseline Checklist |
 | `/app` | **The Studio** — one flow: boundary → window → read → pack preview (PDF/CSV/JSON/manifest, order form) |
-| `/sample` | Slideshow of three representative sample packs — Greater Mara (Kenya), Eastern Cape (South Africa), Xingu Basin (Brazil) — with downloadable PDF, CSV, JSON and manifest |
+| `/sample` | Slideshow of three real dashboard readings — Greater Mara (Kenya), O.R. Tambo (Eastern Cape, South Africa), Brasil Novo (Pará, Brazil) — with live reviewer links and the real PDF, CSV, JSON and manifest |
 | `/pitch` | **Pitch it without us** — 30-second script, email template, Q&A, what not to say |
 | `/contact`, `/privacy`, `/terms` | Contact form, privacy and terms; password reset lives in `/workspace` |
 | `/pricing` | Offer, comparison, honest limits, FAQ, enterprise enquiry |

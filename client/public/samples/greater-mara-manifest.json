@@ -1,7 +1,7 @@
 {
   "schema": "geocontext.evidence-manifest.v1",
-  "generated_at": "2026-12-19T11:44:46+00:00",
-  "application_version": "2.4.0",
+  "generated_at": "2026-12-19T15:54:57+00:00",
+  "application_version": "1.23.0",
   "datasets": [
     "dem",
     "landcover",
@@ -10,92 +10,103 @@
     "rainfall"
   ],
   "window": {
-    "start": "2024-01-01",
-    "end": "2024-12-31"
+    "start": "2025-01-01",
+    "end": "2025-12-31"
   },
-  "boundary_sha256": "befd5d77d4887507b11b2d8eb29dbcd6ed16400d980b1cf1088fd8c229a5aa90",
-  "summary_sha256": "d6958f08248e51828c676c288ec81a485d54ac10e5cbbe1004988a92b5fdb049",
+  "boundary_sha256": "2e430ec17f8319728a348482be3169ebfbc2bf7d58e959b0fa3a6c7173cce0f7",
+  "summary_sha256": "9bf051f2b0d17af60517dc688ac0806f6df48dbd6e2b80bbe860958057396fa7",
   "area": {
-    "label": "Kenya \u00b7 Narok \u00b7 Greater Mara",
-    "bbox_area_km2": 16700,
-    "bbox": null,
+    "label": null,
+    "bbox_area_km2": 16704.36,
+    "bbox": [
+      34.77798194400003,
+      -2.1067465069999685,
+      36.080073510000034,
+      -1.0640831729999718
+    ],
     "quality": null
   },
   "sources": {
     "dem": {
       "status": "ok",
-      "source": "Copernicus DEM GLO-30",
-      "doi": null,
+      "source": "Copernicus DEM GLO-30 (30 m, TanDEM-X)",
+      "doi": "10.5270/ESA-copdem-glo",
       "license": null,
-      "resolution_m": 30,
+      "resolution_m": null,
       "resolution_km": null,
-      "window": {
-        "start": "2021-01-01",
-        "end": "2021-12-31"
-      },
+      "window": null,
       "warning": null,
       "caveat": null
     },
     "landcover": {
       "status": "ok",
-      "source": "Esri 10 m Land Cover",
-      "doi": null,
+      "source": "io-lulc-annual-v02",
+      "doi": "10.5061/DZYR-JMP",
       "license": null,
-      "resolution_m": 10,
+      "resolution_m": 250.0,
       "resolution_km": null,
-      "window": null,
+      "window": {
+        "end": "2023-12-31",
+        "start": "2023-01-01"
+      },
       "warning": null,
       "caveat": null
     },
     "landcover_history": {
       "status": "ok",
-      "source": "Esri 10 m annual series",
-      "doi": null,
+      "source": "Esri 10 m Land Cover (Impact Observatory, Sentinel-2)",
+      "doi": "10.5061/DZYR-JMP",
       "license": null,
-      "resolution_m": 10,
+      "resolution_m": 250,
       "resolution_km": null,
-      "window": null,
+      "window": {
+        "end": "2023-12-31",
+        "start": "2017-01-01"
+      },
       "warning": null,
       "caveat": null
     },
     "ndvi": {
       "status": "ok",
-      "source": "MODIS/Terra MOD13Q1",
+      "source": "Landsat C2 L2, Sentinel-2 L2A or MODIS MOD13Q1, chosen per area",
       "doi": null,
       "license": null,
       "resolution_m": 250,
       "resolution_km": null,
       "window": {
-        "start": "2024-01-01",
-        "end": "2024-12-31"
+        "end": "2026-12-16",
+        "start": "2016-12-16"
       },
-      "warning": "3 months flagged for cloud or composite gaps.",
+      "warning": null,
       "caveat": null
     },
     "rainfall": {
       "status": "ok",
-      "source": "CHIRPS v2.0",
-      "doi": null,
-      "license": null,
+      "source": "CHIRPS v2.0 (satellite and gauge, 0.05 degrees), via Digital Earth Africa",
+      "doi": "10.1038/sdata.2015.66",
+      "license": "CC-BY 4.0",
       "resolution_m": null,
       "resolution_km": 5.6,
       "window": {
-        "start": "2024-01-01",
-        "end": "2024-12-31"
+        "start": "2025-01-01",
+        "end": "2025-12-31"
       },
       "warning": null,
-      "caveat": "Grid is coarser than the boundary."
+      "caveat": null
     },
     "vegetation_series": {
       "status": "ok",
-      "source": "MODIS/Terra MOD13Q1",
-      "doi": null,
+      "source": "MODIS MOD13Q1 (250 m, 16-day) via Planetary Computer",
+      "doi": "10.5067/MODIS/MOD13Q1.061",
       "license": null,
       "resolution_m": null,
-      "resolution_km": 0.25,
-      "window": null,
+      "resolution_km": 0.232,
+      "window": {
+        "end": "2026-11-18",
+        "start": "2016-11-18"
+      },
       "warning": null,
-      "caveat": null
+      "caveat": "Co-variation with rainfall is not attribution. Vegetation responds to rainfall with a lag that varies by season, and in semi-arid rangeland water is not always the limiting factor."
     }
   },
   "confidence": {
@@ -104,42 +115,42 @@
         "label": "Boundary",
         "grade": "high",
         "reasons": [
-          "Valid polygon with 5 vertices."
+          "Valid polygon with 256 vertices."
         ]
       },
       {
         "label": "Elevation",
-        "grade": "high",
+        "grade": "medium",
         "reasons": [
-          "Source returned a complete result for the selected window."
+          "Elevation extrema are flagged as outliers."
         ]
       },
       {
         "label": "Land cover",
+        "grade": "medium",
+        "reasons": [
+          "Resolution is 250.0 m."
+        ]
+      },
+      {
+        "label": "Vegetation",
         "grade": "high",
         "reasons": [
           "Source returned a complete result for the selected window."
         ]
       },
       {
-        "label": "Vegetation",
-        "grade": "medium",
-        "reasons": [
-          "3 months flagged for cloud or composite gaps."
-        ]
-      },
-      {
         "label": "Rainfall",
-        "grade": "medium",
+        "grade": "high",
         "reasons": [
-          "Grid is coarser than the boundary."
+          "Source returned a complete result for the selected window."
         ]
       }
     ],
     "verdict": "defensible_with_caveats",
     "label": "Defensible with caveats"
   },
-  "cache_key": "8858063d7179278b2bb12f2dd97cdc2f",
+  "cache_key": "2e430ec17f8319728a348482be3169eb",
   "field_observations": {
     "count": 0,
     "file_name": null

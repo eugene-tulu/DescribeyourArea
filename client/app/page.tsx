@@ -155,21 +155,21 @@ function VisualProofSection() {
           <Reveal delay={0}>
             <SpotlightCard className="flex h-full flex-col overflow-hidden rounded-[22px] border border-rule bg-surface p-3">
               <div className="relative aspect-[4/3] overflow-hidden rounded-[16px] bg-void">
-                <Image src="/samples/eastern-cape-map.webp" alt="Representative land-cover map of KwaNojoli, Eastern Cape" fill sizes="(max-width: 768px) 100vw, 320px" className="object-cover transition duration-700 hover:scale-[1.03]" />
+                <Image src="/samples/eastern-cape-dashboard.webp" alt="Actual reviewer dashboard capture of O.R. Tambo, Eastern Cape" fill sizes="(max-width: 768px) 100vw, 320px" className="object-cover transition duration-700 hover:scale-[1.03]" />
               </div>
               <div className="px-2 pb-1 pt-4">
                 <p className="label text-ink-3">Land cover · 01</p>
                 <p className="serif mt-1 text-[1.35rem] leading-none text-ink">The mosaic before the argument.</p>
                 <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-2">
-                  52.5% rangeland, 32.0% trees, 9.1% built. Every class has a colour and a footnote.
+                  52.6% rangeland, 23.8% trees, 11.3% built — an actual dashboard reading, not a mockup.
                 </p>
                 <StackedBar
                   segments={[
-                    { label: 'Rangeland', value: 52.5, color: '#B9B07C' },
-                    { label: 'Trees', value: 32, color: '#2F5D3A' },
-                    { label: 'Built', value: 9.1, color: '#9B7A63' },
-                    { label: 'Crops', value: 5.8, color: '#C89A4E' },
-                    { label: 'Water', value: 0.5, color: '#5C7F8C' },
+                    { label: 'Rangeland', value: 52.6, color: '#B9B07C' },
+                    { label: 'Trees', value: 23.8, color: '#2F5D3A' },
+                    { label: 'Built', value: 11.3, color: '#9B7A63' },
+                    { label: 'Crops', value: 11.2, color: '#C89A4E' },
+                    { label: 'Water', value: 1.1, color: '#5C7F8C' },
                   ]}
                   height={6}
                   className="mt-4"
@@ -282,9 +282,9 @@ function VisualProofSection() {
 }
 
 const SAMPLE_TRIO = [
-  { id: 'greater-mara', label: 'Kenya · savanna rangeland', title: 'Greater Mara', map: '/samples/greater-mara-map.webp', stat: '80.3% rangeland · 6.1% class change' },
-  { id: 'eastern-cape', label: 'South Africa · thicket mosaic', title: 'Eastern Cape', map: '/samples/eastern-cape-map.webp', stat: '14.6% change · 523 mm rainfall' },
-  { id: 'xingu', label: 'Brazil · tropical frontier', title: 'Xingu Basin', map: '/samples/xingu-map.webp', stat: '78.4% forest · 4.8% class change' },
+  { id: 'greater-mara', label: 'Kenya · Greater Mara Ecosystem', title: 'Greater Mara', map: '/samples/greater-mara-dashboard.webp', stat: '80.3% rangeland · 10.1% change · 1,065 mm' },
+  { id: 'eastern-cape', label: 'South Africa · Eastern Cape', title: 'O.R. Tambo', map: '/samples/eastern-cape-dashboard.webp', stat: '52.6% rangeland · 17.7% change · 1,149 mm' },
+  { id: 'xingu', label: 'Brazil · Xingu basin', title: 'Brasil Novo', map: '/samples/xingu-dashboard.webp', stat: '67.8% trees · 7.6% change · 1,465 mm' },
 ];
 
 function SampleTrioSection() {

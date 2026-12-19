@@ -37,7 +37,7 @@ The brief: win on looks before the visitor understands the workflow. Keep the Al
 - Site glyphs are deterministic SVG (`SiteGlyph.tsx`) — fast first paint, no per-card map tiles.
 
 ### Samples (`/sample`)
-- Slide layout now pairs copy with a representative land-cover mosaic (`/samples/<id>-map.webp`) in a framed panel; slide progress bar pauses on hover; deep links via `?site=`.
+- The samples are now **real readings of real boundaries** captured from the live reviewer dashboard: Greater Mara (supplied GME GeoJSON), O.R. Tambo (geoBoundaries ZAF ADM2) and Brasil Novo (geoBoundaries BRA ADM2, Xingu basin). Each slide shows an actual dashboard screenshot (`/samples/<id>-dashboard.webp`), a live reviewer link, and the real PDF/CSV/JSON/manifest generated from the saved project. The illustrative map generator was removed.
 
 ### Components added
 - `client/components/Motion.tsx` — `Reveal`, `CountUp`, `SpotlightCard`.
@@ -46,11 +46,11 @@ The brief: win on looks before the visitor understands the workflow. Keep the Al
 - `client/components/PortfolioMap.tsx` — live MapLibre portfolio map with pins and status polygons.
 - `client/components/PortfolioRanking.tsx` — visual comparison and ranking.
 - `client/lib/portfolio.ts` — shared metrics, readiness formula, ranking sort.
-- `scripts/build_sample_maps.py` — reproducible sample map illustrations.
+- `scripts/build_samples.py` — builds the sample CSV/manifest and `samples.ts` from the real saved readings; source data in `client/public/samples/*-reading.json`.
 - Hero assets: `client/public/images/hero-map-change.webp`, `hero-map-ndvi.webp` (real studio captures).
 
 ## Guardrails kept
 - No animation libraries added; no layout shift; all motion respects `prefers-reduced-motion`.
-- All map visuals keep attribution; sample illustrations are labelled "representative land-cover mosaic · not a survey tile".
+- All map visuals keep attribution; sample screenshots are captures of the actual reviewer dashboard with its live numbers and limits.
 - No ranking score is presented as a nature/impact score; the formula is always one click away.
 - Mobile width verified 390/390 on landing, samples, workspace and public pages.

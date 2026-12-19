@@ -1,7 +1,7 @@
 {
   "schema": "geocontext.evidence-manifest.v1",
-  "generated_at": "2026-12-19T11:44:46+00:00",
-  "application_version": "2.4.0",
+  "generated_at": "2026-12-19T15:55:00+00:00",
+  "application_version": "1.23.0",
   "datasets": [
     "dem",
     "landcover",
@@ -10,24 +10,29 @@
     "rainfall"
   ],
   "window": {
-    "start": "2024-01-01",
-    "end": "2024-12-31"
+    "start": "2025-01-01",
+    "end": "2025-12-31"
   },
-  "boundary_sha256": "bf158f3d45629a3866b5c3c95828faa295fe622f4ba1102c218a197664c6b2fe",
-  "summary_sha256": "7a8d1cfaa01848b617b61f6e7935fa6d9e6c716d8b61825daeb8edccff10b295",
+  "boundary_sha256": "16c3993eb62243f0ce1792c863cf9c80c37a9e8e1a41dbf812ada3ab7cc64b3e",
+  "summary_sha256": "4f2516f98d02c330cb0663b0a14deedacc73d4ba9650e317e58c715a7310e212",
   "area": {
-    "label": "Brazil \u00b7 Par\u00e1 \u00b7 Xingu Basin",
-    "bbox_area_km2": 12400,
-    "bbox": null,
+    "label": null,
+    "bbox_area_km2": 14522.24,
+    "bbox": [
+      -53.20959472699997,
+      -3.935607909999931,
+      -52.274108886999954,
+      -2.672302245999958
+    ],
     "quality": null
   },
   "sources": {
     "dem": {
       "status": "ok",
-      "source": "Copernicus DEM GLO-30",
-      "doi": null,
+      "source": "Copernicus DEM GLO-30 (30 m, TanDEM-X)",
+      "doi": "10.5270/ESA-copdem-glo",
       "license": null,
-      "resolution_m": 30,
+      "resolution_m": null,
       "resolution_km": null,
       "window": null,
       "warning": null,
@@ -35,64 +40,73 @@
     },
     "landcover": {
       "status": "ok",
-      "source": "Esri 10 m Land Cover",
-      "doi": null,
+      "source": "io-lulc-annual-v02",
+      "doi": "10.5061/DZYR-JMP",
       "license": null,
-      "resolution_m": 10,
+      "resolution_m": 250.0,
       "resolution_km": null,
-      "window": null,
+      "window": {
+        "end": "2023-12-31",
+        "start": "2023-01-01"
+      },
       "warning": null,
       "caveat": null
     },
     "landcover_history": {
       "status": "ok",
-      "source": "Esri 10 m annual series",
-      "doi": null,
+      "source": "Esri 10 m Land Cover (Impact Observatory, Sentinel-2)",
+      "doi": "10.5061/DZYR-JMP",
       "license": null,
-      "resolution_m": 10,
+      "resolution_m": 250,
       "resolution_km": null,
-      "window": null,
+      "window": {
+        "end": "2023-12-31",
+        "start": "2017-01-01"
+      },
       "warning": null,
       "caveat": null
     },
     "ndvi": {
       "status": "ok",
-      "source": "MODIS/Terra MOD13Q1",
+      "source": "Landsat C2 L2, Sentinel-2 L2A or MODIS MOD13Q1, chosen per area",
       "doi": null,
       "license": null,
       "resolution_m": 250,
       "resolution_km": null,
       "window": {
-        "start": "2024-01-01",
-        "end": "2024-12-31"
+        "end": "2025-12-31",
+        "start": "2025-01-01"
       },
-      "warning": "2 months flagged for cloud or composite gaps.",
+      "warning": null,
       "caveat": null
     },
     "rainfall": {
       "status": "ok",
-      "source": "CHIRPS v2.0",
-      "doi": null,
-      "license": null,
+      "source": "ERA5 (Earthmover Icechunk edition)",
+      "doi": "10.24381/cds.adbb2d47",
+      "license": "CC-BY 4.0",
       "resolution_m": null,
-      "resolution_km": 5.6,
+      "resolution_km": 27.8,
       "window": {
-        "start": "2024-01-01",
-        "end": "2024-12-31"
+        "start": "2025-01-01",
+        "end": "2025-12-31"
       },
       "warning": null,
-      "caveat": "Grid smooths the basin edge."
+      "caveat": null
     },
     "vegetation_series": {
       "status": "ok",
-      "source": "MODIS/Terra MOD13Q1",
-      "doi": null,
+      "source": "MODIS MOD13Q1 (250 m, 16-day) via Planetary Computer",
+      "doi": "10.5067/MODIS/MOD13Q1.061",
       "license": null,
       "resolution_m": null,
-      "resolution_km": 0.25,
-      "window": null,
+      "resolution_km": 0.232,
+      "window": {
+        "end": "2025-12-31",
+        "start": "2025-01-01"
+      },
       "warning": null,
-      "caveat": null
+      "caveat": "Co-variation with rainfall is not attribution. Vegetation responds to rainfall with a lag that varies by season, and in semi-arid rangeland water is not always the limiting factor."
     }
   },
   "confidence": {
@@ -101,7 +115,7 @@
         "label": "Boundary",
         "grade": "high",
         "reasons": [
-          "Valid polygon with 5 vertices."
+          "Valid polygon with 519 vertices."
         ]
       },
       {
@@ -113,30 +127,30 @@
       },
       {
         "label": "Land cover",
+        "grade": "medium",
+        "reasons": [
+          "Resolution is 250.0 m."
+        ]
+      },
+      {
+        "label": "Vegetation",
         "grade": "high",
         "reasons": [
           "Source returned a complete result for the selected window."
         ]
       },
       {
-        "label": "Vegetation",
-        "grade": "medium",
-        "reasons": [
-          "2 months flagged for cloud or composite gaps."
-        ]
-      },
-      {
         "label": "Rainfall",
-        "grade": "medium",
+        "grade": "high",
         "reasons": [
-          "Grid smooths the basin edge."
+          "Source returned a complete result for the selected window."
         ]
       }
     ],
     "verdict": "defensible_with_caveats",
     "label": "Defensible with caveats"
   },
-  "cache_key": "f84b290651a3df1ce2e62a7f7cdf3535",
+  "cache_key": "16c3993eb62243f0ce1792c863cf9c80",
   "field_observations": {
     "count": 0,
     "file_name": null

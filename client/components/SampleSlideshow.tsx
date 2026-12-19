@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
-  ArrowLeft, ArrowRight, Check, Download, Pause, Play,
+  ArrowLeft, ArrowRight, Check, Download, ExternalLink, Pause, Play,
 } from 'lucide-react';
 import { SAMPLES } from '@/lib/samples';
 
@@ -103,8 +103,8 @@ export function SampleSlideshow() {
       <div className="flex flex-wrap items-center gap-3 pt-5">
         <p className="label text-signal">{sample.kicker}</p>
         <span className="h-px w-6 bg-line-2" aria-hidden />
-        <span className="rounded-full border border-caution/40 bg-[var(--stressed-wash)] px-3 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-caution">
-          Representative sample
+        <span className="rounded-full border border-signal/35 bg-signal/[0.06] px-3 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-signal">
+          Real boundary · live dashboard reading
         </span>
       </div>
 
@@ -119,6 +119,9 @@ export function SampleSlideshow() {
             <div className="mt-6 flex flex-wrap gap-2">
               <a href={sample.downloads.pdf} target="_blank" rel="noreferrer" className="btn btn-primary h-10 px-4 text-[0.8125rem] font-semibold">
                 <Download className="h-4 w-4" /> Download PDF
+              </a>
+              <a href={sample.reviewerUrl} target="_blank" rel="noreferrer" className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">
+                Open reviewer view <ExternalLink className="h-3.5 w-3.5" />
               </a>
               <a href={sample.downloads.csv} download className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">CSV series</a>
               <a href={sample.downloads.json} download className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">JSON reading</a>
@@ -142,22 +145,17 @@ export function SampleSlideshow() {
             <div className="relative overflow-hidden rounded-[24px] border border-rule bg-void shadow-[0_34px_70px_-50px_rgba(26,33,29,0.55)]">
               <div className="relative aspect-[16/10] w-full">
                 <Image
-                  src={`/samples/${sample.id}-map.webp`}
-                  alt={`Representative land-cover map for ${sample.location}`}
+                  src={`/samples/${sample.id}-dashboard.webp`}
+                  alt={`Actual reviewer dashboard screenshot for ${sample.location}`}
                   fill
                   sizes="(max-width: 1024px) 100vw, 620px"
-                  className="object-cover transition duration-700 hover:scale-[1.025]"
+                  className="object-cover object-top transition duration-700 hover:scale-[1.02]"
                   priority={index === 0}
                 />
               </div>
-              <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-end gap-2 p-4">
-                <span className="rounded-full border border-[#F4F0E6]/25 bg-[#14271d]/70 px-3 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-[#F4F0E6] backdrop-blur">
-                  {sample.id === 'eastern-cape' ? 'Representative map · Eastern Cape' : `Representative map · ${sample.tab.split('·')[0].trim()}`}
-                </span>
-              </div>
             </div>
             <div className="absolute -bottom-4 left-5 hidden items-center gap-2 rounded-full border border-rule bg-void px-3 py-1.5 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-2 shadow-[0_16px_28px_-20px_rgba(26,33,29,0.55)] sm:flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-signal" /> Representative land-cover mosaic · not a survey tile
+              <span className="h-1.5 w-1.5 rounded-full bg-signal" /> Actual dashboard capture · same numbers as the pack
             </div>
           </div>
         </div>
@@ -247,7 +245,7 @@ export function SampleSlideshow() {
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rule bg-surface px-5 py-4">
           <p className="text-[0.8125rem] leading-relaxed text-ink-2">
             <Check className="mr-2 inline h-4 w-4 text-signal" aria-hidden />
-            One evidence format, three landscapes. Every sample is a representative pack; the live product reads the actual datasets for your boundary and window.
+            One evidence format, three real landscapes. Every sample is a real reading of a real boundary captured from the live dashboard — same files, same reviewer view and same limits your own boundary gets.
           </p>
           <div className="flex flex-wrap gap-2">
             <Link href="/app" className="btn btn-primary h-9 px-4 text-[0.8125rem] font-semibold">Read your own boundary</Link>

@@ -286,11 +286,13 @@ class StudioContractTests(unittest.TestCase):
         self.assertTrue((CLIENT_ROOT / "public" / "images" / "hero-map-change.webp").exists())
         self.assertTrue((CLIENT_ROOT / "public" / "images" / "hero-map-ndvi.webp").exists())
         slideshow = (CLIENT_ROOT / "components" / "SampleSlideshow.tsx").read_text(encoding="utf-8")
-        self.assertIn("-map.webp", slideshow)
-        self.assertIn("Slide progress", "Slide progress" if "slide-progress" in slideshow else "")
+        self.assertIn("-dashboard.webp", slideshow)
+        self.assertIn("Open reviewer view", slideshow)
+        self.assertIn("slide-progress", slideshow)
         for name in ("greater-mara", "eastern-cape", "xingu"):
-            self.assertTrue((CLIENT_ROOT / "public" / "samples" / f"{name}-map.webp").exists(),
-                            f"missing sample map {name}-map.webp")
+            self.assertTrue((CLIENT_ROOT / "public" / "samples" / f"{name}-dashboard.webp").exists(),
+                            f"missing dashboard capture {name}-dashboard.webp")
+            self.assertTrue((CLIENT_ROOT / "public" / "samples" / f"{name}-pack.pdf").exists())
         motion = (CLIENT_ROOT / "components" / "Motion.tsx").read_text(encoding="utf-8")
         for marker in ("export function Reveal", "export function CountUp", "export function SpotlightCard"):
             self.assertIn(marker, motion)
@@ -376,11 +378,11 @@ class ProductSurfaceTests(unittest.TestCase):
         page = (CLIENT_ROOT / "app" / "sample" / "page.tsx").read_text(encoding="utf-8")
         slideshow = (CLIENT_ROOT / "components" / "SampleSlideshow.tsx").read_text(encoding="utf-8")
         samples = (CLIENT_ROOT / "lib" / "samples.ts").read_text(encoding="utf-8")
-        self.assertIn("Representative sample", slideshow)
+        self.assertIn("Real boundary", slideshow)
         self.assertIn("What it is not", page)
         self.assertIn("geocontext.evidence-manifest.v1", samples)
         self.assertIn("Evidence register", slideshow)
-        for region in ("Greater Mara", "Eastern Cape", "Xingu Basin"):
+        for region in ("Greater Mara", "O.R. Tambo", "Brasil Novo"):
             self.assertIn(region, samples)
         self.assertIn("Download PDF", slideshow)
         for name in ("greater-mara", "eastern-cape", "xingu"):
