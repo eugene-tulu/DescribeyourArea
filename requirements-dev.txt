@@ -2,3 +2,5 @@
 
 # Test runner for CI (not needed in runtime images).
 pytest==9.2.0
+# The parquet fixture tests write with the pyarrow engine.
+pyarrow==24.0.0
