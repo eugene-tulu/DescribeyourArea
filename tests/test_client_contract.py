@@ -229,6 +229,50 @@ class StudioContractTests(unittest.TestCase):
         handler = source[start:source.index("\n@app", start)]
         self.assertNotIn("require_admin_key", handler)
 
+    def test_background_merges_refresh_confidence_and_caveats(self):
+        studio = (CLIENT_ROOT / "lib" / "studio.ts").read_text(encoding="utf-8")
+        self.assertIn("export function normalizeSummary", studio)
+        self.assertIn("no_precomputed", studio)
+        self.assertIn("liveSummary", self.page)
+        self.assertIn("liveSummary.confidence?.label", self.page)
+
+    def test_workspace_links_restore_area_and_window(self):
+        workspace = (CLIENT_ROOT / "app" / "workspace" / "page.tsx").read_text(encoding="utf-8")
+        for param in ("params.set('window_start'", "params.set('window_end'", "name: project.name"):
+            self.assertIn(param, workspace)
+        self.assertIn("autoReadRef.current = true", self.page)
+        self.assertIn("customStart", self.page)
+        self.assertIn("auto-read", "auto-read" if "autoReadRef" in self.page else "")
+
+    def test_reviewer_page_is_read_only_and_carries_findings_and_limits(self):
+        reviewer = (CLIENT_ROOT / "app" / "d" / "[id]" / "page.tsx").read_text(encoding="utf-8")
+        self.assertIn("readOnly", reviewer)
+        self.assertIn("buildFindings", reviewer)
+        self.assertIn("Limits and caveats", reviewer)
+        self.assertIn("/report.pdf", reviewer)
+        self.assertIn("overflow-x-hidden", reviewer)
+        map_component = (CLIENT_ROOT / "components" / "MapComponent.tsx").read_text(encoding="utf-8")
+        self.assertIn("if (!readOnly)", map_component)
+
+    def test_workspace_card_does_not_call_a_draft_checked(self):
+        workspace = (CLIENT_ROOT / "app" / "workspace" / "page.tsx").read_text(encoding="utf-8")
+        self.assertIn("Not read yet", workspace)
+        self.assertIn("Copy reviewer link", workspace)
+        self.assertIn("Remove site", workspace)
+        self.assertIn("Portfolio comparison", workspace)
+        self.assertIn("Export portfolio CSV", workspace)
+        self.assertIn('shape.type === "Feature"', workspace)
+
+    def test_header_autodetects_session_and_footer_has_trust_links(self):
+        header = (CLIENT_ROOT / "components" / "SiteHeader.tsx").read_text(encoding="utf-8")
+        footer = (CLIENT_ROOT / "components" / "SiteFooter.tsx").read_text(encoding="utf-8")
+        self.assertIn("/v1/auth/me", header)
+        self.assertIn("/contact", footer)
+        self.assertIn("/privacy", footer)
+        self.assertIn("/terms", footer)
+        for route in ("contact", "privacy", "terms"):
+            self.assertTrue((CLIENT_ROOT / "app" / route / "page.tsx").exists())
+
     def test_reading_shows_the_four_questions_and_evidence_register(self):
         builder = (CLIENT_ROOT / "lib" / "studio.ts").read_text(encoding="utf-8")
         for phrase in ("What is here", "What changed", "How confident we are", "What is missing"):
@@ -239,7 +283,9 @@ class StudioContractTests(unittest.TestCase):
         self.assertIn("FieldDataPanel", self.reading)
 
     def test_the_pack_has_pdf_csv_json_and_manifest(self):
-        self.assertIn("/v1/report/", self.pack)
+        self.assertIn("${backendBase}/v1/report", self.pack)
+        self.assertIn("method: 'POST'", self.pack)
+        self.assertIn('records', self.pack)
         self.assertIn("buildSeriesCsv", self.pack)
         self.assertIn("buildEvidenceManifest", self.pack)
         self.assertIn("schema: 'geocontext.baseline-reading.v1'", self.pack)
@@ -294,12 +340,21 @@ class ProductSurfaceTests(unittest.TestCase):
         for contradiction in ("Unlimited insights", "verifier-approved", "guaranteed"):
             self.assertNotIn(contradiction, pricing)
 
-    def test_sample_pack_is_a_static_example_with_limits(self):
-        sample = (CLIENT_ROOT / "app" / "sample" / "page.tsx").read_text(encoding="utf-8")
-        self.assertIn("Representative sample", sample)
-        self.assertIn("What it is not", sample)
-        self.assertIn("geocontext.evidence-manifest.v1", sample)
-        self.assertIn("Evidence register", sample)
+    def test_sample_packs_cover_three_regions_with_limits(self):
+        page = (CLIENT_ROOT / "app" / "sample" / "page.tsx").read_text(encoding="utf-8")
+        slideshow = (CLIENT_ROOT / "components" / "SampleSlideshow.tsx").read_text(encoding="utf-8")
+        samples = (CLIENT_ROOT / "lib" / "samples.ts").read_text(encoding="utf-8")
+        self.assertIn("Representative sample", slideshow)
+        self.assertIn("What it is not", page)
+        self.assertIn("geocontext.evidence-manifest.v1", samples)
+        self.assertIn("Evidence register", slideshow)
+        for region in ("Greater Mara", "Eastern Cape", "Xingu Basin"):
+            self.assertIn(region, samples)
+        self.assertIn("Download PDF", slideshow)
+        for name in ("greater-mara", "eastern-cape", "xingu"):
+            for suffix in ("pack.pdf", "series.csv", "reading.json", "manifest.json"):
+                self.assertTrue((CLIENT_ROOT / "public" / "samples" / f"{name}-{suffix}").exists(),
+                                f"missing sample download {name}-{suffix}")
 
     def test_pitch_in_absence_exists_on_site_and_in_docs(self):
         pitch = (CLIENT_ROOT / "app" / "pitch" / "page.tsx").read_text(encoding="utf-8")

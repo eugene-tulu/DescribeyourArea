@@ -43,6 +43,7 @@ interface MapComponentProps {
   points?: Array<{ id: string; lon: number; lat: number }>;
   basemap?: BasemapId;
   terrain3d?: boolean;
+  readOnly?: boolean;
 }
 
 function bboxOf(input: GeoJSON.GeoJsonObject | null | undefined): BoundingBox | null {
@@ -521,6 +522,7 @@ export default function MapComponent({
   points,
   basemap = 'hybrid',
   terrain3d = false,
+  readOnly = false,
 }: MapComponentProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
@@ -561,10 +563,12 @@ export default function MapComponent({
       // read-only AOI layer so the boundary is drawn once, in one style.
       setAoiVisible(map, features.features.length === 0);
     };
-    map.addControl(new DrawToolbarControl(draw, syncDraw), 'top-left');
-    map.on('draw.create' as keyof MapEventType, syncDraw);
-    map.on('draw.update' as keyof MapEventType, syncDraw);
-    map.on('draw.delete' as keyof MapEventType, syncDraw);
+    if (!readOnly) {
+      map.addControl(new DrawToolbarControl(draw, syncDraw), 'top-left');
+      map.on('draw.create' as keyof MapEventType, syncDraw);
+      map.on('draw.update' as keyof MapEventType, syncDraw);
+      map.on('draw.delete' as keyof MapEventType, syncDraw);
+    }
 
     map.on('load', () => {
       loadedRef.current = true;

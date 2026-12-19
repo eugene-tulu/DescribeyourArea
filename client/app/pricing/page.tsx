@@ -31,8 +31,8 @@ const ROOM_PLANS = [
       'Field-data enrichment and exports',
       '14-day trial · card billing',
     ],
-    cta: 'Start Starter',
-    href: '/workspace?plan=starter',
+    cta: 'Request Starter',
+    href: '/contact?plan=starter',
   },
   {
     id: 'professional' as const,
@@ -49,8 +49,8 @@ const ROOM_PLANS = [
       'Priority onboarding for your first portfolio',
       '14-day trial · card billing',
     ],
-    cta: 'Start Professional',
-    href: '/workspace?plan=professional',
+    cta: 'Request Professional',
+    href: '/contact?plan=professional',
   },
 ];
 
@@ -100,6 +100,10 @@ const FAQS = [
   {
     q: 'How does annual billing work?',
     a: 'Annual is ten times the monthly price: two months free. Starter is $5,000/year; Professional is $15,000/year. No hidden percentage.',
+  },
+  {
+    q: 'Do you offer portfolio pricing or ZAR invoicing?',
+    a: 'Yes. For 10+ active sites or multi-site programmes we scope portfolio terms under Enterprise. ZAR invoicing is available by arrangement on annual and Enterprise agreements. Until self-serve checkout is enabled, plan requests go through the contact form and we set the plan up with you.',
   },
   {
     q: 'Do you have SSO/SAML?',
@@ -202,7 +206,7 @@ export default function PricingPage() {
   const [enterpriseOpen, setEnterpriseOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-void text-ink">
+    <div className="min-h-screen overflow-x-clip bg-void text-ink">
       <SiteHeader />
       <main className="relative z-10">
         <section className="border-b border-rule">
@@ -301,6 +305,7 @@ export default function PricingPage() {
                 {billing === 'monthly'
                   ? 'Billed monthly. Cancel any time.'
                   : 'Billed once a year — ten times the monthly price.'}
+                {' '}Self-serve checkout is being enabled; plan requests are handled through the contact form until then.
               </p>
             </div>
 
@@ -356,6 +361,8 @@ export default function PricingPage() {
                     'API access and partner evidence jobs',
                     'Team roles: admin, analyst and viewer',
                     'Onboarding and custom terms',
+                    'Portfolio volume terms for 10+ sites',
+                    'USD or ZAR invoicing by arrangement',
                     'Annual invoicing — no card required',
                   ].map((line) => (
                     <li key={line} className="flex items-start gap-2.5 text-[0.8125rem] leading-relaxed text-ink-2">

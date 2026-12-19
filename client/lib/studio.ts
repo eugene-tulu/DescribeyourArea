@@ -391,6 +391,21 @@ export function deriveConfidence(summary: Summary): { rows: ConfidenceRow[]; ver
   return { rows, verdict: 'defensible', label: 'Defensible' };
 }
 
+export function normalizeSummary(summary: Summary): Summary {
+  const out: Summary = { ...summary };
+  const rain = out.rainfall;
+  const rainOk = Boolean(rain && isOk(rain) && Array.isArray(rain.series) && rain.series.length > 0);
+  if (rainOk && Array.isArray(out.caveats)) {
+    out.caveats = out.caveats.filter((item) => {
+      const low = String(item).toLowerCase();
+      return !(low.includes('rainfall') && /unavailable|not computed|no_precomputed|no usable|not yet/.test(low));
+    });
+  }
+  const confidence = deriveConfidence(out);
+  out.confidence = { rows: confidence.rows, verdict: confidence.verdict, label: confidence.label };
+  return out;
+}
+
 export function buildFindings({
   summary,
   fieldCount,

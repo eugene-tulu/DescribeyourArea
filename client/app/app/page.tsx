@@ -17,7 +17,7 @@ import { DEM_FALLBACK, NDVI_FALLBACK, numericRange, rangeQuery } from '@/lib/map
 import { enrichObservations, type EnrichedObservation, type Observation } from '@/lib/observations';
 import { BASEMAPS, type BasemapId } from '@/lib/basemaps';
 import {
-  bboxAreaKm2, effectiveAreaKm2, formatArea, formatNumber, geojsonBbox, isOk,
+  bboxAreaKm2, effectiveAreaKm2, formatArea, formatNumber, geojsonBbox, isOk, normalizeSummary,
   landcoverLegend, readApiJson, type BoundingBox, type ClimateVegSeries, type JobState,
   type OfflineOffer, type RainProduct, type RainfallResult, type Summary, type ThematicLayer,
   type WorkPlan,
@@ -126,6 +126,7 @@ export default function StudioPage() {
   const [today, setToday] = useState('');
   const [endDate, setEndDate] = useState('');
   const [lookbackYears, setLookbackYears] = useState<number>(5);
+  const [customStart, setCustomStart] = useState('');
   const [rainProduct, setRainProduct] = useState<RainProduct>('chirps');
 
   const [phase, setPhase] = useState<'idle' | 'reading' | 'success' | 'error'>('idle');
@@ -151,18 +152,45 @@ export default function StudioPage() {
 
   const autoSeriesRef = useRef<Set<string>>(new Set());
   const workspaceAttachRef = useRef('');
+  const autoReadRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const iso = todayISO();
     setToday(iso);
-    setEndDate(iso);
+    let initialEnd = iso;
+    let initialStart = '';
     const params = new URLSearchParams(window.location.search);
     const projectId = params.get('workspace_project');
     if (projectId) setWorkspaceProjectId(projectId);
+    const paramName = params.get('name');
+    if (paramName) setBoundaryLabel(paramName);
+    const ws = params.get('window_start') || '';
+    const we = params.get('window_end') || '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(we) && we <= iso) initialEnd = we;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(ws) && ws <= initialEnd) initialStart = ws;
+    setEndDate(initialEnd);
+    if (initialStart) setCustomStart(initialStart);
+    const areaParam = params.get('area');
+    if (areaParam) {
+      try {
+        const parsed = JSON.parse(areaParam) as { geometry?: GeoJsonObject } & GeoJsonObject;
+        const geometryObj = (parsed?.geometry ?? parsed) as GeoJsonObject;
+        setUploadedGeojson(geometryObj);
+        const box = geojsonBbox(geometryObj);
+        if (box) {
+          setViewBounds([[box[0], box[1]], [box[2], box[3]]]);
+          setAreaKm2(bboxAreaKm2(box));
+        }
+        if (!paramName) setBoundaryLabel('Evidence Room site');
+        if (projectId) autoReadRef.current = true;
+      } catch {
+        /* a malformed shared area falls back to the empty studio */
+      }
+    }
   }, []);
 
-  const startDate = endDate ? computeStartDate(endDate, lookbackYears, 'years') : '';
+  const startDate = endDate ? (customStart || computeStartDate(endDate, lookbackYears, 'years')) : '';
   const windowValid = Boolean(startDate && endDate && today && endDate <= today && startDate <= endDate);
 
   const currentGeojson = useCallback((): GeoJsonObject | null => {
@@ -175,7 +203,8 @@ export default function StudioPage() {
   const aoiGeojson = useMemo(() => currentGeojson(), [currentGeojson]);
   const hasBoundary = Boolean(aoiGeojson);
 
-  const location = boundaryLabel || (summary ? [summary.admin?.country ?? summary.country, summary.admin?.admin1, summary.admin?.admin2].filter(Boolean).join(' · ') : '');
+  const liveSummary = useMemo(() => (summary ? normalizeSummary(summary) : null), [summary]);
+  const location = boundaryLabel || (liveSummary ? [liveSummary.admin?.country ?? liveSummary.country, liveSummary.admin?.admin1, liveSummary.admin?.admin2].filter(Boolean).join(' · ') : '');
 
   const clearReading = useCallback(() => {
     setSummary(null);
@@ -330,9 +359,10 @@ export default function StudioPage() {
     }
   }
 
-  function changeWindow(nextEnd: string, nextLookback: number) {
+  function changeWindow(nextEnd: string, nextLookback: number, nextCustomStart = '') {
     setEndDate(nextEnd);
     setLookbackYears(nextLookback);
+    setCustomStart(nextCustomStart);
     if (summary || offline) clearReading();
   }
 
@@ -466,6 +496,7 @@ export default function StudioPage() {
       let state = (data.submission?.state ?? 'pending') as JobState;
       setJobStates((previous) => ({ ...previous, [indicator]: state }));
       if (state === 'ready') {
+        setJobStates((previous) => ({ ...previous, [indicator]: 'ready' }));
         await onReady();
         return;
       }
@@ -496,6 +527,15 @@ export default function StudioPage() {
     } catch {
       setJobStates((previous) => ({ ...previous, [indicator]: 'failed' }));
     }
+  }
+
+  async function buildVegetationSeries() {
+    const key = activeCacheKey ?? syncKey ?? summary?.analysis?.area_key ?? null;
+    if (!key || loading) return;
+    setJobStates((previous) => ({ ...previous, vegetation_series: 'pending' }));
+    await submitAndPoll(key, 'vegetation_series', async () => {
+      await loadVegetationSeries(key);
+    });
   }
 
   async function handleRead() {
@@ -685,6 +725,15 @@ export default function StudioPage() {
     }
   }
 
+  useEffect(() => {
+    if (!autoReadRef.current) return;
+    if (!hasBoundary || !windowValid || loading) return;
+    if (phase === 'success' || phase === 'error') return;
+    autoReadRef.current = false;
+    void handleRead();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasBoundary, windowValid, loading, phase, startDate, endDate, customStart, lookbackYears]);
+
   const syncKey = useMemo(() => {
     if (!summary) return null;
     const ndviKey = (summary.ndvi as { sync_key?: string } | null | undefined)?.sync_key;
@@ -785,17 +834,32 @@ export default function StudioPage() {
   }, [fieldObservations, summary, activeCacheKey, syncKey, backendUrl]);
 
   useEffect(() => {
-    if (!workspaceProjectId || !summary || phase !== 'success') return;
-    const key = workspaceProjectId;
-    if (workspaceAttachRef.current === key) return;
-    workspaceAttachRef.current = key;
+    if (!workspaceProjectId || !liveSummary || phase !== 'success') return;
+    const records = fieldRows.length ? fieldRows : fieldObservations;
+    const recordsSignature = records.map((row) => {
+      const item = row as { id?: string | null; ndvi?: number | null; flags?: string[] };
+      return `${item.id ?? ''}:${item.ndvi ?? ''}:${(item.flags ?? []).join('|')}`;
+    }).join(';');
+    const vegetationSignature = (vegetation?.series ?? []).length;
+    const signature = `${workspaceProjectId}:${activeCacheKey}:${records.length}:${fieldFileName}:${recordsSignature}:${vegetationSignature}`;
+    if (workspaceAttachRef.current === signature) return;
+    workspaceAttachRef.current = signature;
     void fetch(`${backendUrl}/v1/workspace/projects/${workspaceProjectId}/attach`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ summary, cache_key: activeCacheKey }),
-    }).catch(() => undefined);
-  }, [workspaceProjectId, summary, phase, activeCacheKey, backendUrl]);
+      body: JSON.stringify({
+        summary: liveSummary,
+        cache_key: activeCacheKey,
+        product: rainProduct,
+        records,
+        field_file_name: fieldFileName,
+        vegetation_series: vegetation,
+      }),
+    }).then((response) => {
+      if (!response.ok) workspaceAttachRef.current = '';
+    }).catch(() => { workspaceAttachRef.current = ''; });
+  }, [workspaceProjectId, liveSummary, phase, activeCacheKey, fieldRows, fieldObservations, fieldFileName, rainProduct, vegetation, backendUrl]);
 
   const demStretch = useMemo(() => (summary?.dem ? numericRange(summary.dem, DEM_FALLBACK) : null), [summary?.dem]);
   const ndviStretch = useMemo(() => (summary?.ndvi ? numericRange(summary.ndvi, NDVI_FALLBACK, [-1, 1]) : null), [summary?.ndvi]);
@@ -1149,13 +1213,21 @@ export default function StudioPage() {
                       <button
                         key={years}
                         type="button"
-                        aria-pressed={lookbackYears === years}
+                        aria-pressed={!customStart && lookbackYears === years}
                         onClick={() => changeWindow(endDate, years)}
                         className="segmented-item"
                       >
                         {years}y
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      aria-pressed={Boolean(customStart)}
+                      onClick={() => changeWindow(endDate, lookbackYears, customStart || startDate)}
+                      className="segmented-item"
+                    >
+                      Custom
+                    </button>
                   </div>
                 </div>
                 <div>
@@ -1165,10 +1237,23 @@ export default function StudioPage() {
                     type="date"
                     value={endDate}
                     max={today}
-                    onChange={(event) => changeWindow(event.target.value, lookbackYears)}
+                    onChange={(event) => changeWindow(event.target.value, lookbackYears, customStart && customStart <= event.target.value ? customStart : '')}
                     className="mt-1.5 block h-9 rounded-lg border border-rule bg-void px-3 text-[0.8125rem] text-ink outline-none focus:border-signal"
                   />
                 </div>
+                {customStart && (
+                  <div>
+                    <label htmlFor="start-date" className="text-[0.75rem] text-ink-3">Starts</label>
+                    <input
+                      id="start-date"
+                      type="date"
+                      value={customStart}
+                      max={endDate}
+                      onChange={(event) => changeWindow(endDate, lookbackYears, event.target.value)}
+                      className="mt-1.5 block h-9 rounded-lg border border-rule bg-void px-3 text-[0.8125rem] text-ink outline-none focus:border-signal"
+                    />
+                  </div>
+                )}
               </div>
               <p className="mt-2.5 text-[0.75rem] leading-relaxed text-ink-3">
                 The window is inclusive. Land-cover history uses the annual series available for the area; the pack states the years it used.
@@ -1293,13 +1378,13 @@ export default function StudioPage() {
               </div>
             )}
 
-            {phase === 'success' && summary && (
+            {phase === 'success' && liveSummary && (
               <div className="mt-5 border-t border-rule pt-5">
                 <div className="flex items-start gap-2.5">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-signal" aria-hidden />
                   <div>
                     <p className="text-[0.875rem] font-semibold text-ink">
-                      Reading ready · {summary.confidence?.label ?? 'scroll for the evidence'}
+                      Reading ready · {liveSummary.confidence?.label ?? 'scroll for the evidence'}
                     </p>
                     <p className="mt-1 text-[0.8125rem] leading-relaxed text-ink-2">
                       {windowStartLabel(startDate, endDate)} · {formatArea(areaKm2)}. The findings and evidence register are below the map.
@@ -1362,10 +1447,10 @@ export default function StudioPage() {
           </aside>
         </div>
 
-        {phase === 'success' && summary && (
+        {phase === 'success' && liveSummary && (
           <div className="mt-16 rise sm:mt-20">
             <StudioReading
-              summary={summary}
+              summary={liveSummary}
               windowStart={startDate}
               windowEnd={endDate}
               areaKm2={areaKm2}
@@ -1382,15 +1467,19 @@ export default function StudioPage() {
               aoiGeojson={aoiGeojson}
               vegetation={vegetation}
               datasets={[...DATASETS]}
+              onBuildVegetation={() => void buildVegetationSeries()}
+              buildingVegetation={jobStates.vegetation_series === 'pending' || jobStates.vegetation_series === 'running'}
+              vegetationJobState={jobStates.vegetation_series === 'pending' || jobStates.vegetation_series === 'running' ? jobStates.vegetation_series : null}
+              vegetationNotice={jobStates.vegetation_series === 'failed' ? 'The background vegetation series could not be built for this outline. Retry below.' : null}
             />
           </div>
         )}
 
-        {phase === 'success' && summary && (
+        {phase === 'success' && liveSummary && (
           <StudioPackPreview
             open={previewOpen}
             onClose={() => setPreviewOpen(false)}
-            summary={summary}
+            summary={liveSummary}
             windowStart={startDate}
             windowEnd={endDate}
             areaKm2={areaKm2}
@@ -1399,6 +1488,7 @@ export default function StudioPage() {
             activeCacheKey={activeCacheKey}
             vegetation={vegetation}
             fieldObservations={fieldObservations}
+            fieldRows={fieldRows}
             fieldFileName={fieldFileName}
             aoiGeojson={aoiGeojson}
           />

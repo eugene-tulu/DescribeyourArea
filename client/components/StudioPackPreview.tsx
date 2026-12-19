@@ -10,7 +10,7 @@ import {
   type ClimateVegSeries, type Summary,
 } from '@/lib/studio';
 import { LANDCOVER_LABELS } from '@/lib/landcover';
-import type { Observation } from '@/lib/observations';
+import type { EnrichedObservation, Observation } from '@/lib/observations';
 
 interface StudioPackPreviewProps {
   open: boolean;
@@ -24,6 +24,7 @@ interface StudioPackPreviewProps {
   activeCacheKey: string | null;
   vegetation: ClimateVegSeries | null;
   fieldObservations: Observation[];
+  fieldRows: EnrichedObservation[];
   fieldFileName: string | null;
   aoiGeojson: GeoJsonObject | null;
 }
@@ -52,10 +53,14 @@ export function StudioPackPreview({
   activeCacheKey,
   vegetation,
   fieldObservations,
+  fieldRows,
   fieldFileName,
   aoiGeojson,
 }: StudioPackPreviewProps) {
   const [orderOpen, setOrderOpen] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const records = fieldRows.length ? fieldRows : fieldObservations;
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
   const [orderState, setOrderState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
@@ -76,8 +81,8 @@ export function StudioPackPreview({
   }, [open, onClose]);
 
   const findings = useMemo(
-    () => buildFindings({ summary, fieldCount: fieldObservations.length, fieldFileName }),
-    [summary, fieldObservations.length, fieldFileName],
+    () => buildFindings({ summary, fieldCount: records.length, fieldFileName }),
+    [summary, records.length, fieldFileName],
   );
 
   if (!open) return null;
@@ -92,9 +97,6 @@ export function StudioPackPreview({
   const totals = rain && isOk(rain) ? rainfallTotals(rain) : null;
   const pdfReady = Boolean(activeCacheKey && rain && isOk(rain));
   const backendBase = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
-  const pdfHref = activeCacheKey
-    ? `${backendBase}/v1/report/${activeCacheKey}.pdf?window_start=${encodeURIComponent(windowStart)}&window_end=${encodeURIComponent(windowEnd)}&product=${rainProduct}`
-    : '#';
 
   const figures = [
     { label: 'Area', value: formatArea(areaKm2) },
@@ -160,8 +162,8 @@ export function StudioPackPreview({
       summary,
       field_observations: {
         file_name: fieldFileName,
-        count: fieldObservations.length,
-        observations: fieldObservations,
+        count: records.length,
+        observations: records,
       },
       limits: 'Source-traced baseline evidence. Not a certification, compliance verdict, legal advice or field verification.',
     };
@@ -178,8 +180,44 @@ export function StudioPackPreview({
       windowEnd,
       datasets: summary.analysis?.datasets,
       appVersion: summary.analysis?.app_version ?? null,
+      observations: records as unknown[],
+      fieldFileName,
     });
     downloadBlob(`geocontextualize-${(location || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-manifest.json`, JSON.stringify(manifest, null, 2), 'application/json');
+  }
+
+  async function downloadPdf() {
+    setPdfBusy(true);
+    setPdfError(null);
+    try {
+      const response = await fetch(`${backendBase}/v1/report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          summary,
+          geometry: aoiGeojson,
+          records,
+          file_name: fieldFileName,
+          label: location || 'Selected boundary',
+          window_start: windowStart,
+          window_end: windowEnd,
+          cache_key: activeCacheKey,
+          product: rain?.product ?? rainProduct,
+          vegetation_series: vegetation,
+          app_version: summary.analysis?.app_version ?? null,
+        }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.detail || 'The PDF could not be generated. Try again.');
+      }
+      const blob = await response.blob();
+      downloadBlob(`geocontextualize-${(location || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-pack.pdf`, blob, 'application/pdf');
+    } catch (caught) {
+      setPdfError(caught instanceof Error ? caught.message : 'The PDF could not be generated.');
+    } finally {
+      setPdfBusy(false);
+    }
   }
 
   async function submitOrder(event: React.FormEvent) {
@@ -225,7 +263,7 @@ export function StudioPackPreview({
               Baseline pack · {location || 'Selected boundary'}
             </h2>
             <p className="fig mt-2 text-[0.75rem] text-ink-3">
-              {windowStart} → {windowEnd} · {formatArea(areaKm2)} · {fieldObservations.length} field observation{fieldObservations.length === 1 ? '' : 's'}
+              {windowStart} → {windowEnd} · {formatArea(areaKm2)} · {records.length} field observation{records.length === 1 ? '' : 's'}
             </p>
           </div>
           <button
@@ -356,21 +394,22 @@ export function StudioPackPreview({
               <p className="label">Take it with you</p>
               <div className="mt-3 space-y-2">
                 {pdfReady ? (
-                  <a
-                    href={pdfHref}
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => void downloadPdf()}
+                    disabled={pdfBusy}
                     className="btn btn-ghost h-10 w-full justify-start px-4 text-[0.8125rem] font-semibold"
                   >
-                    <FileText className="h-4 w-4" aria-hidden />
-                    Download PDF dossier
-                  </a>
+                    {pdfBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
+                    {pdfBusy ? 'Building the PDF…' : 'Download PDF dossier'}
+                  </button>
                 ) : (
                   <button type="button" disabled className="btn btn-ghost h-10 w-full justify-start px-4 text-[0.8125rem] font-semibold">
                     <Loader2 className="h-4 w-4" aria-hidden />
                     PDF ready when rainfall finishes
                   </button>
                 )}
+                {pdfError && <p className="text-[0.75rem] text-bare">{pdfError}</p>}
                 <button
                   type="button"
                   onClick={downloadCsv}

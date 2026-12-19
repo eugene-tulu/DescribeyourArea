@@ -936,7 +936,7 @@ export default function TimeSection({
             <Stat
               label="Vegetation series"
               value="Not built"
-              sub="build the series below to see change over time"
+              sub={onBuildVegetation ? "build the series below to see change over time" : "not included in this reading"}
             />
           )}
         </div>
@@ -978,7 +978,9 @@ export default function TimeSection({
                       // thing this replaces.
                       `Building now — reading ${jobMonths ? `${jobMonths} months` : "month by month"} from MODIS, and the years behind them to form the normal. It takes a few minutes; you can leave this page open.`
                     : (vegetationNotice ??
-                      "Read offline from MODIS, one month at a time. The wait is minutes rather than seconds, and it does not grow with the size of the area.")}
+                      (onBuildVegetation
+                        ? "Read offline from MODIS, one month at a time. The wait is minutes rather than seconds, and it does not grow with the size of the area."
+                        : "A monthly MODIS vegetation series is not included for this outline. The rest of the reading is complete."))}
                 </p>
               </div>
               {onBuildVegetation && !jobState && (

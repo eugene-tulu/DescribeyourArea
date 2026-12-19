@@ -27,6 +27,10 @@ interface StudioReadingProps {
   aoiGeojson: GeoJsonObject | null;
   vegetation: ClimateVegSeries | null;
   datasets: string[];
+  onBuildVegetation?: () => void;
+  buildingVegetation?: boolean;
+  vegetationJobState?: string | null;
+  vegetationNotice?: string | null;
 }
 
 function statusTone(ok: boolean): string {
@@ -59,6 +63,10 @@ export function StudioReading({
   aoiGeojson,
   vegetation,
   datasets,
+  onBuildVegetation,
+  buildingVegetation,
+  vegetationJobState,
+  vegetationNotice,
 }: StudioReadingProps) {
   const findings = useMemo(
     () => buildFindings({ summary, fieldCount: fieldObservations.length, fieldFileName }),
@@ -354,6 +362,10 @@ export function StudioReading({
               windowEnd={windowEnd}
               rainfallProduct={rain?.product ?? rainProduct}
               vegetationSource={ndvi?.sensor?.label ?? 'MODIS'}
+              onBuildVegetation={onBuildVegetation}
+              buildingVegetation={buildingVegetation}
+              jobState={vegetationJobState}
+              vegetationNotice={vegetationNotice}
             />
           </div>
         ) : (

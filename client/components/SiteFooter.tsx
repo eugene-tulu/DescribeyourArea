@@ -6,7 +6,7 @@ const COLUMNS = [
     heading: 'The product',
     links: [
       { href: '/app', label: 'Read a boundary' },
-      { href: '/sample', label: 'Sample pack' },
+      { href: '/sample', label: 'Sample packs' },
       { href: '/pricing', label: 'Pricing' },
     ],
   },
@@ -15,6 +15,7 @@ const COLUMNS = [
     links: [
       { href: '/workspace', label: 'Evidence Room' },
       { href: '/pitch', label: 'Pitch it without us' },
+      { href: '/contact', label: 'Contact' },
       { href: '/lead-magnet/reviewer-baseline-checklist.pdf', label: "Reviewer's checklist", external: true },
     ],
   },
@@ -65,7 +66,11 @@ export function SiteFooter() {
         </div>
         <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-5 font-mono text-[0.6875rem] leading-relaxed text-ink-3">
           <span>Public data: Copernicus DEM · Esri 10 m Land Cover · MODIS / Landsat / Sentinel-2 · CHIRPS / ERA5</span>
-          <span>© {new Date().getFullYear()} GeoContextualize</span>
+          <span className="flex flex-wrap items-center gap-3">
+            <Link href="/privacy" className="hover:text-ink">Privacy</Link>
+            <Link href="/terms" className="hover:text-ink">Terms</Link>
+            <span>© {new Date().getFullYear()} GeoContextualize</span>
+          </span>
         </div>
       </div>
     </footer>

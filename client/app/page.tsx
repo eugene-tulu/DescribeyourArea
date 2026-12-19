@@ -133,7 +133,7 @@ function SampleDossierPreview() {
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-void text-ink">
+    <div className="min-h-screen overflow-x-clip bg-void text-ink">
       <SiteHeader />
 
       <main className="relative z-10">
@@ -157,7 +157,7 @@ export default function HomePage() {
                   <ArrowUpRight className="h-4 w-4" />
                 </Link>
                 <Link href="/sample" className="btn btn-ghost h-12 px-6 text-sm font-semibold">
-                  See a sample pack
+                  See sample packs
                 </Link>
               </div>
               <p className="mt-4 text-[0.8125rem] text-ink-3">
@@ -274,7 +274,7 @@ export default function HomePage() {
         {/* ------------------------------------------------------- field data */}
         <section className="border-b border-rule bg-surface">
           <div className="mx-auto grid max-w-[1360px] gap-12 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-20">
-            <div>
+            <div className="min-w-0">
               <p className="label">Field data, not a side table</p>
               <h2 className="display display-lg mt-5 text-ink">
                 The observation and the baseline live in <span className="mark">one record.</span>
@@ -297,7 +297,7 @@ export default function HomePage() {
               </ul>
             </div>
 
-            <div className="rounded-2xl border border-rule bg-void p-4 shadow-[0_30px_60px_-50px_rgba(26,33,29,0.5)] sm:p-5">
+            <div className="min-w-0 rounded-2xl border border-rule bg-void p-4 shadow-[0_30px_60px_-50px_rgba(26,33,29,0.5)] sm:p-5">
               <div className="flex items-center justify-between border-b border-rule pb-3">
                 <p className="label">Ground observations · enriched</p>
                 <span className="fig text-[0.625rem] text-ink-3">3 of 124 rows</span>
@@ -459,6 +459,14 @@ export default function HomePage() {
                 This is not a weakness in the pack. It is why the pack can be trusted.{' '}
                 <Link href="/pitch" className="link">Read the full argument</Link>.
               </p>
+              <div className="mt-5 rounded-2xl border border-rule bg-void px-5 py-4">
+                <p className="label">What it does not measure</p>
+                <p className="mt-2 text-[0.875rem] leading-relaxed text-ink-2">
+                  Soil carbon, species richness or biodiversity value, additionality or counterfactual,
+                  legal title and certification. It is the source-traced baseline and change layer
+                  those assessments and your field teams can stand on — and the pack says where it stops.
+                </p>
+              </div>
             </div>
           </div>
         </section>
@@ -488,7 +496,7 @@ export default function HomePage() {
                     See pricing
                     <ArrowUpRight className="h-4 w-4" />
                   </Link>
-                  <span className="text-[0.8125rem] text-ink-3">Evidence Room from $500 / month</span>
+                  <span className="text-[0.8125rem] text-ink-3">Evidence Room from $500 / month · portfolio terms for 10+ sites</span>
                 </div>
               </div>
             </div>

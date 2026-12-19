@@ -83,7 +83,7 @@ const DO_NOT_SAY = [
 
 export default function PitchPage() {
   return (
-    <div className="min-h-screen bg-void text-ink">
+    <div className="min-h-screen overflow-x-clip bg-void text-ink">
       <SiteHeader />
       <main className="relative z-10">
         <section className="border-b border-rule">

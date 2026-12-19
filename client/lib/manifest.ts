@@ -36,6 +36,8 @@ export interface ManifestInput {
   windowEnd?: string | null;
   datasets?: readonly string[];
   appVersion?: string | null;
+  observations?: unknown[];
+  fieldFileName?: string | null;
 }
 
 export async function buildEvidenceManifest(input: ManifestInput) {
@@ -70,6 +72,12 @@ export async function buildEvidenceManifest(input: ManifestInput) {
   const admin = meta.admin ?? {};
   const areaKm2 = typeof analysis.bbox_area_km2 === 'number' ? analysis.bbox_area_km2 : null;
   const label = [admin.country ?? meta.country, admin.admin1, admin.admin2].filter(Boolean).join(' · ') || null;
+  const observations = input.observations ?? [];
+  const fieldObservations = {
+    count: observations.length,
+    file_name: input.fieldFileName ?? null,
+    rows_sha256: await sha256Hex(canonicalStringify(observations)),
+  };
   return {
     schema: 'geocontext.evidence-manifest.v1',
     generated_at: new Date().toISOString(),
@@ -86,6 +94,7 @@ export async function buildEvidenceManifest(input: ManifestInput) {
       quality: input.quality ?? null,
     },
     sources,
+    field_observations: fieldObservations,
     confidence: meta.confidence ?? null,
   };
 }

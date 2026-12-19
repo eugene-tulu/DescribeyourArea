@@ -35,6 +35,9 @@ interface WorkspaceProject {
   last_checked_at?: string | null; next_check_at?: string | null;
   last_digest?: string[] | null;
   last_summary?: Record<string, unknown> | null;
+  field_file_name?: string | null;
+  field_count?: number | null;
+  product?: string | null;
 }
 
 interface Member { id: string; email: string; name?: string | null; role: string }
@@ -183,6 +186,9 @@ function geometryPolygons(geometry: unknown): Ring[][] {
     } catch {
       return [];
     }
+  }
+  if (shape.type === "Feature") {
+    return geometryPolygons((shape as { geometry?: unknown }).geometry);
   }
   if (!shape.coordinates) return [];
   if (shape.type === "Polygon") {
@@ -716,12 +722,80 @@ export default function WorkspacePage() {
   function areaHref(project: WorkspaceProject) {
     const geometry = (project.geojson as { geometry?: unknown; coordinates?: unknown })?.geometry
       ?? project.geojson;
-    return `/app?area=${encodeURIComponent(JSON.stringify(geometry))}&workspace_project=${project.id}`;
+    const params = new URLSearchParams({
+      area: JSON.stringify(geometry),
+      workspace_project: project.id,
+      name: project.name,
+    });
+    if (project.window_start) params.set('window_start', project.window_start.slice(0, 10));
+    if (project.window_end) params.set('window_end', project.window_end.slice(0, 10));
+    return `/app?${params.toString()}`;
+  }
+
+  async function removeProject(project: WorkspaceProject) {
+    if (!window.confirm(`Remove ${project.name} and its reviewer link? This cannot be undone.`)) return;
+    const response = await fetch(`${base}/v1/workspace/projects/${project.id}`, {
+      method: 'DELETE', credentials: 'include',
+    });
+    if (!response.ok) { showError('Could not remove the site.'); return; }
+    setProjects((current) => current.filter((row) => row.id !== project.id));
+    toast({ title: 'Site removed', description: `${project.name} was removed from the room.` });
+  }
+
+  async function copyReviewerLink(project: WorkspaceProject) {
+    let projectRef = project.project_id;
+    if (!projectRef) {
+      const response = await fetch(`${base}/v1/workspace/projects/${project.id}/open-dashboard`, {
+        method: 'POST', credentials: 'include',
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body?.dashboard_url) { showError('Could not create the reviewer link.'); return; }
+      projectRef = String(body.dashboard_url).replace(/^\/d\//, '');
+      setProjects((current) => current.map((row) => row.id === project.id ? { ...row, project_id: projectRef } : row));
+    }
+    const url = `${window.location.origin}/d/${projectRef}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast({ title: 'Reviewer link copied', description: url });
+    } catch {
+      window.prompt('Copy the reviewer link', url);
+    }
+  }
+
+  function downloadPortfolioCsv() {
+    const header = ['site', 'portfolio', 'area_km2', 'land_cover', 'rainfall_mm', 'ndvi', 'status', 'review_status', 'last_checked', 'reviewer_url'];
+    const lines = [header.join(',')];
+    for (const row of projects) {
+      const summary = (row.last_summary ?? {}) as {
+        landcover?: { dominant_class?: string };
+        rainfall?: { series?: Array<{ precip_mm?: number }> };
+        ndvi?: { mean?: number };
+      };
+      const rain = (summary.rainfall?.series ?? []).reduce((sum, m) => sum + (Number(m?.precip_mm) || 0), 0);
+      const values = [
+        row.name, row.portfolio, projectAreaKm2(row) ?? '',
+        summary.landcover?.dominant_class ?? '',
+        summary.rainfall?.series?.length ? Math.round(rain) : '',
+        summary.ndvi?.mean ?? '',
+        row.last_summary ? 'read' : 'draft', row.review_status ?? 'clear',
+        (row.last_checked_at ?? '').slice(0, 10),
+        row.project_id ? `${window.location.origin}/d/${row.project_id}` : '',
+      ].map((v) => {
+        const text = v == null ? '' : String(v);
+        return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+      });
+      lines.push(values.join(','));
+    }
+    const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url; anchor.download = 'geocontextualize-portfolio.csv'; anchor.click();
+    URL.revokeObjectURL(url);
   }
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-void text-ink">
+      <div className="min-h-screen overflow-x-clip bg-void text-ink">
         <SiteHeader />
         <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-5 py-12">
         <div className="grid w-full max-w-[980px] gap-4 lg:grid-cols-[460px_1fr]">
@@ -837,7 +911,10 @@ export default function WorkspacePage() {
                   </p>
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Link href="/app" className="btn btn-primary h-9 px-3.5 text-[0.8125rem]">Read a new area</Link>
-                    <Link href="/sample" className="btn btn-ghost h-9 px-3.5 text-[0.8125rem]">See a sample pack</Link>
+                    <Link href="/sample" className="btn btn-ghost h-9 px-3.5 text-[0.8125rem]">See sample packs</Link>
+                    {projects.length > 0 && (
+                      <button type="button" onClick={downloadPortfolioCsv} className="btn btn-ghost h-9 px-3.5 text-[0.8125rem]">Export portfolio CSV</button>
+                    )}
                   </div>
                 </div>
                 <div className="w-full max-w-md space-y-2">
@@ -876,9 +953,12 @@ export default function WorkspacePage() {
                             style={{ width: `${Math.min(100, (projects.length / Math.max(1, user.org.limits.sites)) * 100)}%` }} />
                         </div>
                       )}
-                      <p className="mt-1.5 text-[0.6875rem] text-ink-3">
-                        {members.length} seat{members.length === 1 ? '' : 's'} used
-                        {user.org.limits.seats != null ? ` of ${user.org.limits.seats}` : ''}
+                      <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[0.6875rem] text-ink-3">
+                        <span>
+                          {members.length} seat{members.length === 1 ? '' : 's'} used
+                          {user.org.limits.seats != null ? ` of ${user.org.limits.seats}` : ''}
+                        </span>
+                        <Link href="/pricing" className="link">See plans</Link>
                       </p>
                     </div>
                   )}
@@ -1007,6 +1087,53 @@ export default function WorkspacePage() {
           ))}
         </section>
 
+        {projects.length > 0 && (
+          <section aria-label="Portfolio comparison" className="mt-8 overflow-hidden rounded-2xl border border-rule bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-3 sm:px-5">
+              <div>
+                <p className="label text-ink-3">Portfolio view</p>
+                <p className="mt-0.5 text-[0.8125rem] text-ink-2">Every site on one page; the same numbers the reviewer sees.</p>
+              </div>
+              <button type="button" onClick={downloadPortfolioCsv} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Export CSV</button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] border-collapse text-left">
+                <thead>
+                  <tr>
+                    {['Site', 'Group', 'Area', 'Land cover', 'Rainfall', 'NDVI', 'Status', 'Reviewer'].map((heading) => (
+                      <th key={heading} scope="col" className="label border-b border-rule px-4 py-2.5">{heading}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {projects.map((row) => {
+                    const summary = (row.last_summary ?? {}) as {
+                      landcover?: { dominant_class?: string; dominant_percentage?: number };
+                      rainfall?: { series?: Array<{ precip_mm?: number }> };
+                      ndvi?: { mean?: number };
+                    };
+                    const rain = (summary.rainfall?.series ?? []).reduce((sum, m) => sum + (Number(m?.precip_mm) || 0), 0);
+                    return (
+                      <tr key={row.id} className="border-b border-rule/60 last:border-b-0">
+                        <th scope="row" className="px-4 py-2.5 text-left text-[0.8125rem] font-medium text-ink">{row.name}</th>
+                        <td className="px-4 py-2.5 text-[0.8125rem] text-ink-2">{row.portfolio}</td>
+                        <td className="fig px-4 py-2.5 text-[0.75rem] text-ink-2">{formatArea(projectAreaKm2(row))}</td>
+                        <td className="px-4 py-2.5 text-[0.8125rem] text-ink-2">{summary.landcover?.dominant_class ? `${summary.landcover.dominant_class}${summary.landcover.dominant_percentage != null ? ` · ${formatNumber(summary.landcover.dominant_percentage, 0)}%` : ''}` : '—'}</td>
+                        <td className="fig px-4 py-2.5 text-[0.75rem] text-ink-2">{summary.rainfall?.series?.length ? `${formatNumber(rain, 0)} mm · ${summary.rainfall.series.length} mo` : '—'}</td>
+                        <td className="fig px-4 py-2.5 text-[0.75rem] text-ink-2">{summary.ndvi?.mean != null ? formatNumber(summary.ndvi.mean, 2) : '—'}</td>
+                        <td className="px-4 py-2.5 text-[0.8125rem] text-ink-2">{row.last_summary ? 'Read' : 'Draft'}</td>
+                        <td className="px-4 py-2.5 text-[0.8125rem]">
+                          {row.project_id ? <Link href={`/d/${row.project_id}`} className="link">Open</Link> : <span className="text-ink-3">—</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
         <div className="mt-4 space-y-7">
           {visibleGroups.map((group) => (
           <div key={group.name} className="space-y-3">
@@ -1020,6 +1147,7 @@ export default function WorkspacePage() {
           {group.rows.map((project: WorkspaceProject) => {
             const area = projectAreaKm2(project);
             const sites = siteCount(project);
+            const hasReading = Boolean(project.last_summary && Object.keys(project.last_summary).length > 0);
             const checked = project.last_checked_at || project.updated_at;
             const summary = (project.last_summary ?? {}) as {
               landcover?: { dominant_class?: string; dominant_percentage?: number };
@@ -1033,9 +1161,11 @@ export default function WorkspacePage() {
             const comments = project.comments ?? [];
             const lifecycle = project.review_status === 'needs_review'
               ? { text: 'On watch · needs review', cls: 'bg-caution/10 text-caution' }
-              : project.watch?.enabled
-                ? { text: `Live · checked ${checked.slice(0, 10)}`, cls: 'bg-signal/10 text-signal' }
-                : { text: `Checked ${checked.slice(0, 10)}`, cls: 'bg-void/60 text-ink-3' };
+              : !hasReading
+                ? { text: 'Not read yet', cls: 'bg-void/60 text-ink-3' }
+                : project.watch?.enabled
+                  ? { text: `Live · checked ${checked.slice(0, 10)}`, cls: 'bg-signal/10 text-signal' }
+                  : { text: `Checked ${checked.slice(0, 10)}`, cls: 'bg-void/60 text-ink-3' };
             return (
             <section key={project.id} id={`site-card-${project.id}`} className={`group overflow-hidden rounded-xl border border-rule bg-surface transition hover:border-line-2 ${selectedId === project.id ? 'ring-1 ring-signal' : ''}`}>
               <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-5">
@@ -1044,15 +1174,17 @@ export default function WorkspacePage() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="truncate font-semibold text-ink">{project.name}</h2>
-                      <span className="rounded-full border border-rule px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] text-ink-3">{project.status}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${reviewTone(project.review_status)}`}>{project.review_status ?? 'clear'}</span>
+                      <span className="rounded-full border border-rule px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] text-ink-3">{hasReading ? 'read' : 'draft'}</span>
+                      {(project.review_status === 'needs_review' || project.review_status === 'resolved') && (
+                        <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${reviewTone(project.review_status)}`}>{project.review_status.replace('_', ' ')}</span>
+                      )}
                       <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${lifecycle.cls}`}>{lifecycle.text}</span>
                       {project.quality?.reasons?.length ? (
                         <span title={project.quality?.reasons?.join(' ')} className="rounded-full bg-caution/10 px-2 py-0.5 text-[0.625rem] text-caution">QC</span>
                       ) : null}
                     </div>
                     <p className="mt-1 truncate text-[0.75rem] text-ink-3">
-                      {project.portfolio} · v{project.version} · updated {project.updated_at.slice(0, 10)} · {project.owner}
+                      {project.portfolio} · v{project.version} · {hasReading ? `updated ${project.updated_at.slice(0, 10)}` : 'boundary saved'} · {project.owner}
                       {project.refresh_status && project.refresh_status !== 'ready' ? ` · ${project.refresh_status}` : ''}
                     </p>
                     <EvidenceBar project={project} />
@@ -1079,7 +1211,7 @@ export default function WorkspacePage() {
                 </div>
                 <div className="bg-surface px-4 py-2.5">
                   <dt className="label text-ink-3">Last checked</dt>
-                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{checked.slice(0, 10)}</dd>
+                  <dd className="fig mt-0.5 text-[0.8125rem] text-ink">{hasReading ? checked.slice(0, 10) : '—'}</dd>
                 </div>
                 <div className="bg-surface px-4 py-2.5">
                   <dt className="label text-ink-3">Next check</dt>
@@ -1115,6 +1247,8 @@ export default function WorkspacePage() {
                     <button type="button" onClick={() => void refreshProject(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
                       {project.refresh_status === 'running' || project.refresh_status === 'queued' ? 'Checking…' : 'Check now'}
                     </button>
+                    <button type="button" onClick={() => void copyReviewerLink(project)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Copy reviewer link</button>
+                    <button type="button" onClick={() => void removeProject(project)} className="btn btn-quiet h-8 px-2 text-[0.75rem] text-caution">Remove site</button>
                     <span className="ml-auto text-[0.6875rem] text-ink-3">{project.watch?.email ?? user.email}</span>
                   </div>
 

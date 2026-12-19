@@ -16,17 +16,41 @@ interface SiteHeaderProps {
 }
 
 const NAV = [
-  { href: '/sample', label: 'Sample pack' },
+  { href: '/sample', label: 'Sample packs' },
   { href: '/pricing', label: 'Pricing' },
   { href: '/workspace', label: 'Evidence Room' },
   { href: '/pitch', label: 'Pitch it' },
 ];
 
-export function SiteHeader({ plan, signedIn = false, onSignOut }: SiteHeaderProps) {
+export function SiteHeader({ plan, signedIn, onSignOut }: SiteHeaderProps) {
   const [open, setOpen] = useState(false);
+  const [auto, setAuto] = useState<{ signedIn: boolean; plan: string | null } | null>(null);
   const pathname = usePathname();
 
   useEffect(() => setOpen(false), [pathname]);
+
+  useEffect(() => {
+    if (signedIn !== undefined) return;
+    let active = true;
+    const base = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
+    fetch(`${base}/v1/auth/me`, { credentials: 'include' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { user?: { org?: { plan?: string } } } | null) => {
+        if (active) setAuto({ signedIn: Boolean(data?.user), plan: data?.user?.org?.plan ?? null });
+      })
+      .catch(() => { if (active) setAuto({ signedIn: false, plan: null }); });
+    return () => { active = false; };
+  }, [signedIn, pathname]);
+
+  const effectiveSignedIn = signedIn ?? auto?.signedIn ?? false;
+  const effectivePlan = plan ?? auto?.plan ?? null;
+
+  async function handleSignOut() {
+    if (onSignOut) { onSignOut(); return; }
+    const base = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
+    await fetch(`${base}/v1/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => undefined);
+    window.location.reload();
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -51,9 +75,9 @@ export function SiteHeader({ plan, signedIn = false, onSignOut }: SiteHeaderProp
             GeoContextualize
           </span>
         </Link>
-        {plan && (
+        {effectivePlan && (
           <span className="hidden rounded-full border border-rule px-2.5 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-3 sm:inline">
-            {plan}
+            {effectivePlan}
           </span>
         )}
 
@@ -68,16 +92,14 @@ export function SiteHeader({ plan, signedIn = false, onSignOut }: SiteHeaderProp
               {entry.label}
             </Link>
           ))}
-          {signedIn && onSignOut ? (
-            <button type="button" onClick={onSignOut} className="btn btn-quiet h-9 px-3 text-[0.8125rem]">
+          {effectiveSignedIn ? (
+            <button type="button" onClick={() => void handleSignOut()} className="btn btn-quiet h-9 px-3 text-[0.8125rem]">
               Sign out
             </button>
           ) : (
-            !signedIn && (
-              <Link href="/workspace" className="px-3 py-2 text-[0.8125rem] text-ink-2 transition hover:text-ink">
-                Sign in
-              </Link>
-            )
+            <Link href="/workspace" className="px-3 py-2 text-[0.8125rem] text-ink-2 transition hover:text-ink">
+              Sign in
+            </Link>
           )}
           <Button asChild size="sm" className="ml-2 h-9 px-4 text-[0.8125rem]">
             <Link href="/app">Read a boundary</Link>
@@ -103,12 +125,12 @@ export function SiteHeader({ plan, signedIn = false, onSignOut }: SiteHeaderProp
               {entry.label}
             </Link>
           ))}
-          {signedIn && onSignOut ? (
+          {effectiveSignedIn ? (
             <button
               type="button"
               onClick={() => {
                 setOpen(false);
-                onSignOut();
+                void handleSignOut();
               }}
               className={`${mobileItem} w-full text-left`}
             >

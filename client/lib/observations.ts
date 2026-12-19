@@ -335,8 +335,21 @@ function csvCell(value: string | number | boolean | null | undefined): string {
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+const RESERVED_OBSERVATION_KEYS = new Set([
+  "id", "observation_id", "obs_id", "timestamp", "date", "time", "observed_at", "survey_date",
+  "lon", "lng", "long", "longitude", "x", "lat", "latitude", "y", "coordinates", "location",
+  "observer", "observer_name", "enumerator", "collector", "created_by", "type", "land_use",
+  "condition", "class", "landcover", "land_cover", "gps", "point", "latlon", "latlng",
+]);
+
+function extraAttributeKeys(rows: EnrichedObservation[]): string[] {
+  return [...new Set(rows.flatMap((row) => Object.keys(row.attributes ?? {})))]
+    .filter((key) => !RESERVED_OBSERVATION_KEYS.has(key.toLowerCase()))
+    .sort();
+}
+
 export function observationsToCsv(rows: EnrichedObservation[]): string {
-  const attributeKeys = [...new Set(rows.flatMap((row) => Object.keys(row.attributes)))].sort();
+  const attributeKeys = extraAttributeKeys(rows);
   const header = [
     "id", "timestamp", "lon", "lat", "observer", "type",
     "ndvi", "landcover", "rainfall_mm", "elevation_m", "flags",
@@ -356,30 +369,37 @@ export function observationsToCsv(rows: EnrichedObservation[]): string {
       row.rainfall_mm ?? "",
       row.elevation_m ?? "",
       row.flags.join("; "),
-      ...attributeKeys.map((key) => row.attributes[key] ?? ""),
+      ...attributeKeys.map((key) => row.attributes?.[key] ?? ""),
     ].map(csvCell).join(","));
   }
-  return lines.join("\n");
+  return `${lines.join("\n")}\n`;
 }
 
 export function observationsToGeojson(rows: EnrichedObservation[]): string {
+  const attributeKeys = extraAttributeKeys(rows);
   return JSON.stringify({
     type: "FeatureCollection",
-    features: rows.map((row) => ({
-      type: "Feature",
-      geometry: { type: "Point", coordinates: [row.lon, row.lat] },
-      properties: {
-        id: row.id,
-        timestamp: row.timestamp,
-        observer: row.observer,
-        type: row.type,
-        ndvi: row.ndvi,
-        landcover: row.landcover,
-        rainfall_mm: row.rainfall_mm,
-        elevation_m: row.elevation_m,
-        flags: row.flags,
-        ...row.attributes,
-      },
-    })),
+    features: rows.map((row) => {
+      const extras: Record<string, unknown> = {};
+      for (const key of attributeKeys) {
+        if (row.attributes?.[key] !== undefined) extras[key] = row.attributes[key];
+      }
+      return {
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [row.lon, row.lat] },
+        properties: {
+          id: row.id,
+          timestamp: row.timestamp,
+          observer: row.observer,
+          type: row.type,
+          ndvi: row.ndvi,
+          landcover: row.landcover,
+          rainfall_mm: row.rainfall_mm,
+          elevation_m: row.elevation_m,
+          flags: row.flags,
+          ...extras,
+        },
+      };
+    }),
   });
 }
