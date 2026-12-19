@@ -1,139 +1,58 @@
 # GeoContextualize
 
-GeoContextualize turns a polygonal study area into a concise geospatial
-context: terrain from Copernicus DEM (elevation statistics plus slope, aspect
-and Riley ruggedness), land cover from Esri 10 m Land Cover, and a bounded
-Sentinel-2 NDVI composite from Microsoft Planetary Computer, plus the country
-containing the area.
+**Reviewer-ready baseline evidence for conservation and nature finance — and an Evidence Room that keeps it answerable.**
 
-See [CHANGELOG.md](CHANGELOG.md) for what changed, why, and the measurements
-behind each decision, including options that were evaluated and rejected.
+Turn one boundary and one window into a source-traced pack: what is there, what changed, how confident we are, and what is missing. Every figure carries its source, date, method, confidence and limit. Field observations join the same baseline. PDF, CSV, JSON and a manifest travel with a reviewer link, and the Evidence Room holds versions, notes, a review queue and a change digest for the questions that come after acceptance.
 
-## Reliable-by-default analysis
+**Not** a certification, compliance verdict, legal advice or a field verification. Evidence, not a verdict.
 
-- Accepts GeoJSON `Polygon`, `MultiPolygon`, `Feature`, and `FeatureCollection`.
-  FeatureCollection polygons are combined rather than silently discarding all
-  but the first feature.
-- Rejects malformed, oversized, or overly complex inputs before calling an
-  external service.
-- Caps the **bounding box** of a synchronous study area at 100 km², NDVI at
-  100 km², and land cover at 1,000 km². These are measured, not guessed: see
-  the derivation table in `main.py` and [Measured limits](#measured-limits).
-- Accumulates statistics across every source tile that intersects the study
-  area, so an area spanning several tiles is not silently analysed from one.
-- Returns a `valid_pixel_count` and `valid_pixel_fraction` with every raster
-  module, so a caller can tell a real result from a thinly covered one.
-- Rejects an empty or unsupported `datasets` selection with `422` rather than
-  returning an empty summary.
-- Searches at most four recent Sentinel-2 scenes, takes the least-cloudy
-  candidates first, and clips to the submitted geometry before calculating the
-  median.
-- Uses Planetary Computer only for NDVI. There is no EOPF or unsafe full-raster
-  MODIS fallback, and no datacube layer: bands are read as COG windows.
-- Limits concurrent analyses so one request cannot exhaust the server or shared
-  public data services.
+---
 
-Large study areas are not silently downgraded: NDVI returns a clear `skipped`
-status. Supporting large asynchronous analysis needs a durable job queue and
-worker, which is deliberately outside this synchronous service.
+## Who it is for
 
-## Measured limits
+- **Project developers / conservation organisations** with an active trigger — capital raise, loan, credit issuance, verification, disclosure.
+- **MRV / ESG / environmental consultancies** delivering reviewer-ready baselines across clients.
+- **Nature-finance platforms and lenders** comparing projects on one source-traced standard.
+- **Reviewers** (VVBs, lenders, funds, auditors) are the audience, not the payer.
 
-The area caps are derived from measurements against Planetary Computer taken on
-2026-09-26, reporting peak RSS delta per request from a fresh process:
+The full ICP research, including the next problem after the baseline pack, is in [`docs/ICP_RESEARCH.md`](docs/ICP_RESEARCH.md).
 
-| Bounding box | nasadem 30 m | worldcover 10 m | sentinel-2 20 m |
-| --- | --- | --- | --- |
-| 10 km² | 2.4 s / 17 MB | 3.6 s / 21 MB | 16 s / 33 MB |
-| 60 km² | 2.4 s / 18 MB | 3.0 s / 42 MB | 16–23 s / 3–53 MB |
-| 100 km² | 2.4 s / 18 MB | 3.0 s / 42 MB | 32 s / 423 MB (odc-stac) |
-| 1,000 km² | 3.7 s / 31 MB | 6.2 s / 235 MB | exceeds the 75 s budget |
-| 5,500 km² | 5.2 s / 69 MB | 22.3 s / 1,205 MB | — |
+---
 
-Only land cover has a genuinely area-driven memory curve, which is why it has
-its own 1,000 km² budget.
+## What is live
 
-The NDVI path reads Sentinel-2 bands directly from COG windows rather than
-building a datacube. It previously used `odc-stac`/dask, whose ~372 MB floor was
-framework overhead rather than pixels and dominated concurrency. The rewrite also
-removes `dask`, `xarray`, `rioxarray` and `odc-stac` from the runtime entirely.
-Two details carry most of the remaining cost:
+| Product | What it does | Price |
+|---|---|---|
+| **Baseline Pack** (paid pilot) | One boundary, one window, all five sources (elevation & terrain, land cover, land-cover history, vegetation, rainfall), field-data enrichment, PDF/CSV/JSON/evidence manifest, reviewer link, one revision round | **$2,500 / site**, one-time |
+| **Evidence Room — Starter** | 10 active sites, 1 seat; monthly re-reads + change digest, reviewer links, versions/notes, review queue, exports | **$500/mo** or **$5,000/yr** (two months free) |
+| **Evidence Room — Professional** | 100 active sites, 5 seats; adds portfolio grouping, API access, partner evidence jobs, admin/analyst/viewer roles | **$1,500/mo** or **$15,000/yr** (two months free) |
+| **Enterprise** | Unlimited sites and seats, annual invoicing, custom terms, onboarding | Custom |
 
-- **COG overviews are read explicitly.** B04/B08 are published at 10 m while the
-  composite is built at 20 m. Requesting an overview band, with the *window*
-  expressed on the overview's own grid, cut a single band read from 11.0 s to
-  2.5 s. Passing only `out_shape` does not achieve this.
-- **The composite is built in EPSG:6933** (WGS 84 / NSIDC EASE-Grid 2.0 Global),
-  an equal-area projection in metres, so a pixel is the same area everywhere and
-  a reported percentage means the same thing in Kenya as in Canada. A degree grid
-  cannot honour a metres-per-pixel request, because a degree of longitude
-  shrinks with latitude.
+Reading one area is free. A 14-day trial is available for the room (10 sites, 1 seat, no card). SSO/SAML is **not live yet** and is listed as such.
 
-Two consequences worth knowing:
+---
 
-- **The cap applies to the bounding box, not the polygon.** An irregular outline
-  is penalised by the area of its own bounding rectangle. II Ngwesi is a real
-  89 km² conservancy whose bounding box is 120 km², so the synchronous path
-  rejects it. Raise `MAX_SYNC_BBOX_KM2` rather than shrinking the polygon.
-**The binding constraint is remote read latency, not memory or CPU.** Measured
-through the real ASGI app at N=1/2/4/6/8 on 1.25 vCPU:
+## Routes
 
-| | N=1 | N=2 | N=4 | N=8 |
-| --- | --- | --- | --- | --- |
-| Peak RSS, 8 requests in flight | | | | 301 MB |
-| CPU, 8 requests in flight | | | | 14% of one core |
-| dem+landcover wall time | 7.0 s | 6.9 s | 6.8 s | **4.4 s** |
-| dem+landcover+ndvi p50 latency | 33.3 s | 24.3 s | 38.7 s | **47.8 s** |
+| Route | Purpose |
+|---|---|
+| `/` | Landing page: the promise, the problem evidence, the pack, field data, the next problem, who it is for, what it is not, offer + Reviewer's Baseline Checklist |
+| `/app` | **The Studio** — one flow: boundary → window → read → pack preview (PDF/CSV/JSON/manifest, order form) |
+| `/sample` | Representative static sample pack: Greater Mara, Kenya, 2024; figures, 60-second read, evidence register, manifest excerpt |
+| `/pitch` | **Pitch it without us** — 30-second script, email template, Q&A, what not to say |
+| `/pricing` | Offer, comparison, honest limits, FAQ, enterprise enquiry |
+| `/workspace` | **Evidence Room** — sites, versions, notes, watch/refresh, change digest, manifests, reviewer page, team, API keys |
+| `/d/[id]` | Reviewer page for a shared reading |
+| `/home` → `/`; `/portfolio` → `/workspace` | Redirects for old links; duplicates removed |
 
-Marginal memory is about **25 MB per concurrent request** — 301 MB total at
-N=8 — and CPU never passes 14% of one core. Neither is what limits the service.
-Reading from Planetary Computer is.
+One design system everywhere: warm paper, deep ink, one moss accent, Instrument Serif / Inter / JetBrains Mono. See [`docs/UX_AND_DESIGN.md`](docs/UX_AND_DESIGN.md).
 
-So there are two guards rather than one:
+---
 
-- `MAX_CONCURRENT_ANALYSES` (default 8) bounds total load. Requests that cannot
-  enter within `ANALYSIS_ACQUIRE_SECONDS` (2 s) get a 429 rather than a queue.
-- `MAX_CONCURRENT_NDVI` (default 3) bounds the NDVI path specifically, because
-  it is the only one whose latency degrades. `dem+landcover` scales flat to
-  N=8; NDVI p50 latency was 52 s at N=4 and 67 s at N=8 against a 75 s budget.
+## Stack and local setup
 
-A caller that cannot enter the NDVI guard within `NDVI_ACQUIRE_SECONDS` (20 s)
-still receives terrain and land cover, with NDVI marked unavailable and a "busy"
-reason. Degrading one module is better than failing the whole request.
-
-The limit trades user-facing latency for throughput rather than being free: at
-N=8 a full analysis takes ~48 s instead of ~30 s, but throughput rises from
-roughly 0.035 to 0.145 requests per second.
-
-## How NDVI is computed
-
-A median composite over up to four Sentinel-2 scenes, in this order:
-
-1. Scenes are searched over the last 90 days, filtered on scene-level cloud
-   cover, then **sorted least-cloudy first**. Scene cloud cover describes the
-   whole 110 km tile, so a scene can score near zero and still be fully overcast
-   over the study area.
-2. B04, B08 and SCL are read as COG windows decimated to 20 m.
-3. NDVI is computed per scene, then reprojected onto one EPSG:6933 grid.
-4. The study-area polygon is reprojected and rasterised onto that grid.
-5. The per-pixel median across scenes is summarised as mean/min/max/std/p25/p75.
-
-**Scene-class masking.** Classes 0, 1, 3, 8, 9, 10 and 11 are rejected
-outright. Classes 4 (cloud) and 5 (bright cloud) are **not**: Sentinel-2's
-brightness test for class 5 flags bright semi-arid ground and desert as cloud
-across entire tiles — a Sahara tile reads 100% class 5 while its B04/B08
-reflectance (0.41/0.49) and NDVI (~0.09) are plainly desert. Rejecting them
-empties the result for exactly the rangeland this service exists to serve.
-Residual cloud is removed by discarding implausible NDVI instead, because both
-cloud and open water give a near-zero or negative index.
-
-**Known limitation.** Because classes 4/5 are kept, NDVI over a persistently
-cloudy area is depressed by residual thin cloud. The reported
-`valid_pixel_fraction` describes AOI coverage, not cloud contamination. Treat a
-figure below roughly 0.2 as uncertain rather than as bare ground, and say so in
-anything EIA-facing.
-
-## Local setup
+- **Backend:** FastAPI (`main.py`), Python; geospatial analysis over public sources (Copernicus DEM, Esri 10 m Land Cover and annual history, vegetation index, CHIRPS/ERA5 rainfall), workspace auth/orgs, leads, billing.
+- **Frontend:** Next.js 16 (App Router), React, TypeScript, MapLibre GL, Tailwind CSS v4, custom dossier design system.
 
 ```bash
 cp .env.example .env
@@ -149,39 +68,49 @@ npm ci
 npm run dev
 ```
 
-The frontend uses `/api` by default. Next.js rewrites that path to the local
-backend in development. Set `NEXT_PUBLIC_BACKEND_URL` only when intentionally
-using a different API origin.
+The frontend calls `/api` by default; Next rewrites `/api/*` to the local backend (`BACKEND_PROXY_TARGET`, default `http://127.0.0.1:8000`). Set `NEXT_PUBLIC_BACKEND_URL` only when intentionally using another API origin.
 
-## API
-
-`POST /generate-context` accepts a JSON body with `geojson` and optional query
-parameters:
-
-- `datasets=dem,landcover,ndvi` selects which data modules run. Available
-  values are `dem`, `landcover`, and `ndvi`; omitted defaults to all three. An
-  empty selection is rejected with `422`.
-- `include_ndvi=false` skips NDVI even if it is selected.
-
-`GET /health` reports service readiness and `GET /version` describes active
-limits.
-
-## Production
-
-See [DEPLOYMENT.md](DEPLOYMENT.md). The Compose configuration binds app ports
-only to loopback and expects Nginx to proxy the frontend and `/api/` route.
-
-
-## Testing
-
-The core suite is offline and must terminate on its own:
+### Tests and checks
 
 ```bash
+# Backend (offline suite)
 pytest -q -m "not network" tests
+
+# Focused output + contract + theme tests
+pytest -q tests/test_client_contract.py tests/test_theme_contrast.py tests/test_report.py tests/test_evidence_output.py
+
+# Client
+cd client
+npm run lint
+npx tsc --noEmit
+npm run build
 ```
 
-Live Planetary Computer / STAC integration tests are marked and run explicitly:
+Live Planetary Computer/STAC tests are marked `network` and run explicitly with `RUN_NETWORK_TESTS=1`.
 
-```bash
-RUN_NETWORK_TESTS=1 pytest -q -m network tests
-```
+---
+
+## The rebuild in one screen
+
+- **Research first:** `docs/ICP_RESEARCH.md` covers the ICP, triggers, buyer language, alternatives, what to drop, and the **next problem** (duplicative data requests, reviewer follow-ups/CARs, monitoring/re-baselining, field gaps, version handoff, portfolio assurance).
+- **One flow:** the 4,871-line studio was rebuilt into `client/app/app/page.tsx` + `client/components/StudioReading.tsx` + `client/components/StudioPackPreview.tsx` + `client/lib/studio.ts`. Cut: benchmarks, 3D terrain, raw control sprawl, admin resolver, duplicate routes/themes.
+- **Contradictions fixed:** PDF rainfall false-missing flag (`report._rain_totals`), JSON `area_km2` label bug (new export writes numeric area), manifest `area` block (never null; client/server mirror), sample manifest schema, middleware `/` → `/home` loop, pricing limits/annual math/SSO claims.
+- **Pitch in our absence:** `/pitch` and `docs/PITCH_IN_ABSENCE.md`.
+- **Docs kept coherent:** old strategy/audit/research docs removed. Remaining: [`ICP_RESEARCH.md`](docs/ICP_RESEARCH.md), [`PITCH_IN_ABSENCE.md`](docs/PITCH_IN_ABSENCE.md), [`SALES_PACK.md`](docs/SALES_PACK.md), [`METRICS.md`](docs/METRICS.md), [`UX_AND_DESIGN.md`](docs/UX_AND_DESIGN.md), [`RESTORE_AND_BACKUP.md`](docs/RESTORE_AND_BACKUP.md), [`DEPLOY_VERIFICATION.md`](docs/DEPLOY_VERIFICATION.md).
+
+---
+
+## Key API routes used by the rebuilt client
+
+- `POST /generate-context?datasets=dem,landcover,landcover_history,ndvi,rainfall&window_start=…&window_end=…&sensor=auto` — immediate reading for boundaries under the live cap.
+- `POST /rainfall/plan`, `POST /rainfall/submit`, `GET /rainfall/status`, `GET /context` — background queue for larger boundaries and missing series.
+- `GET /rainfall?cache_key=…&indicator=…` — cached monthly series (rainfall product or vegetation series).
+- `GET /rainfall/status` — per-indicator job state.
+- `POST /rainfall/forget` — user withdrawal of a cached series for an outline.
+- `POST /areas/canonicalize` — validate/reproject an uploaded or searched boundary.
+- `POST /v1/enrich` — enrich field observations against the baseline.
+- `GET /v1/report/{cache_key}.pdf` — PDF dossier.
+- `POST /v1/leads` — lead magnet, pack order request, enterprise enquiry.
+- Workspace: `/v1/auth/*`, `/v1/workspace/*` (projects, attach, refresh, manifest, open-dashboard, invites, API keys, billing).
+
+Production notes remain in [`DEPLOYMENT.md`](DEPLOYMENT.md); backup/restore drill in [`docs/RESTORE_AND_BACKUP.md`](docs/RESTORE_AND_BACKUP.md).

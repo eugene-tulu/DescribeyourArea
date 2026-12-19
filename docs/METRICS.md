@@ -1,91 +1,87 @@
-# Metrics and instrumentation
+# Metrics and instrumentation — after the rebuild
 
-## Principle
+**Principle:** measure paid packs, reviewer outcomes and retention of the Evidence Room. Do not optimise for signups, page views, areas read or demo count.
 
-Measure the commercial and trust behaviors that decide whether this is a business:
-paid conversion, repeatability, delivery quality, and retention — not demo count
-or page views. The current 10 demos/no paid conversion is the signal to explain.
+**North-star metric:** **paid Baseline Packs delivered**.
 
-## Metric tree
+---
 
-### Acquisition
-- Qualified pilot requests: buyer + trigger + site/PDD + decision process.
-- Paid diagnostic/pilot conversion: paid pilots / qualified requests.
-- CAC by channel (founder, consultancy, platform, inbound, events).
-- CAC payback months = CAC / monthly gross margin.
-- Pipeline by stage/source; win/loss reasons.
-- Channel partner influence/attribution.
+## 1. Metric tree
+
+### Acquisition (trigger-bound)
+- Qualified conversations: active trigger (raise, loan, issuance, verification, disclosure) + boundary + reader.
+- Packs ordered / qualified conversations; pack paid / pack ordered.
+- Channel mix: founder, consultancy partner, platform partner, inbound (`/sample`, `/pitch`, lead magnet), events.
+- Win/loss reasons: no trigger, price, scope, trust, timing, competitor/status quo.
+- CAC by channel; payback months = CAC / monthly gross margin.
 
 ### Activation
-- Time-to-first-insight (start → first finding/screen).
-- Read→pack completion: started a read → created/previewed a pack.
-- Pack preview/export/share rate.
-- Lead-magnet sends/previews and use-case mix; field-data upload/connect success, enrichment coverage, and partial/limited rate.
-- Time-to-delivery (request → pack ready).
-- Support tickets per 10 packs; top reasons.
+- Read started → read completed → pack previewed → pack ordered.
+- Time to first finding; time from paid order to pack delivered.
+- Lead magnet sends; sample → studio click-through; pitch page copy/print usage.
+- Field data attached (upload or connector), observations enriched, flags surfaced.
+- Offline-queue success rate; background rainfall/history completion time.
 
-### Retention/expansion
-- 30/60/90-day active accounts; weekly active seats/sites (aggregate only).
-- Renewal rate; net revenue retention (NRR); gross revenue retention.
-- Expansion: sites, seats, portfolios, watches, API/enterprise.
-- Churn reasons and save-rate.
+### Revenue and retention
+- Paid packs delivered and revenue per pack / site.
+- Pack → Evidence Room conversion (target: majority of paid pack buyers keep the room when a follow-up is expected).
+- Active sites, seats, groups; watches enabled; re-reads with change digest.
+- Monthly → annual mix; two-months-free adoption.
+- Gross revenue retention, net revenue retention, churn reasons, save rate.
+- Enterprise pipeline and contract value.
 
-### Product quality/trust
-- 5xx rate; tile 500/name errors; p95/p99 latency; queue/job failure.
-- Partial/limited rate and reasons; cache hit rate; external provider failures.
-- Backup drill success; restore time; security findings; data-license issues.
-- Error budget/SLO burns; postmortems.
+### Trust and quality
+- Reviewer follow-up time to answer; questions answered from the file.
+- 5xx rate <0.5%; tile errors; p95 read latency; queue failures; partial/missing source rates.
+- Reread/version completeness; manifest success rate (non-null area, hashes present).
+- Report/PDF defects: rainfall wrongly flagged missing (should be 0), area_km2 label bug (should be 0).
+- Backup drill success, restore time, security findings, data-license issues.
 
 ### Unit economics
-- COGS per pack/account (compute, storage, external data, support).
-- Gross margin per pack/account; ACV; ARPA; cost to serve.
-- Payback; gross margin by segment/channel; payback threshold (e.g., <12 months
-  for self-serve, <18–24 for enterprise/partner, subject to cash).
+- COGS per pack/site (external data, compute, storage, support).
+- Gross margin per pack and per room account; ACV/ARPA; cost to serve.
+- Payback target: define from cash; review enterprise separately.
 
-## Proposed targets (validate, don’t anchor)
+---
 
-- Paid pilot conversion: ≥30% of qualified, trigger-matched pilots (low base; treat as a hypothesis).
-- Time-to-first-insight: median <10 minutes for a standard pack; delivery <1 business day for a standard pack.
-- Read→pack completion: ≥50% of completed reads.
-- 30/90-day renewal: establish baseline; aim for >85% at 90 days for paid packs after the first cohort.
-- 5xx rate <0.5%; tile 500 = 0; p95 latency within the stated SLO.
-- Backup drill success 100%; restore rehearsed before major changes.
-- CAC payback: <12 months where possible; enterprise/partner cases reviewed individually.
+## 2. Offer definitions used in reporting
 
-These are hypotheses. Replace with observed cohorts and cash constraints.
+| Metric | Definition |
+|---|---|
+| Paid Baseline Pack | $2,500 order confirmed and delivered for one boundary/window (one revision round included). |
+| Paid pilot | The Baseline Pack. Not a free trial. |
+| Trial | 14-day Evidence Room access: 10 sites, 1 seat, no card. Reads/exports continue after trial; writes stop. |
+| Evidence Room Starter | $500/mo or $5,000/yr, 10 sites, 1 seat. |
+| Evidence Room Professional | $1,500/mo or $15,000/yr, 100 sites, 5 seats, API. |
+| Annual discount | Two months free = 10× monthly. Never report it as an inconsistent percentage. |
+| Reviewer follow-up time | Time from a reviewer question to an answer sent from the room/pack. |
 
-## Instrumentation
+---
 
-- Use existing usage events for analysis volume/module verdicts/durations/coarse area
-  band (no geometry/raw area/full IP). Add structured product events for:
-  `pilot_started`, `pilot_paid`, `pack_previewed`, `pack_exported`, `pack_shared`,
-  `limited_pack`, `lead_magnet_preview`, `lead_magnet_sent`, `field_data_uploaded`,
-  `field_data_connected`, `field_data_export`, `support_ticket`, `renewal_offered`,
-  `renewal_confirmed`.
-- Separate acquisition/source and product events; keep a stable event schema and
-  version. Do not send geometry, exact area, free text, or full IPs.
-- Use `/analytics/summary` for aggregates; expose internal dashboards only. Add a
-  weekly founder review with the same definitions.
-- Track channel/source on the account and pilot, not just the visit. Use
-  coupon/UTM/partner referral codes where possible.
-- Capture win/loss and pilot outcomes in a small internal table; review monthly.
+## 3. Instrumentation
 
-## Dashboards
+- Use existing usage events for analysis volume, module verdicts, durations and coarse area band (no geometry, exact area, raw IP or free text).
+- Structured product events to add/wire: `read_started`, `read_completed`, `offline_queued`, `pack_previewed`, `pack_ordered`, `pack_paid`, `pack_exported` (PDF/CSV/JSON/manifest), `lead_magnet_sent`, `field_data_attached`, `field_data_flagged`, `room_created`, `room_recheck`, `room_review_link_opened`, `room_note_added`, `forget_requested`.
+- Keep acquisition source on the account/order, not just the visit (UTM/partner/referral code).
+- Store win/loss and pack delivery time in a small internal table reviewed monthly.
 
-1. **Founder weekly:** pipeline, paid pilots, revenue, CAC, conversion, churn, top
-   blockers.
-2. **Product:** activation, completion, delivery time, errors, partial/limited,
-   support.
-3. **Trust/ops:** backup drills, restore time, SLOs, security/license issues.
-4. **Channel:** partner-sourced pipeline, conversion, influence, CAC.
+---
 
-Review cadence: weekly operating review; monthly cohort/pricing/channel review;
-quarterly go/no-go on expansion/acquisition.
+## 4. Dashboards and cadence
 
-## Experiment cadence
+1. **Founder weekly:** qualified conversations, packs ordered/paid/delivered, pack→room conversion, revenue, active sites, conversion, blockers.
+2. **Product:** read→pack funnel, offline queue, background series completion, field data, errors, latency, partial results.
+3. **Trust/ops:** output contradictions (must be zero), manifest checks, backup/restore drill, SLOs, security/license.
+4. **Channel:** partner-sourced packs and rooms, conversion, influence.
 
-- One change per hypothesis where possible; predate the metric and minimum sample.
-- Pricing/packaging tests with real buyers, not only clicks.
-- UX tests with 5–8 analysts and 3–5 reviewers; task success/time/comprehension.
-- Stop or kill features with no activation/retention/willingness-to-pay signal after
-  a fair test.
+Cadence: weekly operating review; monthly cohort/pricing/channel review; quarterly go/no-go on expansion.
+
+---
+
+## 5. Targets (hypotheses — replace with observed cohorts)
+
+- 5 trigger-bound conversations per week; 1 paid pack per week by week 8; 25%+ pack order conversion from qualified trigger conversations.
+- Time to first finding <10 minutes (live areas); paid pack delivered in one working day after boundary/window confirmation.
+- Majority of paid pack buyers with an active review keep an Evidence Room within 30 days.
+- Zero output contradictions (rainfall, area, manifest); <0.5% 5xx; backup drill 100%.
+- Kill/stop: any surface with no activation, retention or willingness-to-pay signal after a fair cohort; any claim that cannot be evidenced.
