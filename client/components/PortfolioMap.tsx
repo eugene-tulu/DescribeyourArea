@@ -83,12 +83,12 @@ function EmptyPortfolioVisual() {
   return (
     <div className="relative h-full min-h-[380px] w-full overflow-hidden">
       <Image src="/images/hero-map-ndvi.webp" alt="Sample land-cover and vegetation map of KwaNojoli, Eastern Cape" fill priority sizes="(max-width: 1024px) 100vw, 620px" className="object-cover" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#102218]/85 via-[#102218]/20 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#0d1c13]/95 via-[#0d1c13]/35 to-transparent" />
       <div className="absolute left-5 top-5 flex flex-wrap items-center gap-2">
         <span className="rounded-full border border-[#F4F0E6]/25 bg-[#14271d]/70 px-3 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-[#F4F0E6] backdrop-blur">Sample · Eastern Cape</span>
         <span className="rounded-full border border-[#F4F0E6]/20 bg-[#14271d]/55 px-3 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-[#E8E2D3] backdrop-blur">NDVI · Landsat</span>
       </div>
-      <div className="absolute inset-x-5 bottom-5 max-w-[21rem] rounded-2xl border border-[#F4F0E6]/20 bg-[#14271d]/88 px-4 py-3.5 shadow-[0_20px_40px_-24px_rgba(0,0,0,0.75)] backdrop-blur">
+      <div className="absolute bottom-3 left-3 right-4 max-w-[22rem] rounded-2xl border border-[#F4F0E6]/20 bg-[#14271d]/90 px-4 py-3.5 shadow-[0_20px_40px_-24px_rgba(0,0,0,0.75)] backdrop-blur">
         <p className="font-mono text-[0.625rem] uppercase tracking-[0.14em] text-[#E8C98D]">Your room starts here</p>
         <p className="serif mt-1.5 text-[1.65rem] leading-[1.03] tracking-[-0.02em] text-[#F4F0E6]">
           One boundary. Then the map becomes <span className="italic text-[#E8C98D]">yours.</span>

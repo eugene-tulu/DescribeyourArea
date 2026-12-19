@@ -181,3 +181,13 @@ independent of the code rollback.
 - Mobile width 390/390 on `/`, `/sample`, `/pricing`, `/pitch`, `/app`, `/workspace`, `/contact`, `/privacy`, `/terms`.
 - CI run `50488254749` passed for `84d3d5d`.
 - Test artifacts created during the audit (leads, trial org R3WILD Audit) remain; the KwaNojoli test site was removed via the new Remove site control. Billing remains intentionally unconfigured.
+
+## Visual upgrade deploy (2026-12-19)
+
+- `98f8f25` feat(visuals): add maps, charts, motion primitives and evidence ranking
+- `c46f41c` feat(workspace): rebuild the room around a live portfolio map and readiness ranking
+- `d6a09fc` feat(site): lead the landing and sample slideshow with product visuals
+- `415a0c3` docs: record the visual direction and update contract checks
+- `b036931` fix(visuals): preserve hero word spacing and fence the empty-room overlay
+
+**Live checks:** landing hero real studio map and visual proof cards render; `/samples/*-map.webp` and hero webp assets return 200; workspace empty state shows the fenced sample map overlay; workspace with seeded local sites renders live MapLibre portfolio map, labelled pins, selection card, readiness ranking (sortable; 92/87/82 for the seeded Eastern Cape/Xingu/Mara summaries), data-rich site cards and mobile width 390/390. Headless Brave screenshots verified at 1440 and 390. Existing CI green through `7945f9d`; final runs: see latest GitHub Actions.
