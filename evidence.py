@@ -104,6 +104,45 @@ _EVIDENCE_KEYS = ("dem", "landcover", "landcover_history", "ndvi", "rainfall",
                   "chirps", "vegetation_series")
 
 
+def _bbox_area_km2(boundary) -> Optional[float]:
+    """Approximate equal-area size of an outline's bounding box, in km².
+
+    Used only when the summary did not carry analysis.bbox_area_km2, so a
+    manifest's area block is the same figure a reader sees instead of null.
+    """
+    def walk(node, box):
+        if not isinstance(node, list):
+            return box
+        if len(node) >= 2 and isinstance(node[0], (int, float)) and isinstance(node[1], (int, float)):
+            box[0] = min(box[0], node[0]); box[1] = min(box[1], node[1])
+            box[2] = max(box[2], node[0]); box[3] = max(box[3], node[1])
+            return box
+        for child in node:
+            box = walk(child, box)
+        return box
+
+    geo = boundary.get("geometry") if isinstance(boundary, dict) and boundary.get("type") == "Feature" else boundary
+    if isinstance(geo, dict) and geo.get("type") == "FeatureCollection":
+        boxes = [walk(feature.get("geometry"), [float("inf"), float("inf"), float("-inf"), float("-inf")])
+                 for feature in geo.get("features") or [] if isinstance(feature, dict)]
+        boxes = [b for b in boxes if b[0] != float("inf")]
+        if not boxes:
+            return None
+        box = [min(b[0] for b in boxes), min(b[1] for b in boxes),
+               max(b[2] for b in boxes), max(b[3] for b in boxes)]
+    elif isinstance(geo, dict):
+        box = walk(geo.get("coordinates"), [float("inf"), float("inf"), float("-inf"), float("-inf")])
+    else:
+        return None
+    if box[0] == float("inf"):
+        return None
+    import math
+    mid = math.radians((box[1] + box[3]) / 2.0)
+    width = (box[2] - box[0]) * 111.32 * math.cos(mid)
+    height = (box[3] - box[1]) * 110.57
+    return round(abs(width * height), 2)
+
+
 def _evidence_manifest(boundary, summary, *, datasets=None, window=None, extra=None, app_version="unknown"):
     """The one manifest shape, server-side. The client mirror is
     client/lib/manifest.ts; both hash canonical JSON (sorted keys, compact
@@ -134,6 +173,15 @@ def _evidence_manifest(boundary, summary, *, datasets=None, window=None, extra=N
         canonical = json.dumps(value or {}, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(canonical.encode()).hexdigest()
 
+    analysis = summary.get("analysis") if isinstance(summary.get("analysis"), dict) else {}
+    admin = summary.get("admin") if isinstance(summary.get("admin"), dict) else {}
+    label_parts = [admin.get("country") or summary.get("country"), admin.get("admin1"), admin.get("admin2")]
+    area = {
+        "label": (extra or {}).get("name") or " · ".join(str(p) for p in label_parts if p) or None,
+        "bbox_area_km2": analysis.get("bbox_area_km2") if isinstance(analysis.get("bbox_area_km2"), (int, float)) else _bbox_area_km2(boundary),
+        "bbox": analysis.get("bbox") or None,
+        "quality": (extra or {}).get("quality"),
+    }
     manifest = {
         "schema": "geocontext.evidence-manifest.v1",
         "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
@@ -142,9 +190,12 @@ def _evidence_manifest(boundary, summary, *, datasets=None, window=None, extra=N
         "window": window or {},
         "boundary_sha256": _hash(boundary),
         "summary_sha256": _hash(summary),
+        "area": area,
         "sources": sources,
         "confidence": summary.get("confidence"),
     }
+    if (extra or {}).get("cache_key"):
+        manifest["cache_key"] = (extra or {}).get("cache_key")
     if extra:
         manifest.update(extra)
     return manifest

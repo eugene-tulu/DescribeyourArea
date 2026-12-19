@@ -46,9 +46,15 @@ def _classes(payload: Optional[dict]) -> list[tuple[str, float]]:
 
 
 def _rain_totals(rain: Optional[dict]) -> dict:
-    if not rain or rain.get("status") != "ok":
+    # Cached rainfall payloads carry a series but no status; requiring
+    # status == "ok" made the PDF claim rainfall was missing while the chart
+    # showed it. Accept a payload when it has months and is not an explicit
+    # failure.
+    if not isinstance(rain, dict) or rain.get("status") in {"not_computed", "error", "failed"}:
         return {}
     rows = rain.get("series") or []
+    if not rows:
+        return {}
     total = sum(row.get("precip_mm") or 0 for row in rows)
     normal = sum(row.get("normal_mm") or 0 for row in rows)
     return {
@@ -256,17 +262,17 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(MUTED)
         canvas.drawString(18 * mm, 8 * mm,
-                          "GeoContextualize · an environmental reading, not a certification")
+                          "GeoContextualize · baseline evidence, not a certification")
         canvas.drawRightString(A4[0] - 18 * mm, 8 * mm, f"Page {doc.page}")
         canvas.restoreState()
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm,
                             topMargin=16 * mm, bottomMargin=18 * mm,
-                            title=f"Environmental reading · {display_label}", author="GeoContextualize")
+                            title=f"Baseline pack · {display_label}", author="GeoContextualize")
     story = [
-        Paragraph("GEOCONTEXTUALIZE / EVIDENCE READING", eyebrow),
-        Paragraph("Environmental reading", title),
+        Paragraph("GEOCONTEXTUALIZE / BASELINE PACK", eyebrow),
+        Paragraph("Baseline pack", title),
         Paragraph(f"{_e(display_label)} · {_e(window)}", small),
         Spacer(1, 4 * mm),
         Paragraph(_e(" ".join(prose))
