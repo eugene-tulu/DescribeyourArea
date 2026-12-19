@@ -1,0 +1,374 @@
+{
+  "schema": "geocontext.baseline-reading.v1",
+  "generated_at": "2026-12-19T09:10:00+00:00",
+  "site": {
+    "label": "Greater Mara, Kenya",
+    "window": {
+      "start": "2024-01-01",
+      "end": "2024-12-31"
+    },
+    "area_km2": 16700,
+    "boundary": {
+      "type": "Polygon",
+      "coordinates": [
+        [
+          [
+            34.85,
+            -1.75
+          ],
+          [
+            35.35,
+            -1.75
+          ],
+          [
+            35.35,
+            -1.25
+          ],
+          [
+            34.85,
+            -1.25
+          ],
+          [
+            34.85,
+            -1.75
+          ]
+        ]
+      ]
+    }
+  },
+  "summary": {
+    "analysis": {
+      "bbox_area_km2": 16700,
+      "datasets": [
+        "dem",
+        "landcover",
+        "landcover_history",
+        "ndvi",
+        "rainfall"
+      ],
+      "app_version": "2.4.0"
+    },
+    "admin": {
+      "country": "Kenya",
+      "admin1": "Narok",
+      "admin2": "Greater Mara"
+    },
+    "dem": {
+      "status": "ok",
+      "mean": 1495,
+      "min": 1210,
+      "max": 1980,
+      "terrain_type": "gently undulating",
+      "terrain": {
+        "slope_mean_deg": 3.1,
+        "slope_p95_deg": 8.4,
+        "aspect_dominant": "E",
+        "aspect_dominant_pct": 27,
+        "ruggedness_mean_m": 1.9,
+        "ruggedness_p95_m": 5.8
+      },
+      "resolution_m": 30,
+      "source": "Copernicus DEM GLO-30",
+      "window": {
+        "start": "2021-01-01",
+        "end": "2021-12-31"
+      }
+    },
+    "landcover": {
+      "status": "ok",
+      "classes": {
+        "Rangeland": 80.3,
+        "Trees": 12.1,
+        "Built Area": 4.0,
+        "Crops": 3.6
+      },
+      "dominant_class": "Rangeland",
+      "dominant_percentage": 80.3,
+      "year": 2023,
+      "resolution_m": 10,
+      "source": "Esri 10 m Land Cover"
+    },
+    "landcover_history": {
+      "status": "ok",
+      "source": "Esri 10 m annual series",
+      "resolution_m": 10,
+      "change": {
+        "status": "ok",
+        "from_year": 2017,
+        "to_year": 2023,
+        "changed_area_km2": 1020,
+        "changed_pct": 6.1,
+        "stable_pct": 93.9,
+        "total_area_km2": 16700,
+        "transitions": [
+          {
+            "from_label": "Rangeland",
+            "to_label": "Trees",
+            "area_km2": 490,
+            "changed_pct": 48
+          },
+          {
+            "from_label": "Rangeland",
+            "to_label": "Built Area",
+            "area_km2": 194,
+            "changed_pct": 19
+          }
+        ]
+      }
+    },
+    "ndvi": {
+      "status": "ok",
+      "mean": 0.37,
+      "scene_count": 23,
+      "resolution_m": 250,
+      "sensor": {
+        "label": "MODIS/Terra MOD13Q1"
+      },
+      "warning": "3 months flagged for cloud or composite gaps.",
+      "window": {
+        "start": "2024-01-01",
+        "end": "2024-12-31"
+      },
+      "source": "MODIS/Terra MOD13Q1"
+    },
+    "rainfall": {
+      "status": "ok",
+      "product": "chirps",
+      "source": "CHIRPS v2.0",
+      "resolution_km": 5.6,
+      "caveat": "Grid is coarser than the boundary.",
+      "window": {
+        "start": "2024-01-01",
+        "end": "2024-12-31"
+      },
+      "series": [
+        {
+          "month": "2024-01",
+          "precip_mm": 70.8,
+          "normal_mm": 82.9,
+          "anomaly_mm": -12.1,
+          "anomaly_pct": -14.6
+        },
+        {
+          "month": "2024-02",
+          "precip_mm": 80.2,
+          "normal_mm": 93.9,
+          "anomaly_mm": -13.7,
+          "anomaly_pct": -14.6
+        },
+        {
+          "month": "2024-03",
+          "precip_mm": 80.4,
+          "normal_mm": 94.2,
+          "anomaly_mm": -13.8,
+          "anomaly_pct": -14.6
+        },
+        {
+          "month": "2024-04",
+          "precip_mm": 71.5,
+          "normal_mm": 83.8,
+          "anomaly_mm": -12.3,
+          "anomaly_pct": -14.7
+        },
+        {
+          "month": "2024-05",
+          "precip_mm": 55.9,
+          "normal_mm": 65.4,
+          "anomaly_mm": -9.5,
+          "anomaly_pct": -14.5
+        },
+        {
+          "month": "2024-06",
+          "precip_mm": 46.2,
+          "normal_mm": 54.1,
+          "anomaly_mm": -7.9,
+          "anomaly_pct": -14.6
+        },
+        {
+          "month": "2024-07",
+          "precip_mm": 46.2,
+          "normal_mm": 54.1,
+          "anomaly_mm": -7.9,
+          "anomaly_pct": -14.6
+        },
+        {
+          "month": "2024-08",
+          "precip_mm": 46.2,
+          "normal_mm": 54.1,
+          "anomaly_mm": -7.9,
+          "anomaly_pct": -14.6
+        },
+        {
+          "month": "2024-09",
+          "precip_mm": 46.2,
+          "normal_mm": 54.1,
+          "anomaly_mm": -7.9,
+          "anomaly_pct": -14.6
+        },
+        {
+          "month": "2024-10",
+          "precip_mm": 46.2,
+          "normal_mm": 54.1,
+          "anomaly_mm": -7.9,
+          "anomaly_pct": -14.6
+        },
+        {
+          "month": "2024-11",
+          "precip_mm": 46.2,
+          "normal_mm": 54.1,
+          "anomaly_mm": -7.9,
+          "anomaly_pct": -14.6
+        },
+        {
+          "month": "2024-12",
+          "precip_mm": 55.0,
+          "normal_mm": 64.2,
+          "anomaly_mm": -9.2,
+          "anomaly_pct": -14.3
+        }
+      ]
+    },
+    "caveats": [
+      "Rainfall uses a 5.6 km grid that is coarser than this boundary.",
+      "Boundary includes land outside one management area."
+    ],
+    "vegetation_series": {
+      "status": "ok",
+      "source": "MODIS/Terra MOD13Q1",
+      "resolution_km": 0.25,
+      "series": [
+        {
+          "month": "2024-01",
+          "value": 0.337,
+          "normal": 0.348,
+          "anomaly": -0.011,
+          "anomaly_pct": -3.2
+        },
+        {
+          "month": "2024-02",
+          "value": 0.348,
+          "normal": 0.36,
+          "anomaly": -0.012,
+          "anomaly_pct": -3.3
+        },
+        {
+          "month": "2024-03",
+          "value": 0.365,
+          "normal": 0.377,
+          "anomaly": -0.012,
+          "anomaly_pct": -3.2
+        },
+        {
+          "month": "2024-04",
+          "value": 0.383,
+          "normal": 0.396,
+          "anomaly": -0.013,
+          "anomaly_pct": -3.3
+        },
+        {
+          "month": "2024-05",
+          "value": 0.397,
+          "normal": 0.41,
+          "anomaly": -0.013,
+          "anomaly_pct": -3.2
+        },
+        {
+          "month": "2024-06",
+          "value": 0.405,
+          "normal": 0.418,
+          "anomaly": -0.013,
+          "anomaly_pct": -3.1
+        },
+        {
+          "month": "2024-07",
+          "value": 0.403,
+          "normal": 0.416,
+          "anomaly": -0.013,
+          "anomaly_pct": -3.1
+        },
+        {
+          "month": "2024-08",
+          "value": 0.392,
+          "normal": 0.405,
+          "anomaly": -0.013,
+          "anomaly_pct": -3.2
+        },
+        {
+          "month": "2024-09",
+          "value": 0.375,
+          "normal": 0.387,
+          "anomaly": -0.012,
+          "anomaly_pct": -3.1
+        },
+        {
+          "month": "2024-10",
+          "value": 0.357,
+          "normal": 0.369,
+          "anomaly": -0.012,
+          "anomaly_pct": -3.3
+        },
+        {
+          "month": "2024-11",
+          "value": 0.343,
+          "normal": 0.354,
+          "anomaly": -0.011,
+          "anomaly_pct": -3.1
+        },
+        {
+          "month": "2024-12",
+          "value": 0.335,
+          "normal": 0.346,
+          "anomaly": -0.011,
+          "anomaly_pct": -3.2
+        }
+      ]
+    },
+    "confidence": {
+      "rows": [
+        {
+          "label": "Boundary",
+          "grade": "high",
+          "reasons": [
+            "Valid polygon with 5 vertices."
+          ]
+        },
+        {
+          "label": "Elevation",
+          "grade": "high",
+          "reasons": [
+            "Source returned a complete result for the selected window."
+          ]
+        },
+        {
+          "label": "Land cover",
+          "grade": "high",
+          "reasons": [
+            "Source returned a complete result for the selected window."
+          ]
+        },
+        {
+          "label": "Vegetation",
+          "grade": "medium",
+          "reasons": [
+            "3 months flagged for cloud or composite gaps."
+          ]
+        },
+        {
+          "label": "Rainfall",
+          "grade": "medium",
+          "reasons": [
+            "Grid is coarser than the boundary."
+          ]
+        }
+      ],
+      "verdict": "defensible_with_caveats",
+      "label": "Defensible with caveats"
+    }
+  },
+  "field_observations": {
+    "file_name": null,
+    "count": 0,
+    "observations": []
+  },
+  "limits": "Source-traced baseline evidence. Not a certification, compliance verdict, legal advice or field verification."
+}

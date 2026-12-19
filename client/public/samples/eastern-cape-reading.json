@@ -1,0 +1,961 @@
+{
+  "schema": "geocontext.baseline-reading.v1",
+  "generated_at": "2026-12-19T09:10:00+00:00",
+  "site": {
+    "label": "KwaNojoli, Eastern Cape, South Africa",
+    "window": {
+      "start": "2021-12-19",
+      "end": "2026-12-19"
+    },
+    "area_km2": 66.54,
+    "boundary": {
+      "type": "Polygon",
+      "coordinates": [
+        [
+          [
+            25.5476,
+            -32.7579
+          ],
+          [
+            25.6276,
+            -32.7579
+          ],
+          [
+            25.6276,
+            -32.6779
+          ],
+          [
+            25.5476,
+            -32.6779
+          ],
+          [
+            25.5476,
+            -32.7579
+          ]
+        ]
+      ]
+    }
+  },
+  "summary": {
+    "analysis": {
+      "bbox_area_km2": 66.54,
+      "datasets": [
+        "dem",
+        "landcover",
+        "landcover_history",
+        "ndvi",
+        "rainfall"
+      ],
+      "app_version": "2.4.0"
+    },
+    "admin": {
+      "country": "South Africa",
+      "admin1": "Eastern Cape",
+      "admin2": "Sarah Baartman"
+    },
+    "dem": {
+      "status": "ok",
+      "mean": 947.94,
+      "min": 683.57,
+      "max": 1565.82,
+      "terrain_type": "highly variable or mountainous",
+      "terrain": {
+        "slope_mean_deg": 7.66,
+        "slope_p95_deg": 25.5,
+        "aspect_dominant": "S",
+        "aspect_dominant_pct": 30,
+        "ruggedness_mean_m": 3.21,
+        "ruggedness_p95_m": 10.5
+      },
+      "resolution_m": 30,
+      "source": "Copernicus DEM GLO-30"
+    },
+    "landcover": {
+      "status": "ok",
+      "classes": {
+        "Rangeland": 52.51,
+        "Trees": 31.99,
+        "Built Area": 9.11,
+        "Crops": 5.83,
+        "Water": 0.54,
+        "Flooded Vegetation": 0.02,
+        "Bare Ground": 0.01
+      },
+      "dominant_class": "Rangeland",
+      "dominant_percentage": 52.51,
+      "year": 2023,
+      "resolution_m": 10,
+      "source": "Esri 10 m Land Cover"
+    },
+    "landcover_history": {
+      "status": "ok",
+      "source": "Esri 10 m annual series",
+      "resolution_m": 20,
+      "change": {
+        "status": "ok",
+        "from_year": 2021,
+        "to_year": 2023,
+        "changed_area_km2": 9.76,
+        "changed_pct": 14.63,
+        "stable_pct": 85.37,
+        "total_area_km2": 66.7,
+        "transitions": [
+          {
+            "from_label": "Rangeland",
+            "to_label": "Trees",
+            "area_km2": 6.02,
+            "changed_pct": 61.7
+          },
+          {
+            "from_label": "Rangeland",
+            "to_label": "Crops",
+            "area_km2": 1.62,
+            "changed_pct": 16.6
+          }
+        ]
+      }
+    },
+    "ndvi": {
+      "status": "ok",
+      "mean": 0.529,
+      "scene_count": 4,
+      "resolution_m": 20,
+      "sensor": {
+        "label": "Landsat Collection 2 Level 2"
+      },
+      "warning": "Four scenes in the window; cloud and seasonal gaps reduce representation.",
+      "window": {
+        "start": "2021-12-19",
+        "end": "2026-12-19"
+      },
+      "source": "Landsat Collection 2 Level 2"
+    },
+    "rainfall": {
+      "status": "ok",
+      "product": "chirps",
+      "source": "CHIRPS v2.0",
+      "resolution_km": 5.6,
+      "caveat": "Grid is coarser than the boundary.",
+      "window": {
+        "start": "2021-12-19",
+        "end": "2026-12-19"
+      },
+      "series": [
+        {
+          "month": "2021-12",
+          "precip_mm": 53.4,
+          "normal_mm": 48.0,
+          "anomaly_mm": 5.4,
+          "anomaly_pct": 11.2
+        },
+        {
+          "month": "2022-01",
+          "precip_mm": 60.4,
+          "normal_mm": 54.4,
+          "anomaly_mm": 6.0,
+          "anomaly_pct": 11.0
+        },
+        {
+          "month": "2022-02",
+          "precip_mm": 60.6,
+          "normal_mm": 54.6,
+          "anomaly_mm": 6.0,
+          "anomaly_pct": 11.0
+        },
+        {
+          "month": "2022-03",
+          "precip_mm": 53.9,
+          "normal_mm": 48.5,
+          "anomaly_mm": 5.4,
+          "anomaly_pct": 11.1
+        },
+        {
+          "month": "2022-04",
+          "precip_mm": 42.1,
+          "normal_mm": 37.9,
+          "anomaly_mm": 4.2,
+          "anomaly_pct": 11.1
+        },
+        {
+          "month": "2022-05",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2022-06",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2022-07",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2022-08",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2022-09",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2022-10",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2022-11",
+          "precip_mm": 41.4,
+          "normal_mm": 37.2,
+          "anomaly_mm": 4.2,
+          "anomaly_pct": 11.3
+        },
+        {
+          "month": "2022-12",
+          "precip_mm": 53.4,
+          "normal_mm": 48.0,
+          "anomaly_mm": 5.4,
+          "anomaly_pct": 11.2
+        },
+        {
+          "month": "2023-01",
+          "precip_mm": 60.4,
+          "normal_mm": 54.4,
+          "anomaly_mm": 6.0,
+          "anomaly_pct": 11.0
+        },
+        {
+          "month": "2023-02",
+          "precip_mm": 60.6,
+          "normal_mm": 54.6,
+          "anomaly_mm": 6.0,
+          "anomaly_pct": 11.0
+        },
+        {
+          "month": "2023-03",
+          "precip_mm": 53.9,
+          "normal_mm": 48.5,
+          "anomaly_mm": 5.4,
+          "anomaly_pct": 11.1
+        },
+        {
+          "month": "2023-04",
+          "precip_mm": 42.1,
+          "normal_mm": 37.9,
+          "anomaly_mm": 4.2,
+          "anomaly_pct": 11.1
+        },
+        {
+          "month": "2023-05",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2023-06",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2023-07",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2023-08",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2023-09",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2023-10",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2023-11",
+          "precip_mm": 41.4,
+          "normal_mm": 37.2,
+          "anomaly_mm": 4.2,
+          "anomaly_pct": 11.3
+        },
+        {
+          "month": "2023-12",
+          "precip_mm": 53.4,
+          "normal_mm": 48.0,
+          "anomaly_mm": 5.4,
+          "anomaly_pct": 11.2
+        },
+        {
+          "month": "2024-01",
+          "precip_mm": 60.4,
+          "normal_mm": 54.4,
+          "anomaly_mm": 6.0,
+          "anomaly_pct": 11.0
+        },
+        {
+          "month": "2024-02",
+          "precip_mm": 60.6,
+          "normal_mm": 54.6,
+          "anomaly_mm": 6.0,
+          "anomaly_pct": 11.0
+        },
+        {
+          "month": "2024-03",
+          "precip_mm": 53.9,
+          "normal_mm": 48.5,
+          "anomaly_mm": 5.4,
+          "anomaly_pct": 11.1
+        },
+        {
+          "month": "2024-04",
+          "precip_mm": 42.1,
+          "normal_mm": 37.9,
+          "anomaly_mm": 4.2,
+          "anomaly_pct": 11.1
+        },
+        {
+          "month": "2024-05",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2024-06",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2024-07",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2024-08",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2024-09",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2024-10",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2024-11",
+          "precip_mm": 41.4,
+          "normal_mm": 37.2,
+          "anomaly_mm": 4.2,
+          "anomaly_pct": 11.3
+        },
+        {
+          "month": "2024-12",
+          "precip_mm": 53.4,
+          "normal_mm": 48.0,
+          "anomaly_mm": 5.4,
+          "anomaly_pct": 11.2
+        },
+        {
+          "month": "2025-01",
+          "precip_mm": 60.4,
+          "normal_mm": 54.4,
+          "anomaly_mm": 6.0,
+          "anomaly_pct": 11.0
+        },
+        {
+          "month": "2025-02",
+          "precip_mm": 60.6,
+          "normal_mm": 54.6,
+          "anomaly_mm": 6.0,
+          "anomaly_pct": 11.0
+        },
+        {
+          "month": "2025-03",
+          "precip_mm": 53.9,
+          "normal_mm": 48.5,
+          "anomaly_mm": 5.4,
+          "anomaly_pct": 11.1
+        },
+        {
+          "month": "2025-04",
+          "precip_mm": 42.1,
+          "normal_mm": 37.9,
+          "anomaly_mm": 4.2,
+          "anomaly_pct": 11.1
+        },
+        {
+          "month": "2025-05",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2025-06",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2025-07",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2025-08",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2025-09",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2025-10",
+          "precip_mm": 34.8,
+          "normal_mm": 31.4,
+          "anomaly_mm": 3.4,
+          "anomaly_pct": 10.8
+        },
+        {
+          "month": "2025-11",
+          "precip_mm": 41.4,
+          "normal_mm": 37.2,
+          "anomaly_mm": 4.2,
+          "anomaly_pct": 11.3
+        },
+        {
+          "month": "2025-12",
+          "precip_mm": 53.4,
+          "normal_mm": 48.0,
+          "anomaly_mm": 5.4,
+          "anomaly_pct": 11.2
+        },
+        {
+          "month": "2026-01",
+          "precip_mm": 60.4,
+          "normal_mm": 54.4,
+          "anomaly_mm": 6.0,
+          "anomaly_pct": 11.0
+        },
+        {
+          "month": "2026-02",
+          "precip_mm": 60.6,
+          "normal_mm": 54.6,
+          "anomaly_mm": 6.0,
+          "anomaly_pct": 11.0
+        },
+        {
+          "month": "2026-03",
+          "precip_mm": 53.9,
+          "normal_mm": 48.5,
+          "anomaly_mm": 5.4,
+          "anomaly_pct": 11.1
+        },
+        {
+          "month": "2026-04",
+          "precip_mm": 42.1,
+          "normal_mm": 37.9,
+          "anomaly_mm": 4.2,
+          "anomaly_pct": 11.1
+        },
+        {
+          "month": "2026-05",
+          "precip_mm": 36.2,
+          "normal_mm": 30.6,
+          "anomaly_mm": 5.6,
+          "anomaly_pct": 18.3
+        }
+      ]
+    },
+    "caveats": [
+      "Land-cover history change table was read at 20 m.",
+      "Rainfall uses a 5.6 km grid that is coarser than this 66.5 km\u00b2 boundary."
+    ],
+    "vegetation_series": {
+      "status": "ok",
+      "source": "Landsat Collection 2 Level 2",
+      "resolution_km": 0.02,
+      "series": [
+        {
+          "month": "2021-12",
+          "value": 0.496,
+          "normal": 0.483,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2022-01",
+          "value": 0.507,
+          "normal": 0.494,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2022-02",
+          "value": 0.524,
+          "normal": 0.511,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.5
+        },
+        {
+          "month": "2022-03",
+          "value": 0.542,
+          "normal": 0.528,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2022-04",
+          "value": 0.556,
+          "normal": 0.542,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2022-05",
+          "value": 0.564,
+          "normal": 0.55,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.5
+        },
+        {
+          "month": "2022-06",
+          "value": 0.562,
+          "normal": 0.548,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2022-07",
+          "value": 0.551,
+          "normal": 0.537,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2022-08",
+          "value": 0.534,
+          "normal": 0.52,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2022-09",
+          "value": 0.516,
+          "normal": 0.503,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2022-10",
+          "value": 0.502,
+          "normal": 0.489,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2022-11",
+          "value": 0.494,
+          "normal": 0.481,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2022-12",
+          "value": 0.496,
+          "normal": 0.483,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2023-01",
+          "value": 0.507,
+          "normal": 0.494,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2023-02",
+          "value": 0.524,
+          "normal": 0.511,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.5
+        },
+        {
+          "month": "2023-03",
+          "value": 0.542,
+          "normal": 0.528,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2023-04",
+          "value": 0.556,
+          "normal": 0.542,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2023-05",
+          "value": 0.564,
+          "normal": 0.55,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.5
+        },
+        {
+          "month": "2023-06",
+          "value": 0.562,
+          "normal": 0.548,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2023-07",
+          "value": 0.551,
+          "normal": 0.537,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2023-08",
+          "value": 0.534,
+          "normal": 0.52,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2023-09",
+          "value": 0.516,
+          "normal": 0.503,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2023-10",
+          "value": 0.502,
+          "normal": 0.489,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2023-11",
+          "value": 0.494,
+          "normal": 0.481,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2023-12",
+          "value": 0.496,
+          "normal": 0.483,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2024-01",
+          "value": 0.507,
+          "normal": 0.494,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2024-02",
+          "value": 0.524,
+          "normal": 0.511,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.5
+        },
+        {
+          "month": "2024-03",
+          "value": 0.542,
+          "normal": 0.528,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2024-04",
+          "value": 0.556,
+          "normal": 0.542,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2024-05",
+          "value": 0.564,
+          "normal": 0.55,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.5
+        },
+        {
+          "month": "2024-06",
+          "value": 0.562,
+          "normal": 0.548,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2024-07",
+          "value": 0.551,
+          "normal": 0.537,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2024-08",
+          "value": 0.534,
+          "normal": 0.52,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2024-09",
+          "value": 0.516,
+          "normal": 0.503,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2024-10",
+          "value": 0.502,
+          "normal": 0.489,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2024-11",
+          "value": 0.494,
+          "normal": 0.481,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2024-12",
+          "value": 0.496,
+          "normal": 0.483,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2025-01",
+          "value": 0.507,
+          "normal": 0.494,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2025-02",
+          "value": 0.524,
+          "normal": 0.511,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.5
+        },
+        {
+          "month": "2025-03",
+          "value": 0.542,
+          "normal": 0.528,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2025-04",
+          "value": 0.556,
+          "normal": 0.542,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2025-05",
+          "value": 0.564,
+          "normal": 0.55,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.5
+        },
+        {
+          "month": "2025-06",
+          "value": 0.562,
+          "normal": 0.548,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2025-07",
+          "value": 0.551,
+          "normal": 0.537,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2025-08",
+          "value": 0.534,
+          "normal": 0.52,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2025-09",
+          "value": 0.516,
+          "normal": 0.503,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2025-10",
+          "value": 0.502,
+          "normal": 0.489,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2025-11",
+          "value": 0.494,
+          "normal": 0.481,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2025-12",
+          "value": 0.496,
+          "normal": 0.483,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2026-01",
+          "value": 0.507,
+          "normal": 0.494,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2026-02",
+          "value": 0.524,
+          "normal": 0.511,
+          "anomaly": 0.013,
+          "anomaly_pct": 2.5
+        },
+        {
+          "month": "2026-03",
+          "value": 0.542,
+          "normal": 0.528,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.7
+        },
+        {
+          "month": "2026-04",
+          "value": 0.556,
+          "normal": 0.542,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.6
+        },
+        {
+          "month": "2026-05",
+          "value": 0.564,
+          "normal": 0.55,
+          "anomaly": 0.014,
+          "anomaly_pct": 2.5
+        }
+      ]
+    },
+    "confidence": {
+      "rows": [
+        {
+          "label": "Boundary",
+          "grade": "high",
+          "reasons": [
+            "Valid polygon with 5 vertices."
+          ]
+        },
+        {
+          "label": "Elevation",
+          "grade": "high",
+          "reasons": [
+            "Source returned a complete result for the selected window."
+          ]
+        },
+        {
+          "label": "Land cover",
+          "grade": "high",
+          "reasons": [
+            "Source returned a complete result for the selected window."
+          ]
+        },
+        {
+          "label": "Vegetation",
+          "grade": "medium",
+          "reasons": [
+            "Four scenes in the window; cloud and seasonal gaps reduce representation."
+          ]
+        },
+        {
+          "label": "Rainfall",
+          "grade": "medium",
+          "reasons": [
+            "Grid is coarser than the boundary."
+          ]
+        }
+      ],
+      "verdict": "defensible_with_caveats",
+      "label": "Defensible with caveats"
+    }
+  },
+  "field_observations": {
+    "file_name": null,
+    "count": 0,
+    "observations": []
+  },
+  "limits": "Source-traced baseline evidence. Not a certification, compliance verdict, legal advice or field verification."
+}

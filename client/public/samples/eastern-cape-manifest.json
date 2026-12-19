@@ -1,0 +1,144 @@
+{
+  "schema": "geocontext.evidence-manifest.v1",
+  "generated_at": "2026-12-19T11:44:46+00:00",
+  "application_version": "2.4.0",
+  "datasets": [
+    "dem",
+    "landcover",
+    "landcover_history",
+    "ndvi",
+    "rainfall"
+  ],
+  "window": {
+    "start": "2021-12-19",
+    "end": "2026-12-19"
+  },
+  "boundary_sha256": "8fb4b6ff207fdde7e154b4ab280a1088ae7dd908491c68c95d6d4ae9f0f48a6c",
+  "summary_sha256": "9909ed6a2b3bff3fd22fe85ba837ce53ab2d341fb9a703974338d94df0b2631f",
+  "area": {
+    "label": "South Africa \u00b7 Eastern Cape \u00b7 Sarah Baartman",
+    "bbox_area_km2": 66.54,
+    "bbox": null,
+    "quality": null
+  },
+  "sources": {
+    "dem": {
+      "status": "ok",
+      "source": "Copernicus DEM GLO-30",
+      "doi": null,
+      "license": null,
+      "resolution_m": 30,
+      "resolution_km": null,
+      "window": null,
+      "warning": null,
+      "caveat": null
+    },
+    "landcover": {
+      "status": "ok",
+      "source": "Esri 10 m Land Cover",
+      "doi": null,
+      "license": null,
+      "resolution_m": 10,
+      "resolution_km": null,
+      "window": null,
+      "warning": null,
+      "caveat": null
+    },
+    "landcover_history": {
+      "status": "ok",
+      "source": "Esri 10 m annual series",
+      "doi": null,
+      "license": null,
+      "resolution_m": 20,
+      "resolution_km": null,
+      "window": null,
+      "warning": null,
+      "caveat": null
+    },
+    "ndvi": {
+      "status": "ok",
+      "source": "Landsat Collection 2 Level 2",
+      "doi": null,
+      "license": null,
+      "resolution_m": 20,
+      "resolution_km": null,
+      "window": {
+        "start": "2021-12-19",
+        "end": "2026-12-19"
+      },
+      "warning": "Four scenes in the window; cloud and seasonal gaps reduce representation.",
+      "caveat": null
+    },
+    "rainfall": {
+      "status": "ok",
+      "source": "CHIRPS v2.0",
+      "doi": null,
+      "license": null,
+      "resolution_m": null,
+      "resolution_km": 5.6,
+      "window": {
+        "start": "2021-12-19",
+        "end": "2026-12-19"
+      },
+      "warning": null,
+      "caveat": "Grid is coarser than the boundary."
+    },
+    "vegetation_series": {
+      "status": "ok",
+      "source": "Landsat Collection 2 Level 2",
+      "doi": null,
+      "license": null,
+      "resolution_m": null,
+      "resolution_km": 0.02,
+      "window": null,
+      "warning": null,
+      "caveat": null
+    }
+  },
+  "confidence": {
+    "rows": [
+      {
+        "label": "Boundary",
+        "grade": "high",
+        "reasons": [
+          "Valid polygon with 5 vertices."
+        ]
+      },
+      {
+        "label": "Elevation",
+        "grade": "high",
+        "reasons": [
+          "Source returned a complete result for the selected window."
+        ]
+      },
+      {
+        "label": "Land cover",
+        "grade": "high",
+        "reasons": [
+          "Source returned a complete result for the selected window."
+        ]
+      },
+      {
+        "label": "Vegetation",
+        "grade": "medium",
+        "reasons": [
+          "Four scenes in the window; cloud and seasonal gaps reduce representation."
+        ]
+      },
+      {
+        "label": "Rainfall",
+        "grade": "medium",
+        "reasons": [
+          "Grid is coarser than the boundary."
+        ]
+      }
+    ],
+    "verdict": "defensible_with_caveats",
+    "label": "Defensible with caveats"
+  },
+  "cache_key": "ea48386a5dfcb2cafe9310d3542f7ef6",
+  "field_observations": {
+    "count": 0,
+    "file_name": null
+  }
+}

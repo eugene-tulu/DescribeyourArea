@@ -1,0 +1,371 @@
+{
+  "schema": "geocontext.baseline-reading.v1",
+  "generated_at": "2026-12-19T09:10:00+00:00",
+  "site": {
+    "label": "Xingu Basin, Par\u00e1, Brazil",
+    "window": {
+      "start": "2024-01-01",
+      "end": "2024-12-31"
+    },
+    "area_km2": 12400,
+    "boundary": {
+      "type": "Polygon",
+      "coordinates": [
+        [
+          [
+            -54.2,
+            -12.8
+          ],
+          [
+            -52.4,
+            -12.8
+          ],
+          [
+            -52.4,
+            -10.9
+          ],
+          [
+            -54.2,
+            -10.9
+          ],
+          [
+            -54.2,
+            -12.8
+          ]
+        ]
+      ]
+    }
+  },
+  "summary": {
+    "analysis": {
+      "bbox_area_km2": 12400,
+      "datasets": [
+        "dem",
+        "landcover",
+        "landcover_history",
+        "ndvi",
+        "rainfall"
+      ],
+      "app_version": "2.4.0"
+    },
+    "admin": {
+      "country": "Brazil",
+      "admin1": "Par\u00e1",
+      "admin2": "Xingu Basin"
+    },
+    "dem": {
+      "status": "ok",
+      "mean": 215,
+      "min": 120,
+      "max": 430,
+      "terrain_type": "lowland plain",
+      "terrain": {
+        "slope_mean_deg": 2.4,
+        "slope_p95_deg": 6.8,
+        "aspect_dominant": "E",
+        "aspect_dominant_pct": 24,
+        "ruggedness_mean_m": 1.4,
+        "ruggedness_p95_m": 4.1
+      },
+      "resolution_m": 30,
+      "source": "Copernicus DEM GLO-30"
+    },
+    "landcover": {
+      "status": "ok",
+      "classes": {
+        "Trees": 78.4,
+        "Rangeland": 12.2,
+        "Crops": 6.1,
+        "Water": 2.1,
+        "Flooded Vegetation": 1.2
+      },
+      "dominant_class": "Trees",
+      "dominant_percentage": 78.4,
+      "year": 2023,
+      "resolution_m": 10,
+      "source": "Esri 10 m Land Cover"
+    },
+    "landcover_history": {
+      "status": "ok",
+      "source": "Esri 10 m annual series",
+      "resolution_m": 10,
+      "change": {
+        "status": "ok",
+        "from_year": 2017,
+        "to_year": 2023,
+        "changed_area_km2": 595,
+        "changed_pct": 4.8,
+        "stable_pct": 95.2,
+        "total_area_km2": 12400,
+        "transitions": [
+          {
+            "from_label": "Trees",
+            "to_label": "Rangeland",
+            "area_km2": 321,
+            "changed_pct": 54
+          },
+          {
+            "from_label": "Trees",
+            "to_label": "Crops",
+            "area_km2": 167,
+            "changed_pct": 28
+          }
+        ]
+      }
+    },
+    "ndvi": {
+      "status": "ok",
+      "mean": 0.82,
+      "scene_count": 20,
+      "resolution_m": 250,
+      "sensor": {
+        "label": "MODIS/Terra MOD13Q1"
+      },
+      "warning": "2 months flagged for cloud or composite gaps.",
+      "window": {
+        "start": "2024-01-01",
+        "end": "2024-12-31"
+      },
+      "source": "MODIS/Terra MOD13Q1"
+    },
+    "rainfall": {
+      "status": "ok",
+      "product": "chirps",
+      "source": "CHIRPS v2.0",
+      "resolution_km": 5.6,
+      "caveat": "Grid smooths the basin edge.",
+      "window": {
+        "start": "2024-01-01",
+        "end": "2024-12-31"
+      },
+      "series": [
+        {
+          "month": "2024-01",
+          "precip_mm": 188.8,
+          "normal_mm": 205.6,
+          "anomaly_mm": -16.8,
+          "anomaly_pct": -8.2
+        },
+        {
+          "month": "2024-02",
+          "precip_mm": 213.7,
+          "normal_mm": 232.8,
+          "anomaly_mm": -19.1,
+          "anomaly_pct": -8.2
+        },
+        {
+          "month": "2024-03",
+          "precip_mm": 214.5,
+          "normal_mm": 233.5,
+          "anomaly_mm": -19.0,
+          "anomaly_pct": -8.1
+        },
+        {
+          "month": "2024-04",
+          "precip_mm": 190.7,
+          "normal_mm": 207.7,
+          "anomaly_mm": -17.0,
+          "anomaly_pct": -8.2
+        },
+        {
+          "month": "2024-05",
+          "precip_mm": 148.9,
+          "normal_mm": 162.1,
+          "anomaly_mm": -13.2,
+          "anomaly_pct": -8.1
+        },
+        {
+          "month": "2024-06",
+          "precip_mm": 123.2,
+          "normal_mm": 134.2,
+          "anomaly_mm": -11.0,
+          "anomaly_pct": -8.2
+        },
+        {
+          "month": "2024-07",
+          "precip_mm": 123.2,
+          "normal_mm": 134.2,
+          "anomaly_mm": -11.0,
+          "anomaly_pct": -8.2
+        },
+        {
+          "month": "2024-08",
+          "precip_mm": 123.2,
+          "normal_mm": 134.2,
+          "anomaly_mm": -11.0,
+          "anomaly_pct": -8.2
+        },
+        {
+          "month": "2024-09",
+          "precip_mm": 123.2,
+          "normal_mm": 134.2,
+          "anomaly_mm": -11.0,
+          "anomaly_pct": -8.2
+        },
+        {
+          "month": "2024-10",
+          "precip_mm": 123.2,
+          "normal_mm": 134.2,
+          "anomaly_mm": -11.0,
+          "anomaly_pct": -8.2
+        },
+        {
+          "month": "2024-11",
+          "precip_mm": 123.2,
+          "normal_mm": 134.2,
+          "anomaly_mm": -11.0,
+          "anomaly_pct": -8.2
+        },
+        {
+          "month": "2024-12",
+          "precip_mm": 146.2,
+          "normal_mm": 159.1,
+          "anomaly_mm": -12.9,
+          "anomaly_pct": -8.1
+        }
+      ]
+    },
+    "caveats": [
+      "Rainfall uses a 5.6 km grid that smooths the basin edge.",
+      "Two vegetation months are flagged for cloud or composite gaps."
+    ],
+    "vegetation_series": {
+      "status": "ok",
+      "source": "MODIS/Terra MOD13Q1",
+      "resolution_km": 0.25,
+      "series": [
+        {
+          "month": "2024-01",
+          "value": 0.787,
+          "normal": 0.776,
+          "anomaly": 0.011,
+          "anomaly_pct": 1.4
+        },
+        {
+          "month": "2024-02",
+          "value": 0.798,
+          "normal": 0.787,
+          "anomaly": 0.011,
+          "anomaly_pct": 1.4
+        },
+        {
+          "month": "2024-03",
+          "value": 0.815,
+          "normal": 0.804,
+          "anomaly": 0.011,
+          "anomaly_pct": 1.4
+        },
+        {
+          "month": "2024-04",
+          "value": 0.833,
+          "normal": 0.821,
+          "anomaly": 0.012,
+          "anomaly_pct": 1.5
+        },
+        {
+          "month": "2024-05",
+          "value": 0.847,
+          "normal": 0.835,
+          "anomaly": 0.012,
+          "anomaly_pct": 1.4
+        },
+        {
+          "month": "2024-06",
+          "value": 0.855,
+          "normal": 0.843,
+          "anomaly": 0.012,
+          "anomaly_pct": 1.4
+        },
+        {
+          "month": "2024-07",
+          "value": 0.853,
+          "normal": 0.841,
+          "anomaly": 0.012,
+          "anomaly_pct": 1.4
+        },
+        {
+          "month": "2024-08",
+          "value": 0.842,
+          "normal": 0.83,
+          "anomaly": 0.012,
+          "anomaly_pct": 1.4
+        },
+        {
+          "month": "2024-09",
+          "value": 0.825,
+          "normal": 0.814,
+          "anomaly": 0.011,
+          "anomaly_pct": 1.4
+        },
+        {
+          "month": "2024-10",
+          "value": 0.807,
+          "normal": 0.796,
+          "anomaly": 0.011,
+          "anomaly_pct": 1.4
+        },
+        {
+          "month": "2024-11",
+          "value": 0.793,
+          "normal": 0.782,
+          "anomaly": 0.011,
+          "anomaly_pct": 1.4
+        },
+        {
+          "month": "2024-12",
+          "value": 0.785,
+          "normal": 0.774,
+          "anomaly": 0.011,
+          "anomaly_pct": 1.4
+        }
+      ]
+    },
+    "confidence": {
+      "rows": [
+        {
+          "label": "Boundary",
+          "grade": "high",
+          "reasons": [
+            "Valid polygon with 5 vertices."
+          ]
+        },
+        {
+          "label": "Elevation",
+          "grade": "high",
+          "reasons": [
+            "Source returned a complete result for the selected window."
+          ]
+        },
+        {
+          "label": "Land cover",
+          "grade": "high",
+          "reasons": [
+            "Source returned a complete result for the selected window."
+          ]
+        },
+        {
+          "label": "Vegetation",
+          "grade": "medium",
+          "reasons": [
+            "2 months flagged for cloud or composite gaps."
+          ]
+        },
+        {
+          "label": "Rainfall",
+          "grade": "medium",
+          "reasons": [
+            "Grid smooths the basin edge."
+          ]
+        }
+      ],
+      "verdict": "defensible_with_caveats",
+      "label": "Defensible with caveats"
+    }
+  },
+  "field_observations": {
+    "file_name": null,
+    "count": 0,
+    "observations": []
+  },
+  "limits": "Source-traced baseline evidence. Not a certification, compliance verdict, legal advice or field verification."
+}

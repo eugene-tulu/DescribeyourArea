@@ -1,0 +1,147 @@
+{
+  "schema": "geocontext.evidence-manifest.v1",
+  "generated_at": "2026-12-19T11:44:46+00:00",
+  "application_version": "2.4.0",
+  "datasets": [
+    "dem",
+    "landcover",
+    "landcover_history",
+    "ndvi",
+    "rainfall"
+  ],
+  "window": {
+    "start": "2024-01-01",
+    "end": "2024-12-31"
+  },
+  "boundary_sha256": "befd5d77d4887507b11b2d8eb29dbcd6ed16400d980b1cf1088fd8c229a5aa90",
+  "summary_sha256": "d6958f08248e51828c676c288ec81a485d54ac10e5cbbe1004988a92b5fdb049",
+  "area": {
+    "label": "Kenya \u00b7 Narok \u00b7 Greater Mara",
+    "bbox_area_km2": 16700,
+    "bbox": null,
+    "quality": null
+  },
+  "sources": {
+    "dem": {
+      "status": "ok",
+      "source": "Copernicus DEM GLO-30",
+      "doi": null,
+      "license": null,
+      "resolution_m": 30,
+      "resolution_km": null,
+      "window": {
+        "start": "2021-01-01",
+        "end": "2021-12-31"
+      },
+      "warning": null,
+      "caveat": null
+    },
+    "landcover": {
+      "status": "ok",
+      "source": "Esri 10 m Land Cover",
+      "doi": null,
+      "license": null,
+      "resolution_m": 10,
+      "resolution_km": null,
+      "window": null,
+      "warning": null,
+      "caveat": null
+    },
+    "landcover_history": {
+      "status": "ok",
+      "source": "Esri 10 m annual series",
+      "doi": null,
+      "license": null,
+      "resolution_m": 10,
+      "resolution_km": null,
+      "window": null,
+      "warning": null,
+      "caveat": null
+    },
+    "ndvi": {
+      "status": "ok",
+      "source": "MODIS/Terra MOD13Q1",
+      "doi": null,
+      "license": null,
+      "resolution_m": 250,
+      "resolution_km": null,
+      "window": {
+        "start": "2024-01-01",
+        "end": "2024-12-31"
+      },
+      "warning": "3 months flagged for cloud or composite gaps.",
+      "caveat": null
+    },
+    "rainfall": {
+      "status": "ok",
+      "source": "CHIRPS v2.0",
+      "doi": null,
+      "license": null,
+      "resolution_m": null,
+      "resolution_km": 5.6,
+      "window": {
+        "start": "2024-01-01",
+        "end": "2024-12-31"
+      },
+      "warning": null,
+      "caveat": "Grid is coarser than the boundary."
+    },
+    "vegetation_series": {
+      "status": "ok",
+      "source": "MODIS/Terra MOD13Q1",
+      "doi": null,
+      "license": null,
+      "resolution_m": null,
+      "resolution_km": 0.25,
+      "window": null,
+      "warning": null,
+      "caveat": null
+    }
+  },
+  "confidence": {
+    "rows": [
+      {
+        "label": "Boundary",
+        "grade": "high",
+        "reasons": [
+          "Valid polygon with 5 vertices."
+        ]
+      },
+      {
+        "label": "Elevation",
+        "grade": "high",
+        "reasons": [
+          "Source returned a complete result for the selected window."
+        ]
+      },
+      {
+        "label": "Land cover",
+        "grade": "high",
+        "reasons": [
+          "Source returned a complete result for the selected window."
+        ]
+      },
+      {
+        "label": "Vegetation",
+        "grade": "medium",
+        "reasons": [
+          "3 months flagged for cloud or composite gaps."
+        ]
+      },
+      {
+        "label": "Rainfall",
+        "grade": "medium",
+        "reasons": [
+          "Grid is coarser than the boundary."
+        ]
+      }
+    ],
+    "verdict": "defensible_with_caveats",
+    "label": "Defensible with caveats"
+  },
+  "cache_key": "8858063d7179278b2bb12f2dd97cdc2f",
+  "field_observations": {
+    "count": 0,
+    "file_name": null
+  }
+}
