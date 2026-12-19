@@ -1,244 +1,478 @@
+'use client';
+
+import { useState } from 'react';
 import Link from 'next/link';
-import { Check, Clock, FileText, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, Check, Minus } from 'lucide-react';
 import { SiteHeader } from '@/components/SiteHeader';
-import { Button } from '@/components/ui/button';
+import { SiteFooter } from '@/components/SiteFooter';
 
-const plans = [
+const PACK_INCLUDES = [
+  'One boundary and one time window, confirmed before work starts',
+  'Elevation & terrain, land cover, land-cover history, vegetation and rainfall',
+  'Field-data enrichment: CSV, GeoJSON, Kobo/ODK/Survey123 exports, ArcGIS/EarthRanger',
+  'Reviewer-ready PDF dossier, CSV, JSON and evidence manifest',
+  'Shareable reviewer link through the Evidence Room',
+  'One revision round after the first read',
+];
+
+const ROOM_PLANS = [
   {
+    id: 'starter' as const,
     name: 'Starter',
-    price: '$500 / month',
-    note: 'One site that has to hold up in the room',
-    features: ['Up to 10 sites, watched monthly', 'Change digests by email — including the all-clear', 'Evidence PDF, JSON, CSV and manifest', 'Field data enriched (Survey123, Kobo, ODK exports)', '1 workspace seat'],
+    monthly: 500,
+    annual: 5000,
+    line: 'For the site you have to keep answering for.',
+    limits: '10 active sites · 1 seat',
+    features: [
+      'Everything in the Baseline Pack workflow',
+      'Monthly re-reads with a what-changed digest',
+      'Reviewer links, versions and notes',
+      'Review queue and change checks',
+      'Field-data enrichment and exports',
+      '14-day trial · card billing',
+    ],
+    cta: 'Start Starter',
+    href: '/workspace?plan=starter',
   },
   {
+    id: 'professional' as const,
     name: 'Professional',
-    price: '$1,500 / month',
-    note: 'Portfolios that get compared, site by site',
-    features: ['Up to 100 sites, watched monthly', 'Portfolios, comments and versions', 'Benchmarks and confidence grades', 'API access and partner evidence jobs', '5 seats'],
-    featured: true,
-  },
-  {
-    name: 'Enterprise',
-    price: 'Custom',
-    note: 'Regulated or multi-entity organisations',
-    features: ['Unlimited sites and seats', 'Role-based access (owner, admin, analyst, viewer)', 'Audit trail and evidence retention', 'Approved data integrations', 'Onboarding and priority support'],
+    monthly: 1500,
+    annual: 15000,
+    line: 'For the pipeline, not the one site.',
+    limits: '100 active sites · 5 seats',
+    features: [
+      'Everything in Starter',
+      'Portfolio grouping across sites and clients',
+      'API access and partner evidence jobs',
+      'Team roles: admin, analyst and viewer',
+      'Priority onboarding for your first portfolio',
+      '14-day trial · card billing',
+    ],
+    cta: 'Start Professional',
+    href: '/workspace?plan=professional',
   },
 ];
 
-const included = [
-  ['Field data, enriched', 'Upload Survey123, Kobo, ODK or CSV points and attach elevation, land cover, NDVI and rainfall to each.'],
-  ['A version you can point at', 'Every project carries a version, an owner, a window and a manifest, so a reviewer can follow the number back.'],
-  ['Watches that do the re-reading', 'A site you are watching is re-read on schedule and the change digest arrives without anyone logging in.'],
-  ['Exports that survive the meeting', 'PDF for the file, JSON and CSV for the model, manifest for the audit trail.'],
+const COMPARE = [
+  ['Active sites', '10', '100', 'Unlimited'],
+  ['Seats', '1', '5', 'Unlimited'],
+  ['Re-reads and change digest', 'Monthly', 'Monthly', 'Custom cadence'],
+  ['Reviewer links', 'Included', 'Included', 'Included'],
+  ['Versions, notes and review queue', 'Included', 'Included', 'Included'],
+  ['Field-data enrichment and exports', 'Included', 'Included', 'Included'],
+  ['Portfolio grouping', 'Included', 'Included', 'Included'],
+  ['API access and partner evidence jobs', '—', 'Included', 'Included'],
+  ['Team roles', 'Owner only', 'Admin · Analyst · Viewer', 'Admin · Analyst · Viewer'],
+  ['Trial', '14 days', '14 days', 'Scoped'],
+  ['Billing', 'Monthly or annual', 'Monthly or annual', 'Annual invoicing, custom terms'],
 ];
+
+const FAQS = [
+  {
+    q: 'Can I read an area before I pay?',
+    a: 'Yes. Reading one area is free. You order the Baseline Pack only when the boundary and window are right. The pack is fixed-scope and paid before delivery.',
+  },
+  {
+    q: 'Is the Baseline Pack a subscription?',
+    a: 'No. It is a one-time $2,500 per site. The Evidence Room is optional, for when you need to keep the pack answerable after acceptance.',
+  },
+  {
+    q: 'What counts as a site?',
+    a: 'One boundary and one time window. A multipolygon upload can be treated as one project or split into separate sites. The site limit applies to active sites in the Evidence Room.',
+  },
+  {
+    q: 'What is the paid pilot?',
+    a: 'The Baseline Pack. One boundary, one window, all five sources, field data, PDF/JSON/CSV/manifest, reviewer link and one revision round — no annual commitment.',
+  },
+  {
+    q: 'What happens after the baseline pack is accepted?',
+    a: 'The reviewer asks follow-ups and the next period arrives. The Evidence Room keeps the same baseline with versions, notes, reviewer links and a change digest so you answer from the file, not a rebuild.',
+  },
+  {
+    q: 'Do you replace a verifier, consultant or field team?',
+    a: 'No. VVBs, consultants and field teams verify and interpret. We make the evidence file they read faster to check and harder to misread.',
+  },
+  {
+    q: 'Is this a certification or compliance verdict?',
+    a: 'No. It is source-traced baseline and change evidence, not legal advice, a certification, a compliance verdict or independent assurance.',
+  },
+  {
+    q: 'How does annual billing work?',
+    a: 'Annual is ten times the monthly price: two months free. Starter is $5,000/year; Professional is $15,000/year. No hidden percentage.',
+  },
+  {
+    q: 'Do you have SSO/SAML?',
+    a: 'Not yet. Today you have role-based access, HttpOnly sessions, versioned sites, exports and a manifest. We will list SSO on this page when it ships — not before.',
+  },
+];
+
+function EnterpriseForm() {
+  const [email, setEmail] = useState('');
+  const [company, setCompany] = useState('');
+  const [message, setMessage] = useState('');
+  const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setState('sending');
+    setError(null);
+    const base = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
+    try {
+      const response = await fetch(`${base}/v1/leads`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          company: company || undefined,
+          role: 'Enterprise enquiry',
+          use_case: (message || 'Enterprise enquiry — sites, seats and terms').slice(0, 500),
+          source: 'pricing_enterprise',
+        }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.detail || 'Could not send that. Try again.');
+      setState('done');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not send that. Try again.');
+      setState('error');
+    }
+  }
+
+  if (state === 'done') {
+    return (
+      <div className="rounded-2xl border border-signal/30 bg-signal/[0.05] p-5">
+        <p className="label text-signal">Received</p>
+        <p className="mt-2 text-[0.9375rem] leading-relaxed text-ink-2">
+          Thank you. We will reply to {email} with scope, terms and a time to walk through your
+          portfolio.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="rounded-2xl border border-rule bg-surface p-5">
+      <p className="label">Enterprise enquiry</p>
+      <p className="mt-2 text-[0.875rem] leading-relaxed text-ink-2">
+        For lenders, platforms and multi-country portfolios: unlimited sites and seats, annual
+        invoicing and custom terms. Tell us the shape of it and we will reply.
+      </p>
+      <div className="mt-4 grid gap-2 sm:grid-cols-2">
+        <input
+          type="email"
+          required
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          placeholder="Work email"
+          aria-label="Work email"
+          className="h-10 rounded-lg border border-rule bg-void px-3 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-signal"
+        />
+        <input
+          type="text"
+          value={company}
+          onChange={(event) => setCompany(event.target.value)}
+          placeholder="Organisation"
+          aria-label="Organisation"
+          className="h-10 rounded-lg border border-rule bg-void px-3 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-signal"
+        />
+        <input
+          type="text"
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          placeholder="Sites, seats, regions or deadline"
+          aria-label="Portfolio shape"
+          className="h-10 rounded-lg border border-rule bg-void px-3 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-signal sm:col-span-2"
+        />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={state === 'sending'} className="btn btn-primary h-10 px-4 text-[0.8125rem] font-semibold">
+          {state === 'sending' ? 'Sending…' : 'Request a scoping reply'}
+        </button>
+        <span className="text-[0.75rem] text-ink-3">No newsletter. We use this to reply once.</span>
+      </div>
+      {error && <p className="mt-2 text-[0.75rem] text-bare">{error}</p>}
+    </form>
+  );
+}
 
 export default function PricingPage() {
+  const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
+  const [enterpriseOpen, setEnterpriseOpen] = useState(false);
+
   return (
-    <div className="theme-dossier min-h-screen bg-void text-ink">
+    <div className="min-h-screen bg-void text-ink">
       <SiteHeader />
-
-      <main className="mx-auto max-w-[1250px] px-5 py-12 sm:px-8">
-        <p className="label text-signal">Pricing</p>
-        <h1 className="display display-lg mt-2 max-w-[18ch]">Evidence, not a map subscription.</h1>
-        <p className="mt-4 max-w-[65ch] text-[1.0625rem] leading-relaxed text-ink-2">
-          You are not paying for seats, storage or satellite pixels. You are paying for the
-          meeting not to go wrong: a baseline a reviewer can trace to its source, re-read
-          every month without anyone remembering, and delivered in a working day.
-          Reading one area stays free — that is the demonstration, not the product.
-        </p>
-
-        <div className="mt-8 grid gap-3 rounded-xl border border-signal/30 bg-signal/[0.06] p-4 sm:grid-cols-3 sm:p-5">
-          <p className="flex items-start gap-2.5 text-sm leading-relaxed text-ink-2">
-            <Clock aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
-            <span><span className="font-semibold text-ink">Start with the pack, not the subscription.</span> One site, in one working day. Fixed scope; if it isn’t usable for your reviewer, we remedy it or refund per agreement.</span>
-          </p>
-          <p className="flex items-start gap-2.5 text-sm leading-relaxed text-ink-2">
-            <FileText aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
-            <span><span className="font-semibold text-ink">The pack is the deliverable.</span> PDF, JSON, CSV and a manifest — not a login to another dashboard.</span>
-          </p>
-          <p className="flex items-start gap-2.5 text-sm leading-relaxed text-ink-2">
-            <ShieldCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
-            <span><span className="font-semibold text-ink">A failed read is not a charge.</span> If a source cannot be read for your boundary, you get the reason and the remedy.</span>
-          </p>
-        </div>
-
-        <div className="mt-10 grid gap-4 lg:grid-cols-3">
-          {plans.map((plan) => (
-            <section key={plan.name} className={`rounded-2xl border p-6 ${plan.featured ? 'border-signal bg-signal/[0.06]' : 'border-rule bg-surface'}`}>
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-lg font-semibold">{plan.name}</h2>
-                {plan.featured && <span className="rounded-full bg-signal/15 px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] text-signal">Most common</span>}
-              </div>
-              <p className="fig mt-3 text-2xl text-ink">{plan.price}</p>
-              <p className="mt-1 text-[0.8125rem] text-ink-3">{plan.note}</p>
-              <ul className="mt-5 space-y-2 text-[0.875rem] text-ink-2">
-                {plan.features.map((feature) => (
-                  <li key={feature} className="flex gap-2">
-                    <Check aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-signal" />
-                    {feature}
-                  </li>
-                ))}
-              </ul>
-              <Button asChild variant={plan.featured ? 'default' : 'outline'} className="mt-6 w-full">
-                <Link href={plan.name === 'Enterprise' ? '/workspace' : `/workspace?plan=${plan.name.toLowerCase()}`}>
-                  {plan.name === 'Enterprise' ? 'Create a workspace' : 'Start a paid pilot'}
-                </Link>
-              </Button>
-            </section>
-          ))}
-        </div>
-
-        <section className="mt-12 rounded-2xl border border-signal/30 bg-signal/[0.06] p-5 sm:p-6">
-          <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
-            <div>
-              <p className="label text-signal">Field data is part of the baseline</p>
-              <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
-                Bring observations. Leave with evidence.
-              </h2>
-              <p className="mt-3 max-w-[62ch] text-sm leading-relaxed text-ink-2">
-                Upload Survey123, Kobo, ODK, CSV/GeoJSON/XLSX — or connect ArcGIS/EarthRanger.
-                Each point is joined to this area&apos;s elevation, land cover, NDVI and rainfall,
-                with flags for gaps. This is the same evidence used in the pack, not a separate table.
+      <main className="relative z-10">
+        <section className="border-b border-rule">
+          <div className="mx-auto max-w-[1360px] px-5 pb-12 pt-12 sm:px-8 sm:pb-16 sm:pt-16">
+            <p className="label text-signal">Pricing</p>
+            <div className="mt-6 grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
+              <h1 className="display display-lg max-w-[12ch] text-ink">
+                Start with the pack. <span className="mark">Keep the room.</span>
+              </h1>
+              <p className="lede lg:pb-2">
+                One fixed price for the file you need before the meeting. One simple room for the
+                questions that come after. No hidden tiers and no invented features.
               </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <span className="rounded-full border border-rule bg-void/50 px-2.5 py-1 text-[0.6875rem] text-ink-2">Survey123 / ArcGIS</span>
-                <span className="rounded-full border border-rule bg-void/50 px-2.5 py-1 text-[0.6875rem] text-ink-2">KoboToolbox</span>
-                <span className="rounded-full border border-rule bg-void/50 px-2.5 py-1 text-[0.6875rem] text-ink-2">EarthRanger</span>
-                <span className="rounded-full border border-rule bg-void/50 px-2.5 py-1 text-[0.6875rem] text-ink-2">CSV / GeoJSON / XLSX</span>
-              </div>
             </div>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <div className="rounded-xl border border-rule bg-void/50 p-3">
-                <p className="text-[0.625rem] uppercase tracking-[0.12em] text-ink-3">In</p>
-                <p className="mt-1 text-[0.8125rem] font-medium text-ink">Observations</p>
-                <p className="mt-1 text-[0.6875rem] leading-relaxed text-ink-3">Points, GPS, date, type, notes, observer.</p>
+          </div>
+        </section>
+
+        {/* Baseline Pack */}
+        <section className="border-b border-rule bg-surface">
+          <div className="mx-auto max-w-[1360px] px-5 py-14 sm:px-8 sm:py-20">
+            <div className="grid gap-8 lg:grid-cols-[0.95fr_1.05fr] lg:gap-16">
+              <div>
+                <p className="label">The paid pilot · one-time</p>
+                <div className="mt-4 flex flex-wrap items-end gap-x-4 gap-y-2">
+                  <h2 className="display display-md text-ink">Baseline Pack</h2>
+                  <p className="fig pb-1 text-[1.3rem] text-ink">
+                    $2,500 <span className="font-sans text-[0.8125rem] text-ink-3">/ site</span>
+                  </p>
+                </div>
+                <p className="lede mt-4">
+                  The whole point of the product in one file: what is here, what changed, how
+                  confident we are and what is missing. Read the area first; order the pack when the
+                  boundary and window are right.
+                </p>
+                <div className="mt-7 flex flex-wrap gap-3">
+                  <Link href="/app" className="btn btn-primary h-11 px-5 text-sm font-semibold">
+                    Read your boundary
+                    <ArrowUpRight className="h-4 w-4" />
+                  </Link>
+                  <Link href="/sample" className="btn btn-ghost h-11 px-5 text-sm font-semibold">
+                    See a sample pack
+                  </Link>
+                </div>
+                <p className="mt-4 text-[0.8125rem] leading-relaxed text-ink-3">
+                  One boundary, one window. One revision round included. The paid pilot is the pack —
+                  no annual commitment and no “free pilot” runaround.
+                </p>
               </div>
-              <div className="rounded-xl border border-rule bg-void/50 p-3">
-                <p className="text-[0.625rem] uppercase tracking-[0.12em] text-ink-3">Enriched</p>
-                <p className="mt-1 text-[0.8125rem] font-medium text-ink">Evidence</p>
-                <p className="mt-1 text-[0.6875rem] leading-relaxed text-ink-3">Elevation, land cover, NDVI, rainfall, flags.</p>
-              </div>
-              <div className="rounded-xl border border-rule bg-void/50 p-3">
-                <p className="text-[0.625rem] uppercase tracking-[0.12em] text-ink-3">Out</p>
-                <p className="mt-1 text-[0.8125rem] font-medium text-ink">Pack</p>
-                <p className="mt-1 text-[0.6875rem] leading-relaxed text-ink-3">Map, table, CSV/GeoJSON, manifest.</p>
+
+              <div className="rounded-2xl border border-rule bg-void p-6 sm:p-7">
+                <p className="label">In every pack</p>
+                <ul className="mt-4 space-y-0">
+                  {PACK_INCLUDES.map((line) => (
+                    <li key={line} className="flex items-start gap-3 border-t border-rule py-3.5 text-[0.875rem] leading-relaxed text-ink-2">
+                      <Check className="mt-1 h-4 w-4 shrink-0 text-signal" aria-hidden />
+                      {line}
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
           </div>
         </section>
 
-        <section className="mt-12 grid gap-4 border-t border-rule pt-8 sm:grid-cols-2 lg:grid-cols-4">
-          {included.map(([title, copy]) => (
-            <div key={title}>
-              <p className="label text-ink-3">{title}</p>
-              <p className="mt-2 text-sm leading-relaxed text-ink-2">{copy}</p>
+        {/* Evidence Room */}
+        <section className="border-b border-rule">
+          <div className="mx-auto max-w-[1360px] px-5 py-14 sm:px-8 sm:py-20">
+            <div className="grid gap-6 lg:grid-cols-[1fr_0.8fr] lg:items-end">
+              <div>
+                <p className="label">The Evidence Room</p>
+                <h2 className="display display-md mt-3 max-w-[16ch] text-ink">
+                  For the questions that come <span className="mark">after acceptance.</span>
+                </h2>
+              </div>
+              <p className="text-[0.9375rem] leading-relaxed text-ink-2 lg:pb-1">
+                Re-reads, versions, reviewer notes, change digests and a reviewer link. Start from the
+                bundled month; go annual and get two months free.
+              </p>
             </div>
-          ))}
-        </section>
 
-        <section className="mt-12 grid gap-6 border-t border-rule pt-8 md:grid-cols-3">
-          <div>
-            <p className="label text-ink-3">What is included</p>
-            <p className="mt-2 text-sm leading-relaxed text-ink-2">
-              Portfolio setup, boundary checks, evidence reads, change analysis, benchmarks,
-              confidence grades, field-data enrichment and connector ingest, branded reports
-              and an audit manifest.
-            </p>
-          </div>
-          <div>
-            <p className="label text-ink-3">What is not included</p>
-            <p className="mt-2 text-sm leading-relaxed text-ink-2">
-              Certification, legal advice, field verification and carbon credit issuance.
-              The reading is evidence for your process, not a compliance verdict.
-            </p>
-          </div>
-          <div>
-            <p className="label text-ink-3">Security and data</p>
-            <p className="mt-2 text-sm leading-relaxed text-ink-2">
-              Boundaries are used only to produce the reading. We support per-organisation
-              isolation, export and deletion, and can discuss self-hosted or private-cloud
-              deployment for enterprise teams.
-            </p>
-          </div>
-        </section>
-
-        <section className="mt-12 border-t border-rule pt-8">
-          <p className="label text-ink-3">Compare plans</p>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight">What each plan actually includes</h2>
-          <p className="mt-2 max-w-[70ch] text-sm leading-relaxed text-ink-2">
-            Only features that are live today. Annual billing saves 17% — $5,000/yr on Starter,
-            $15,000/yr on Professional.
-          </p>
-          <div className="mt-6 overflow-x-auto rounded-xl border border-rule">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-rule bg-surface">
-                  <th className="px-4 py-3 font-medium text-ink-3">Capability</th>
-                  <th className="px-4 py-3 font-medium">Starter</th>
-                  <th className="px-4 py-3 font-medium">Professional</th>
-                  <th className="px-4 py-3 font-medium">Enterprise</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-rule/70">
-                {[
-                  ['Sites', '10', '100', 'Unlimited'],
-                  ['Seats', '1', '5', 'Unlimited'],
-                  ['Monthly readings, change digest and email alerts', 'Yes', 'Yes', 'Yes'],
-                  ['Evidence PDF, JSON, CSV and manifest', 'Yes', 'Yes', 'Yes'],
-                  ['Benchmarks and confidence grades', '—', 'Yes', 'Yes'],
-                  ['Partner evidence API (async jobs + manifest)', '—', 'Yes', 'Yes'],
-                  ['Role-based access', '—', 'Yes', 'Yes'],
-                  ['Audit trail (versions, owners, manifests)', '—', 'Yes', 'Yes'],
-                  ['Field-data enrichment (Survey123, Kobo, ODK, CSV, ArcGIS/EarthRanger)', 'Yes', 'Yes', 'Yes'],
-                ].map(([label, starter, pro, ent]) => (
-                  <tr key={label}>
-                    <td className="px-4 py-3 text-ink-2">{label}</td>
-                    <td className="px-4 py-3">{starter}</td>
-                    <td className="px-4 py-3">{pro}</td>
-                    <td className="px-4 py-3">{ent}</td>
-                  </tr>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <div role="group" aria-label="Billing period" className="segmented">
+                {(['monthly', 'annual'] as const).map((period) => (
+                  <button
+                    key={period}
+                    type="button"
+                    aria-pressed={billing === period}
+                    onClick={() => setBilling(period)}
+                    className="segmented-item"
+                  >
+                    {period === 'monthly' ? 'Monthly' : 'Annual · 2 months free'}
+                  </button>
                 ))}
-              </tbody>
-            </table>
+              </div>
+              <p className="text-[0.75rem] text-ink-3">
+                {billing === 'monthly'
+                  ? 'Billed monthly. Cancel any time.'
+                  : 'Billed once a year — ten times the monthly price.'}
+              </p>
+            </div>
+
+            <div className="mt-8 grid gap-5 lg:grid-cols-3">
+              {ROOM_PLANS.map((plan) => (
+                <article key={plan.id} className="flex flex-col rounded-2xl border border-rule bg-surface p-6">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="label">{plan.name}</p>
+                      <p className="serif mt-2 text-[2rem] leading-none text-ink">{plan.line}</p>
+                    </div>
+                  </div>
+                  <p className="label mt-5 normal-case tracking-[0.06em]">{plan.limits}</p>
+                  <div className="mt-5 border-t border-rule pt-5">
+                    <p className="fig text-[2.1rem] leading-none text-ink">
+                      {billing === 'monthly' ? `$${plan.monthly.toLocaleString()}` : `$${plan.annual.toLocaleString()}`}
+                      <span className="font-sans text-[0.8125rem] text-ink-3">
+                        {billing === 'monthly' ? ' / month' : ' / year'}
+                      </span>
+                    </p>
+                    {billing === 'annual' && (
+                      <p className="mt-1.5 text-[0.75rem] text-ink-3">
+                        Two months free · equivalent to ${plan.monthly.toLocaleString()}/mo billed monthly
+                      </p>
+                    )}
+                  </div>
+                  <ul className="mt-5 flex-1 space-y-2.5 border-t border-rule pt-4">
+                    {plan.features.map((line) => (
+                      <li key={line} className="flex items-start gap-2.5 text-[0.8125rem] leading-relaxed text-ink-2">
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-signal" aria-hidden />
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                  <Link href={plan.href} className={`mt-6 h-10 px-4 text-[0.8125rem] font-semibold ${plan.id === 'professional' ? 'btn btn-primary' : 'btn btn-ghost'} w-full`}>
+                    {plan.cta}
+                  </Link>
+                </article>
+              ))}
+
+              <article className="flex flex-col rounded-2xl border border-rule bg-surface p-6">
+                <p className="label">Enterprise</p>
+                <p className="serif mt-2 text-[2rem] leading-none text-ink">For the whole portfolio.</p>
+                <p className="label mt-5 normal-case tracking-[0.06em]">Unlimited sites · unlimited seats</p>
+                <div className="mt-5 border-t border-rule pt-5">
+                  <p className="fig text-[2.1rem] leading-none text-ink">Custom</p>
+                  <p className="mt-1.5 text-[0.75rem] text-ink-3">Annual invoicing · custom terms</p>
+                </div>
+                <ul className="mt-5 flex-1 space-y-2.5 border-t border-rule pt-4">
+                  {[
+                    'Everything in Professional',
+                    'Unlimited sites and seats',
+                    'API access and partner evidence jobs',
+                    'Team roles: admin, analyst and viewer',
+                    'Onboarding and custom terms',
+                    'Annual invoicing — no card required',
+                  ].map((line) => (
+                    <li key={line} className="flex items-start gap-2.5 text-[0.8125rem] leading-relaxed text-ink-2">
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-signal" aria-hidden />
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => setEnterpriseOpen(true)}
+                  className="btn btn-ghost mt-6 h-10 w-full px-4 text-[0.8125rem] font-semibold"
+                >
+                  Request enterprise
+                </button>
+              </article>
+            </div>
+
+            {enterpriseOpen && (
+              <div className="mt-6 max-w-[760px]">
+                <EnterpriseForm />
+              </div>
+            )}
+
+            <div className="mt-10 overflow-x-auto rounded-2xl border border-rule bg-surface">
+              <table className="w-full min-w-[720px] border-collapse text-left">
+                <caption className="sr-only">Evidence Room plan comparison</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" className="label border-b border-rule px-5 py-4">Compare</th>
+                    <th scope="col" className="label border-b border-rule px-5 py-4">Starter</th>
+                    <th scope="col" className="label border-b border-rule px-5 py-4">Professional</th>
+                    <th scope="col" className="label border-b border-rule px-5 py-4">Enterprise</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {COMPARE.map(([label, starter, professional, enterprise]) => (
+                    <tr key={label} className="border-b border-rule/70 last:border-b-0">
+                      <th scope="row" className="px-5 py-3.5 text-left text-[0.8125rem] font-medium text-ink">{label}</th>
+                      {[starter, professional, enterprise].map((value, index) => (
+                        <td key={index} className="px-5 py-3.5 text-[0.8125rem] text-ink-2">
+                          {value === '—' ? <Minus className="h-3.5 w-3.5 text-ink-3" aria-label="Not included" /> : value}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-6 grid gap-4 rounded-2xl border border-rule bg-surface p-5 text-[0.8125rem] leading-relaxed text-ink-2 sm:grid-cols-2">
+              <div>
+                <p className="label">Live today</p>
+                <p className="mt-2">
+                  Role-based access, HttpOnly sessions, versioned sites, reviewer links, notes, change
+                  digests, field-data enrichment, exports and an evidence manifest.
+                </p>
+              </div>
+              <div>
+                <p className="label">Not live yet</p>
+                <p className="mt-2">
+                  SSO/SAML. We will list it on this page when it ships — not before. The 14-day trial
+                  gives you 10 sites and 1 seat; reads and exports keep working if it ends.
+                </p>
+              </div>
+            </div>
           </div>
-          <p className="mt-3 text-[0.75rem] text-ink-3">
-            Single-factor authentication today; SSO/SAML is on the enterprise roadmap, not in any plan yet.
-          </p>
         </section>
 
-        <section className="mt-12 grid gap-6 border-t border-rule pt-8 md:grid-cols-3">
-          <div>
-            <h3 className="font-semibold">How does the pilot work?</h3>
-            <p className="mt-2 text-sm leading-relaxed text-ink-2">
-              Send a boundary and the first pack arrives within one working day. Fixed scope;
-              if it is not usable for your reviewer, we remedy it or refund per agreement.
-            </p>
+        {/* FAQ */}
+        <section className="border-b border-rule bg-surface">
+          <div className="mx-auto grid max-w-[1360px] gap-10 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
+            <div>
+              <p className="label">Questions</p>
+              <h2 className="display display-md mt-3 max-w-[10ch] text-ink">
+                Ask <span className="mark">before</span> you buy.
+              </h2>
+              <p className="mt-5 text-[0.9375rem] leading-relaxed text-ink-2">
+                If something is not here, it is not a feature we can promise. Ask us and we will tell
+                you plainly.
+              </p>
+            </div>
+            <div className="border-t-2 border-line-2">
+              {FAQS.map((item) => (
+                <details key={item.q} className="group border-b border-rule py-5">
+                  <summary className="flex cursor-pointer list-none items-baseline justify-between gap-4 text-[1rem] font-medium text-ink">
+                    {item.q}
+                    <span aria-hidden className="font-mono text-lg leading-none text-ink-3 transition group-open:rotate-45">+</span>
+                  </summary>
+                  <p className="mt-3 max-w-[68ch] text-[0.875rem] leading-relaxed text-ink-2">{item.a}</p>
+                </details>
+              ))}
+            </div>
           </div>
-          <div>
-            <h3 className="font-semibold">What if a source cannot be read?</h3>
-            <p className="mt-2 text-sm leading-relaxed text-ink-2">
-              You get the reason and the remedy in the pack itself — a missing rainfall series
-              is queued and completes offline rather than failing silently.
-            </p>
-          </div>
-          <div>
-            <h3 className="font-semibold">Is this a compliance verdict?</h3>
-            <p className="mt-2 text-sm leading-relaxed text-ink-2">
-              No. The reading is evidence for your process — EIA, diligence or MRV — with
-              sources, dates and caveats attached. Certification stays with your own experts.
-            </p>
+        </section>
+
+        <section className="band-moss">
+          <div className="mx-auto flex max-w-[1360px] flex-col items-start justify-between gap-6 px-5 py-14 sm:flex-row sm:items-end sm:px-8 sm:py-16">
+            <div>
+              <p className="label">The fastest way to decide</p>
+              <h2 className="display display-md mt-3 max-w-[15ch] text-[#F4F0E6]">
+                Read a boundary. Then <span className="mark">pitch the pack.</span>
+              </h2>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/app" className="btn btn-paper h-11 px-5 text-sm font-semibold">
+                Read your boundary
+                <ArrowUpRight className="h-4 w-4" />
+              </Link>
+              <Link href="/sample" className="btn btn-paper-ghost h-11 px-5 text-sm font-semibold">
+                See a sample pack
+              </Link>
+            </div>
           </div>
         </section>
       </main>
-      <footer className="border-t border-rule px-5 py-8 sm:px-8">
-        <div className="mx-auto flex max-w-[1250px] flex-wrap items-center gap-4 text-[0.75rem] text-ink-3">
-          <span className="font-medium text-ink-2">GeoContextualize</span>
-          <Link href="/app" className="hover:text-ink-2">Product</Link>
-          <Link href="/sample" className="hover:text-ink-2">Sample</Link>
-          <Link href="/workspace" className="hover:text-ink-2">Workspace</Link>
-          <span className="ml-auto">Evidence, not a compliance verdict.</span>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
