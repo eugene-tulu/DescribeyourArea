@@ -1,16 +1,3 @@
-/**
- * The evidence manifest, built one way on the client.
- *
- * There used to be three browser copies of this builder (app, dashboard)
- * plus two server copies, and they had drifted: different dataset lists,
- * different source subsets, and hashes computed over differently-ordered
- * JSON, so the same reading produced different manifest hashes depending
- * on which button was pressed. This module is the client mirror of the
- * server builder in main.py (`_evidence_manifest`): same schema, same
- * canonical JSON (sorted keys, compact separators), same source fields.
- * If you change one, change the other -- a test pins the canonical form.
- */
-
 export const MANIFEST_DATASET_KEYS = [
   'dem',
   'landcover',
@@ -52,12 +39,21 @@ export interface ManifestInput {
 }
 
 export async function buildEvidenceManifest(input: ManifestInput) {
-  const summary = (input.summary ?? {}) as Record<string, any>;
+  const summary = (input.summary ?? {}) as Record<string, unknown>;
+  const meta = summary as {
+    analysis?: { bbox_area_km2?: number; bbox?: number[] };
+    admin?: { country?: string; admin1?: string; admin2?: string };
+    country?: string;
+    confidence?: unknown;
+  };
   const sources: Record<string, Record<string, unknown>> = {};
   for (const key of MANIFEST_DATASET_KEYS) {
-    const payload = summary[key] as Record<string, any> | undefined;
-    if (!payload || typeof payload !== 'object' || Object.keys(payload).length === 0) continue;
-    const evidence = (payload.evidence ?? {}) as Record<string, unknown>;
+    const raw = summary[key];
+    if (!raw || typeof raw !== 'object' || Object.keys(raw as Record<string, unknown>).length === 0) continue;
+    const payload = raw as Record<string, unknown>;
+    const evidence = (payload.evidence && typeof payload.evidence === 'object'
+      ? payload.evidence
+      : {}) as Record<string, unknown>;
     sources[key] = {
       status: payload.status,
       source: payload.source ?? payload.source_collection ?? evidence.source,
@@ -70,6 +66,10 @@ export async function buildEvidenceManifest(input: ManifestInput) {
       caveat: payload.caveat,
     };
   }
+  const analysis = meta.analysis ?? {};
+  const admin = meta.admin ?? {};
+  const areaKm2 = typeof analysis.bbox_area_km2 === 'number' ? analysis.bbox_area_km2 : null;
+  const label = [admin.country ?? meta.country, admin.admin1, admin.admin2].filter(Boolean).join(' · ') || null;
   return {
     schema: 'geocontext.evidence-manifest.v1',
     generated_at: new Date().toISOString(),
@@ -79,8 +79,13 @@ export async function buildEvidenceManifest(input: ManifestInput) {
     datasets: input.datasets ?? Object.keys(sources),
     boundary_sha256: await sha256Hex(canonicalStringify(input.geojson ?? {})),
     summary_sha256: await sha256Hex(canonicalStringify(summary)),
-    area: { geojson: input.geojson ?? null, quality: input.quality ?? null },
+    area: {
+      label,
+      bbox_area_km2: areaKm2,
+      bbox: analysis.bbox ?? null,
+      quality: input.quality ?? null,
+    },
     sources,
-    confidence: summary.confidence ?? null,
+    confidence: meta.confidence ?? null,
   };
 }
