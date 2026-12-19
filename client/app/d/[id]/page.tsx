@@ -515,6 +515,7 @@ export default function DashboardPage() {
                   windowEnd={project.window_end ?? ''}
                   rainfallProduct={snapshot.rainfall?.product ?? 'chirps'}
                   vegetationSource={snapshot.ndvi?.sensor?.label ?? 'MODIS'}
+                  compact
                 />
               ) : (
                 <p className="rounded-xl border border-dashed border-line-2 px-4 py-5 text-[0.8125rem] leading-relaxed text-ink-2">

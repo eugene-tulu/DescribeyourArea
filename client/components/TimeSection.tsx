@@ -736,6 +736,7 @@ export default function TimeSection({
   jobState,
   jobMonths,
   vegetationNotice,
+  compact = false,
 }: {
   rain: RainPoint[];
   vegetation: VegPoint[];
@@ -749,6 +750,7 @@ export default function TimeSection({
   jobState?: string | null;
   jobMonths?: number | null;
   vegetationNotice?: string | null;
+  compact?: boolean;
 }) {
   const [range, setRange] = useState<Range>("window");
   const [mode, setMode] = useState<"monthly" | "rolling">("monthly");
@@ -863,10 +865,10 @@ export default function TimeSection({
 
   return (
     <section id="rainfall-results" className="panel overflow-hidden p-0 scroll-mt-24">
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-b border-rule px-6 py-5 sm:px-8 sm:py-6">
+      <header className={`flex flex-wrap items-end justify-between border-b border-rule ${compact ? "gap-x-4 gap-y-3 px-4 py-4" : "gap-x-6 gap-y-4 px-6 py-5 sm:px-8 sm:py-6"}`}>
         <div>
           <p className="label">Over time</p>
-          <h2 className="display display-md mt-2">The record</h2>
+          <h2 className={compact ? "display mt-1.5 text-[1.55rem]" : "display display-md mt-2"}>The record</h2>
         </div>
         <div className="flex flex-col items-start gap-2.5 sm:items-end">
           <Segmented
@@ -895,9 +897,10 @@ export default function TimeSection({
         </div>
       </header>
 
-      <div className="px-6 py-2 sm:px-8">
-        <div className="grid divide-rule border-b border-rule sm:grid-cols-2 sm:divide-x lg:grid-cols-4">
+      <div className={compact ? "px-4 py-1" : "px-6 py-2 sm:px-8"}>
+        <div className={`grid divide-rule border-b border-rule ${compact ? "grid-cols-2" : "sm:grid-cols-2 sm:divide-x lg:grid-cols-4"}`}>
           <Stat
+            compact={compact}
             label="Rain over this span"
             value={hasRain ? `${Math.round(stats.total).toLocaleString()}` : "—"}
             unit="mm"
@@ -911,6 +914,7 @@ export default function TimeSection({
             }
           />
           <Stat
+            compact={compact}
             label="Dry months"
             value={hasRain ? String(stats.dry) : "—"}
             sub={hasRain ? "at or below 75% of normal" : undefined}
@@ -918,11 +922,13 @@ export default function TimeSection({
           {hasVeg ? (
             <>
               <Stat
+                compact={compact}
                 label="Vegetation now"
                 value={stats.last != null ? stats.last.toFixed(3) : "—"}
                 unit="NDVI"
               />
               <Stat
+                compact={compact}
                 label="Change across span"
                 value={stats.vegChange != null ? `${stats.vegChange > 0 ? "+" : ""}${stats.vegChange.toFixed(3)}` : "—"}
                 sub="first month to last"
@@ -934,6 +940,7 @@ export default function TimeSection({
             // do. One tile says the series is not built; the button below is the
             // single action.
             <Stat
+              compact={compact}
               label="Vegetation series"
               value="Not built"
               sub={onBuildVegetation ? "build the series below to see change over time" : "not included in this reading"}
@@ -1012,25 +1019,27 @@ function Stat({
   unit,
   sub,
   tone,
+  compact = false,
 }: {
   label: string;
   value: string;
   unit?: string;
   sub?: string;
   tone?: "up" | "down";
+  compact?: boolean;
 }) {
   return (
-    <div className="px-0 py-6 sm:px-6 sm:first:pl-0 lg:px-8">
+    <div className={compact ? "px-0 py-4" : "px-0 py-6 sm:px-6 sm:first:pl-0 lg:px-8"}>
       <p className="label">{label}</p>
       <p
-        className={`fig mt-2.5 flex items-baseline gap-1.5 text-[clamp(1.75rem,3vw,2.375rem)] font-medium leading-none tracking-[-0.03em] ${
+        className={`fig mt-2.5 flex flex-wrap items-baseline gap-1.5 font-medium leading-none tracking-[-0.03em] ${compact ? "text-[1.35rem]" : "text-[clamp(1.75rem,3vw,2.375rem)]"} ${
           tone === "up" ? "text-deep" : tone === "down" ? "text-stressed" : "text-ink"
         }`}
       >
         {value}
         {unit && <span className="text-[0.9375rem] font-normal tracking-normal text-ink-3">{unit}</span>}
       </p>
-      {sub && <p className="mt-2 text-[0.8125rem] leading-snug text-ink-3">{sub}</p>}
+      {sub && <p className={`${compact ? "mt-1.5 text-[0.75rem]" : "mt-2 text-[0.8125rem]"} leading-snug text-ink-3`}>{sub}</p>}
     </div>
   );
 }
