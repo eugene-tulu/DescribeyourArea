@@ -1,8 +1,11 @@
+import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowUpRight, Check } from 'lucide-react';
+import { ArrowUpRight, Check, FileText, MapPin, ScanLine, ShieldCheck } from 'lucide-react';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteFooter } from '@/components/SiteFooter';
 import LeadMagnetCard from '@/components/LeadMagnetCard';
+import { CountUp, Reveal, SpotlightCard } from '@/components/Motion';
+import { SparkBars, SparkLine, StackedBar } from '@/components/MiniCharts';
 
 const SOURCES = ['Copernicus DEM', 'Esri 10 m Land Cover', 'MODIS / Landsat / Sentinel-2', 'CHIRPS / ERA5'];
 
@@ -69,65 +72,259 @@ const AUDIENCES = [
   },
 ];
 
-function SampleDossierPreview() {
+function HeroMapStage() {
   return (
-    <div className="relative">
-      <div aria-hidden className="absolute -left-4 -top-4 hidden h-full w-full rounded-[22px] border border-rule bg-surface/60 sm:block" />
-      <article className="relative rounded-[22px] border border-rule bg-surface p-6 shadow-[0_40px_80px_-60px_rgba(26,33,29,0.55)] sm:p-7">
-        <div className="flex items-start justify-between gap-4">
+    <Reveal className="relative" delay={140}>
+      <div aria-hidden className="absolute -left-4 -top-4 hidden h-full w-full rounded-[28px] border border-rule bg-surface/70 sm:block" />
+      <div className="relative rounded-[26px] border border-rule bg-surface p-2 shadow-[0_44px_90px_-64px_rgba(26,33,29,0.65)]">
+        <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <span aria-hidden className="flex gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-[#D9A05B]" />
+              <span className="h-2 w-2 rounded-full bg-[#B9C4A8]" />
+              <span className="h-2 w-2 rounded-full bg-signal/70" />
+            </span>
+            <span className="truncate font-mono text-[0.6875rem] uppercase tracking-[0.1em] text-ink-3">Studio · KwaNojoli, Eastern Cape</span>
+          </div>
+          <span className="hidden shrink-0 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-3 sm:inline">66.5 km² · map layer: change</span>
+        </div>
+        <div className="relative aspect-[4/3] overflow-hidden rounded-[18px] bg-[#E6E1D4]">
+          <Image
+            src="/images/hero-map-change.webp"
+            alt="GeoContextualize studio map of KwaNojoli in the Eastern Cape showing the 2021 to 2023 land-cover change layer over satellite imagery"
+            fill
+            priority
+            sizes="(max-width: 1024px) 100vw, 640px"
+            className="object-cover"
+          />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[#0f1c14]/35 to-transparent" />
+        </div>
+        <div className="grid gap-4 px-3 pb-2 pt-4 sm:grid-cols-[1.1fr_0.9fr] sm:items-end">
           <div>
-            <p className="label text-signal">Evidence pack · Preview</p>
-            <h3 className="serif mt-3 text-[2rem] leading-[1.05] tracking-[-0.02em] text-ink">
-              Greater Mara, Kenya
-            </h3>
-            <p className="fig mt-2 text-[0.75rem] text-ink-3">
-              2024-01-01 → 2024-12-31 · 16,700 km²
+            <p className="label text-signal">What changed · 2021–2023</p>
+            <p className="serif mt-1.5 text-[1.55rem] leading-[1.03] tracking-[-0.015em] text-ink">
+              14.6% of cells changed class. Rangeland → trees is 62% of the change.
+            </p>
+            <p className="mt-2 flex items-center gap-1.5 text-[0.75rem] text-ink-3">
+              <ShieldCheck className="h-3.5 w-3.5 text-signal" /> Source: Esri 10 m annual series · limits stated in the pack
             </p>
           </div>
-          <span className="shrink-0 border border-line-2 px-2 py-1 font-mono text-[0.5625rem] uppercase tracking-[0.14em] text-ink-3">
-            Representative
-          </span>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              ['948 m', 'Elevation'],
+              ['523 mm', 'Rainfall'],
+              ['0.53', 'NDVI'],
+            ].map(([value, label]) => (
+              <div key={label} className="min-w-0 rounded-xl border border-rule bg-void/50 px-2.5 py-2.5">
+                <p className="fig whitespace-nowrap text-[0.875rem] leading-none text-ink">{value}</p>
+                <p className="mt-1.5 whitespace-nowrap font-mono text-[0.5625rem] uppercase tracking-[0.08em] text-ink-3">{label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="absolute -bottom-4 left-6 hidden items-center gap-2 rounded-full border border-rule bg-void px-3 py-1.5 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-2 shadow-[0_18px_30px_-22px_rgba(26,33,29,0.6)] sm:flex">
+        <FileText className="h-3.5 w-3.5 text-signal" />
+        PDF · CSV · JSON · manifest · reviewer link
+      </div>
+    </Reveal>
+  );
+}
+
+const PROOF_RAIN = [42, 58, 96, 71, 33, 18, 26, 44, 82, 110, 88, 52];
+const PROOF_NDVI = [0.32, 0.35, 0.39, 0.44, 0.41, 0.36, 0.34, 0.37, 0.42, 0.45, 0.40, 0.37];
+
+function VisualProofSection() {
+  return (
+    <section className="border-b border-rule bg-void">
+      <div className="mx-auto max-w-[1360px] px-5 py-20 sm:px-8 sm:py-24">
+        <div className="grid gap-8 lg:grid-cols-[1fr_0.85fr] lg:items-end">
+          <div>
+            <p className="label text-signal">The evidence, on screen</p>
+            <h2 className="display display-lg mt-4 max-w-[14ch] text-ink">
+              Proof, not a <span className="mark">promise.</span>
+            </h2>
+          </div>
+          <p className="lede lg:pb-2">
+            The same visual language as the studio: maps, charts, source rows and field observations
+            that a reviewer can read without a tour.
+          </p>
         </div>
 
-        <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-rule bg-rule sm:grid-cols-4">
-          <div className="bg-surface px-3 py-3">
-            <dt className="label">Rangeland</dt>
-            <dd className="fig mt-1 text-lg text-ink">80.3%</dd>
-          </div>
-          <div className="bg-surface px-3 py-3">
-            <dt className="label">Class changed</dt>
-            <dd className="fig mt-1 text-lg text-ink">6.1%</dd>
-          </div>
-          <div className="bg-surface px-3 py-3">
-            <dt className="label">Mean NDVI</dt>
-            <dd className="fig mt-1 text-lg text-ink">0.37</dd>
-          </div>
-          <div className="bg-surface px-3 py-3">
-            <dt className="label">Rainfall</dt>
-            <dd className="fig mt-1 text-lg text-ink">691 mm</dd>
-          </div>
-        </dl>
+        <div className="mt-12 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <Reveal delay={0}>
+            <SpotlightCard className="flex h-full flex-col overflow-hidden rounded-[22px] border border-rule bg-surface p-3">
+              <div className="relative aspect-[4/3] overflow-hidden rounded-[16px] bg-void">
+                <Image src="/samples/eastern-cape-map.webp" alt="Representative land-cover map of KwaNojoli, Eastern Cape" fill sizes="(max-width: 768px) 100vw, 320px" className="object-cover transition duration-700 hover:scale-[1.03]" />
+              </div>
+              <div className="px-2 pb-1 pt-4">
+                <p className="label text-ink-3">Land cover · 01</p>
+                <p className="serif mt-1 text-[1.35rem] leading-none text-ink">The mosaic before the argument.</p>
+                <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-2">
+                  52.5% rangeland, 32.0% trees, 9.1% built. Every class has a colour and a footnote.
+                </p>
+                <StackedBar
+                  segments={[
+                    { label: 'Rangeland', value: 52.5, color: '#B9B07C' },
+                    { label: 'Trees', value: 32, color: '#2F5D3A' },
+                    { label: 'Built', value: 9.1, color: '#9B7A63' },
+                    { label: 'Crops', value: 5.8, color: '#C89A4E' },
+                    { label: 'Water', value: 0.5, color: '#5C7F8C' },
+                  ]}
+                  height={6}
+                  className="mt-4"
+                />
+              </div>
+            </SpotlightCard>
+          </Reveal>
 
-        <div className="mt-5 space-y-3">
-          {[
-            ['What is here', 'Mostly rangeland. Tree cover follows the riverine margins.'],
-            ['What changed', '6.1% of cells changed class, 2017–2023. The largest transition is rangeland to trees.'],
-            ['How confident', 'High for elevation; medium for land cover and rainfall. The limits are stated.'],
-            ['What is missing', 'No field observations attached in this sample; the rainfall grid is coarser than the boundary.'],
-          ].map(([term, line]) => (
-            <div key={term} className="grid gap-1 border-t border-rule pt-3 sm:grid-cols-[7.5rem_1fr] sm:gap-4">
-              <dt className="label pt-[3px]">{term}</dt>
-              <dd className="text-[0.8125rem] leading-relaxed text-ink-2">{line}</dd>
-            </div>
+          <Reveal delay={90}>
+            <SpotlightCard className="flex h-full flex-col overflow-hidden rounded-[22px] border border-rule bg-surface p-3">
+              <div className="rounded-[16px] border border-rule/80 bg-void/60 p-4">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="label text-ink-3">Rainfall · monthly</p>
+                  <p className="fig text-[0.6875rem] text-caution">+45.6%</p>
+                </div>
+                <div className="mt-3 h-[74px]"><SparkBars values={PROOF_RAIN} height={74} width={240} /></div>
+                <div className="mt-4 border-t border-rule/70 pt-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="label text-ink-3">NDVI · 2021 → 2026</p>
+                    <p className="fig text-[0.6875rem] text-ink-3">0.53 mean</p>
+                  </div>
+                  <div className="mt-2 h-[56px]"><SparkLine values={PROOF_NDVI} height={56} width={240} /></div>
+                </div>
+              </div>
+              <div className="px-2 pb-1 pt-4">
+                <p className="label text-ink-3">Change over time · 02</p>
+                <p className="serif mt-1 text-[1.35rem] leading-none text-ink">Numbers with a shape.</p>
+                <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-2">
+                  Rainfall and vegetation share a window, a normal and a source note.
+                </p>
+              </div>
+            </SpotlightCard>
+          </Reveal>
+
+          <Reveal delay={180}>
+            <SpotlightCard className="flex h-full flex-col overflow-hidden rounded-[22px] border border-rule bg-surface p-3">
+              <div className="rounded-[16px] border border-rule/80 bg-void/60 p-4">
+                <div className="flex items-center justify-between">
+                  <p className="label text-ink-3">Evidence register</p>
+                  <span className="rounded-full border border-signal/30 bg-signal/10 px-2 py-0.5 font-mono text-[0.5875rem] uppercase tracking-[0.08em] text-signal">5 / 5 read</span>
+                </div>
+                <ul className="mt-3 space-y-0 border-t border-rule/70">
+                  {[
+                    ['Elevation', 'High', 'Copernicus DEM'],
+                    ['Land cover', 'Medium', 'Esri 10 m, 2023'],
+                    ['History', 'Medium', 'Esri annual, 20 m'],
+                    ['Vegetation', 'Medium', 'Landsat, 20 m'],
+                    ['Rainfall', 'Medium', 'CHIRPS, 5.6 km'],
+                  ].map(([label, grade, source]) => (
+                    <li key={label} className="flex items-center justify-between gap-2 border-b border-rule/60 py-2 last:border-b-0">
+                      <div className="min-w-0">
+                        <p className="text-[0.75rem] font-medium text-ink">{label}</p>
+                        <p className="truncate text-[0.625rem] text-ink-3">{source}</p>
+                      </div>
+                      <span className="rounded-full border border-caution/35 bg-[var(--stressed-wash)] px-2 py-0.5 font-mono text-[0.5625rem] uppercase tracking-[0.07em] text-caution">{grade}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="px-2 pb-1 pt-4">
+                <p className="label text-ink-3">Provenance · 03</p>
+                <p className="serif mt-1 text-[1.35rem] leading-none text-ink">A register, not a footnote.</p>
+                <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-2">
+                  Each source carries its grade and its limit — visible before anyone asks.
+                </p>
+              </div>
+            </SpotlightCard>
+          </Reveal>
+
+          <Reveal delay={270}>
+            <SpotlightCard className="flex h-full flex-col overflow-hidden rounded-[22px] border border-rule bg-surface p-3">
+              <div className="rounded-[16px] border border-rule/80 bg-void/60 p-4">
+                <div className="flex items-center justify-between">
+                  <p className="label text-ink-3">Field observations</p>
+                  <span className="fig text-[0.625rem] text-ink-3">4 points</span>
+                </div>
+                <div className="mt-3 space-y-2">
+                  {[
+                    ['plot-03', 'Trees', '0.62', 'ok'],
+                    ['plot-02', 'Crops', '0.48', 'ok'],
+                    ['plot-04', 'Rangeland', '0.53', 'outside AOI'],
+                  ].map(([id, cover, ndvi, flag]) => (
+                    <div key={id} className="flex items-center gap-2 rounded-lg border border-rule/70 bg-surface px-2.5 py-2">
+                      <MapPin className={`h-3.5 w-3.5 shrink-0 ${flag === 'ok' ? 'text-signal' : 'text-caution'}`} />
+                      <div className="min-w-0 flex-1">
+                        <p className="fig text-[0.6875rem] text-ink">{id}</p>
+                        <p className="truncate text-[0.625rem] text-ink-3">{cover} · NDVI {ndvi}</p>
+                      </div>
+                      <span className={`font-mono text-[0.5625rem] uppercase tracking-[0.06em] ${flag === 'ok' ? 'text-ink-3' : 'text-caution'}`}>{flag}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-3 flex items-center gap-1.5 text-[0.6875rem] text-ink-3">
+                  <ScanLine className="h-3.5 w-3.5 text-signal" /> Joined to the same baseline, flagged where they disagree.
+                </p>
+              </div>
+              <div className="px-2 pb-1 pt-4">
+                <p className="label text-ink-3">Ground truth · 04</p>
+                <p className="serif mt-1 text-[1.35rem] leading-none text-ink">The field joins the file.</p>
+                <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-2">
+                  Upload CSV/GeoJSON or connect Kobo, ArcGIS and EarthRanger — points carry flags.
+                </p>
+              </div>
+            </SpotlightCard>
+          </Reveal>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const SAMPLE_TRIO = [
+  { id: 'greater-mara', label: 'Kenya · savanna rangeland', title: 'Greater Mara', map: '/samples/greater-mara-map.webp', stat: '80.3% rangeland · 6.1% class change' },
+  { id: 'eastern-cape', label: 'South Africa · thicket mosaic', title: 'Eastern Cape', map: '/samples/eastern-cape-map.webp', stat: '14.6% change · 523 mm rainfall' },
+  { id: 'xingu', label: 'Brazil · tropical frontier', title: 'Xingu Basin', map: '/samples/xingu-map.webp', stat: '78.4% forest · 4.8% class change' },
+];
+
+function SampleTrioSection() {
+  return (
+    <section className="border-b border-rule bg-surface">
+      <div className="mx-auto max-w-[1360px] px-5 py-20 sm:px-8 sm:py-24">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="label text-signal">Sample packs</p>
+            <h2 className="display display-md mt-3 max-w-[15ch] text-ink">
+              Three landscapes. <span className="mark">Download the actual files.</span>
+            </h2>
+          </div>
+          <Link href="/sample" className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">
+            Open the slideshow <ArrowUpRight className="h-4 w-4" />
+          </Link>
+        </div>
+        <div className="mt-9 grid gap-4 md:grid-cols-3">
+          {SAMPLE_TRIO.map((sample, index) => (
+            <Reveal key={sample.id} delay={index * 90}>
+              <Link href={`/sample?site=${sample.id}`} className="group block overflow-hidden rounded-[22px] border border-rule bg-void transition duration-300 hover:-translate-y-1 hover:border-line-2 hover:shadow-[0_30px_60px_-42px_rgba(26,33,29,0.5)]">
+                <div className="relative aspect-[16/10] overflow-hidden">
+                  <Image src={sample.map} alt={`Representative land-cover map for ${sample.title}`} fill sizes="(max-width: 768px) 100vw, 420px" className="object-cover transition duration-700 group-hover:scale-[1.03]" />
+                </div>
+                <div className="flex items-end justify-between gap-3 p-4">
+                  <div>
+                    <p className="label text-ink-3">{sample.label}</p>
+                    <p className="serif mt-1 text-[1.7rem] leading-none tracking-[-0.015em] text-ink">{sample.title}</p>
+                    <p className="mt-2 text-[0.75rem] text-ink-2">{sample.stat}</p>
+                  </div>
+                  <span className="mb-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-rule bg-surface text-ink-2 transition group-hover:border-signal group-hover:bg-signal group-hover:text-[#FFFFFF]">
+                    <ArrowUpRight className="h-4 w-4" />
+                  </span>
+                </div>
+              </Link>
+            </Reveal>
           ))}
         </div>
-
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-4 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-3">
-          <span>PDF · JSON · CSV · Manifest</span>
-          <span className="text-signal">Reviewer link included</span>
-        </div>
-      </article>
-    </div>
+      </div>
+    </section>
   );
 }
 
@@ -143,8 +340,13 @@ export default function HomePage() {
           <div className="relative mx-auto grid max-w-[1360px] gap-14 px-5 pb-16 pt-14 sm:px-8 lg:grid-cols-[1.12fr_0.88fr] lg:items-center lg:pb-24 lg:pt-24">
             <div>
               <p className="label">Baseline evidence for conservation &amp; nature finance</p>
-              <h1 className="display display-xl mt-7 max-w-[11ch] text-ink">
-                The baseline pack your reviewer can <span className="mark">follow.</span>
+              <h1 className="display display-xl mt-7 max-w-[11ch] text-ink" aria-label="The baseline pack your reviewer can follow.">
+                {'The baseline pack your reviewer can '.split(' ').map((word, index) => (
+                  <span key={`${word}-${index}`} aria-hidden className="word-rise mr-[0.18em] inline-block" style={{ animationDelay: `${index * 60}ms` }}>
+                    {word}
+                  </span>
+                ))}
+                <span aria-hidden className="word-rise mark inline-block" style={{ animationDelay: '480ms' }}>follow.</span>
               </h1>
               <p className="lede mt-8 max-w-[56ch]">
                 One boundary. One window. What&apos;s there, what changed, how confident we are,
@@ -173,7 +375,7 @@ export default function HomePage() {
                 ))}
               </div>
             </div>
-            <SampleDossierPreview />
+            <HeroMapStage />
           </div>
         </section>
 
@@ -194,19 +396,19 @@ export default function HomePage() {
                 </p>
                 <div className="mt-10 grid gap-px overflow-hidden rounded-2xl border border-rule bg-rule sm:grid-cols-3">
                   <div className="bg-void px-5 py-5">
-                    <p className="fig text-3xl tracking-[-0.04em] text-ink">up to 60%</p>
+                    <p className="fig text-3xl tracking-[-0.04em] text-ink"><CountUp value={60} prefix="up to " suffix="%" /></p>
                     <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-2">
                       of a project developer&apos;s time goes to managing duplicative data requests.
                     </p>
                   </div>
                   <div className="bg-void px-5 py-5">
-                    <p className="fig text-3xl tracking-[-0.04em] text-ink">18 months</p>
+                    <p className="fig text-3xl tracking-[-0.04em] text-ink"><CountUp value={18} suffix=" months" /></p>
                     <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-2">
                       a buyer can spend on due diligence for just one project.
                     </p>
                   </div>
                   <div className="bg-void px-5 py-5">
-                    <p className="fig text-3xl tracking-[-0.04em] text-ink">$100k+</p>
+                    <p className="fig text-3xl tracking-[-0.04em] text-ink"><CountUp value={100} prefix="$" suffix="k+" /></p>
                     <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-2">
                       data-related transaction costs per project, before any credit is issued.
                     </p>
@@ -227,6 +429,9 @@ export default function HomePage() {
             </div>
           </div>
         </section>
+
+        {/* -------------------------------------------------------- proof */}
+        <VisualProofSection />
 
         {/* ------------------------------------------------------------- pack */}
         <section id="pack" className="scroll-mt-20 border-b border-rule">
@@ -470,6 +675,9 @@ export default function HomePage() {
             </div>
           </div>
         </section>
+
+        {/* --------------------------------------------------------- sample trio */}
+        <SampleTrioSection />
 
         {/* ----------------------------------------------------------- offer + guide */}
         <section className="border-b border-rule">

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowLeft, ArrowRight, Check, Download, Pause, Play,
@@ -26,6 +27,14 @@ export function SampleSlideshow() {
     }, AUTOPLAY_MS);
     return () => window.clearInterval(timer);
   }, [playing, paused]);
+
+  useEffect(() => {
+    const site = new URLSearchParams(window.location.search).get('site');
+    if (site) {
+      const found = SAMPLES.findIndex((item) => item.id === site);
+      if (found >= 0) setIndex(found);
+    }
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -83,6 +92,14 @@ export function SampleSlideshow() {
         </div>
       </div>
 
+      <div className="mt-3 h-[2px] w-full overflow-hidden rounded-full bg-rule/50" aria-hidden>
+        <div
+          key={sample.id}
+          className="slide-progress h-full w-full rounded-full bg-signal/70"
+          style={{ animationDuration: `${AUTOPLAY_MS}ms`, animationPlayState: playing && !paused ? 'running' : 'paused' }}
+        />
+      </div>
+
       <div className="flex flex-wrap items-center gap-3 pt-5">
         <p className="label text-signal">{sample.kicker}</p>
         <span className="h-px w-6 bg-line-2" aria-hidden />
@@ -92,8 +109,8 @@ export function SampleSlideshow() {
       </div>
 
       <div key={sample.id} className="rise">
-        <div className="mt-5 grid gap-8 lg:grid-cols-[1fr_0.72fr] lg:items-end">
-          <div>
+        <div className="mt-5 grid gap-8 lg:grid-cols-[0.95fr_1.05fr] lg:items-end">
+          <div className="min-w-0">
             <p className="label">Sample pack · {sample.location}</p>
             <h2 className="display display-lg mt-3 max-w-[15ch] text-ink">
               {sample.displayTitle.split(' ').slice(0, -1).join(' ')} <span className="mark">{sample.displayTitle.split(' ').slice(-1)[0]}</span>
@@ -107,22 +124,45 @@ export function SampleSlideshow() {
               <a href={sample.downloads.json} download className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">JSON reading</a>
               <a href={sample.downloads.manifest} download className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">Manifest</a>
             </div>
+            <div className="mt-6 grid grid-cols-3 gap-px overflow-hidden rounded-2xl border border-rule bg-rule">
+              {[
+                ['Window', sample.windowShort],
+                ['Area', sample.area],
+                ['Location', sample.location.split(',').slice(-1)[0].trim()],
+              ].map(([label, value]) => (
+                <div key={label} className="min-w-0 bg-surface px-3 py-3 sm:px-4">
+                  <p className="label">{label}</p>
+                  <p className="fig mt-1 break-words text-[0.6875rem] leading-snug text-ink sm:text-[0.75rem]">{value}</p>
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-rule bg-rule sm:grid-cols-3">
-            {[
-              ['Window', sample.windowShort],
-              ['Area', sample.area],
-              ['Location', sample.location.split(',').slice(-1)[0].trim()],
-            ].map(([label, value]) => (
-              <div key={label} className="bg-surface px-4 py-3">
-                <p className="label">{label}</p>
-                <p className="fig mt-1 text-[0.75rem] text-ink">{value}</p>
+
+          <div className="relative min-w-0">
+            <div className="relative overflow-hidden rounded-[24px] border border-rule bg-void shadow-[0_34px_70px_-50px_rgba(26,33,29,0.55)]">
+              <div className="relative aspect-[16/10] w-full">
+                <Image
+                  src={`/samples/${sample.id}-map.webp`}
+                  alt={`Representative land-cover map for ${sample.location}`}
+                  fill
+                  sizes="(max-width: 1024px) 100vw, 620px"
+                  className="object-cover transition duration-700 hover:scale-[1.025]"
+                  priority={index === 0}
+                />
               </div>
-            ))}
+              <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-end gap-2 p-4">
+                <span className="rounded-full border border-[#F4F0E6]/25 bg-[#14271d]/70 px-3 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-[#F4F0E6] backdrop-blur">
+                  {sample.id === 'eastern-cape' ? 'Representative map · Eastern Cape' : `Representative map · ${sample.tab.split('·')[0].trim()}`}
+                </span>
+              </div>
+            </div>
+            <div className="absolute -bottom-4 left-5 hidden items-center gap-2 rounded-full border border-rule bg-void px-3 py-1.5 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-2 shadow-[0_16px_28px_-20px_rgba(26,33,29,0.55)] sm:flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-signal" /> Representative land-cover mosaic · not a survey tile
+            </div>
           </div>
         </div>
 
-        <p className="mt-7 max-w-[80ch] border-l-2 border-signal pl-4 text-[1rem] leading-relaxed text-ink-2">
+        <p className="mt-8 max-w-[80ch] border-l-2 border-signal pl-4 text-[1rem] leading-relaxed text-ink-2">
           {sample.topLine}
         </p>
 
