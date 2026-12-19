@@ -157,6 +157,11 @@ def normalise_summary(summary, boundary=None):
     out = dict(summary)
     rain = out.get("rainfall") if isinstance(out.get("rainfall"), dict) else {}
     rain_ok = bool(rain) and _module_ok(rain) and bool(rain.get("series"))
+    landcover = out.get("landcover")
+    if isinstance(landcover, dict) and landcover.get("source") == "io-lulc-annual-v02":
+        landcover = dict(landcover)
+        landcover["source"] = "Esri 10 m Land Cover (Impact Observatory)"
+        out["landcover"] = landcover
     requested = ("dem", "landcover", "ndvi", "rainfall")
     try:
         out["confidence"] = _confidence(

@@ -25,12 +25,11 @@ async def refresh_project(project_id: str) -> Optional[dict]:
             "dem", "landcover", "landcover_history", "ndvi", "rainfall",
         ])
         result = await main.generate_context(
-            main.GeoJSONRequest(geojson=row["geojson"]),
+            main.GeoJSONRequest(geojson=row["geojson"], product=product),
             http_request=None,
             datasets=datasets,
             window_start=row.get("window_start"),
             window_end=row.get("window_end"),
-            product=product,
         )
         summary = result.get("summary", result) if isinstance(result, dict) else {}
         summary = evidence.normalise_summary(summary, row.get("geojson") or {})

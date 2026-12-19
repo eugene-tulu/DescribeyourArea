@@ -4,6 +4,7 @@ import unittest
 from unittest import mock
 
 import workspace
+from pathlib import Path
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -26,6 +27,11 @@ class WorkspaceTests(unittest.TestCase):
     def _token_for(self, user):
         # Re-login to mint a fresh session carrying the updated org view.
         return workspace.login(user["email"], "password123")["token"]
+
+    def test_refresh_passes_product_on_the_request(self):
+        source = (Path(__file__).resolve().parents[1] / "refresh.py").read_text(encoding="utf-8")
+        self.assertIn('GeoJSONRequest(geojson=row["geojson"], product=product)', source)
+        self.assertNotIn("product=product,", source)
 
     def test_register_login_and_tenant_isolation(self):
         first = workspace.register("a@example.com", "password123", "A", "Org A")

@@ -393,6 +393,9 @@ export function deriveConfidence(summary: Summary): { rows: ConfidenceRow[]; ver
 
 export function normalizeSummary(summary: Summary): Summary {
   const out: Summary = { ...summary };
+  if (out.landcover && out.landcover.source === 'io-lulc-annual-v02') {
+    out.landcover = { ...out.landcover, source: 'Esri 10 m Land Cover (Impact Observatory)' };
+  }
   const rain = out.rainfall;
   const rainOk = Boolean(rain && isOk(rain) && Array.isArray(rain.series) && rain.series.length > 0);
   if (rainOk && Array.isArray(out.caveats)) {
