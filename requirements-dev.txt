@@ -1,0 +1,4 @@
+-r requirements.txt
+
+# Test runner for CI (not needed in runtime images).
+pytest==9.2.0
