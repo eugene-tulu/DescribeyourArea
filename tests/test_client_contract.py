@@ -322,6 +322,14 @@ class ProductSurfaceTests(unittest.TestCase):
             source = (CLIENT_ROOT / page).read_text(encoding="utf-8")
             self.assertIn("useState<BasemapId>('hybrid')", source)
 
+    def test_frontend_docker_build_does_not_root_the_project_at_app(self):
+        # Next resolves the project root against the App Router directory named
+        # "app"; building from /app made / render the /app page. /src avoids it.
+        dockerfile = (CLIENT_ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertNotIn("WORKDIR /app", dockerfile)
+        self.assertIn("WORKDIR /src", dockerfile)
+        self.assertIn("/src/.next/standalone", dockerfile)
+
     def test_maplibre_worker_is_addressed_explicitly(self):
         component = (CLIENT_ROOT / "components" / "MapComponent.tsx").read_text(encoding="utf-8")
         package = (CLIENT_ROOT / "package.json").read_text(encoding="utf-8")
