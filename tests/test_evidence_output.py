@@ -112,3 +112,34 @@ class PackPdfTests(unittest.TestCase):
         )
         self.assertTrue(pdf.startswith(b"%PDF"))
         self.assertGreater(len(pdf), 8000)
+
+
+class RainfallLongitudeTests(unittest.TestCase):
+    def test_era5_grid_wraps_western_hemisphere_longitudes(self):
+        import rainfall
+
+        class Dataset:
+            longitude = type("Coord", (), {"values": [i * 0.25 for i in range(1440)]})()
+            latitude = type("Coord", (), {"values": [-90 + i * 0.25 for i in range(721)]})()
+
+            def __getitem__(self, key):
+                return getattr(self, key)
+
+        grid = rainfall._grid(Dataset(), [-52.5, -4.2, -51.1, -2.9])
+        self.assertTrue(grid["longitudes"], "western-hemisphere bbox found no ERA5 cells")
+        self.assertAlmostEqual(min(grid["longitudes"]), 307.5, places=2)
+        self.assertAlmostEqual(max(grid["longitudes"]), 309.0, places=2)
+
+    def test_era5_grid_still_finds_eastern_hemisphere_longitudes(self):
+        import rainfall
+
+        class Dataset:
+            longitude = type("Coord", (), {"values": [i * 0.25 for i in range(1440)]})()
+            latitude = type("Coord", (), {"values": [-90 + i * 0.25 for i in range(721)]})()
+
+            def __getitem__(self, key):
+                return getattr(self, key)
+
+        grid = rainfall._grid(Dataset(), [28.0, -32.0, 29.5, -31.0])
+        self.assertIn(28.25, grid["longitudes"])
+        self.assertIn(29.25, grid["longitudes"])

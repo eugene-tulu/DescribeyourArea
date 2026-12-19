@@ -510,8 +510,21 @@ def _grid(dataset, bbox: list[float]) -> dict:
 
     lo, hi = min(bbox[0], bbox[2]), max(bbox[0], bbox[2])
     south, north = min(bbox[1], bbox[3]), max(bbox[1], bbox[3])
+    # ERA5 stores longitude as 0..360 while GeoJSON boundaries are -180..180.
+    # Without this shift every western-hemisphere study area looked empty and
+    # failed with "does not intersect the ERA5 grid" (South America, for one).
+    grid_wraps = bool(lons) and min(lons) >= 0 and max(lons) > 180
+    if grid_wraps and not (0 <= lo and hi <= 360):
+        lo_wrapped, hi_wrapped = lo % 360, hi % 360
+        ranges = [(lo_wrapped, 360.0), (0.0, hi_wrapped)] if lo_wrapped > hi_wrapped else [(lo_wrapped, hi_wrapped)]
+    else:
+        ranges = [(lo, hi)]
+    selected_lons = [
+        v for v in lons
+        if any(a - lon_step / 2 <= v <= b + lon_step / 2 for a, b in ranges)
+    ]
     return {
-        "longitudes": [v for v in lons if lo - lon_step / 2 <= v <= hi + lon_step / 2],
+        "longitudes": selected_lons,
         "latitudes": [v for v in lats if south - lat_step / 2 <= v <= north + lat_step / 2],
         "lon_step": lon_step,
         "lat_step": lat_step,
@@ -1392,6 +1405,12 @@ def _chirps_cell_monthly_from_store(grid: dict, start: str, end: str):
     store_lats = np.asarray(dataset.latitude.values, dtype="float64")
     store_lons = np.asarray(dataset.longitude.values, dtype="float64")
     store_times = np.asarray(dataset.time.values)
+    signed_lons = [lon - 360.0 if lon > 180.0 else lon for lon in longitudes]
+    half_span = ERA5_GRID_DEGREES / 2
+    if store_lons.size and signed_lons and (
+            max(signed_lons) < float(store_lons.min()) - half_span
+            or min(signed_lons) > float(store_lons.max()) + half_span):
+        return None
 
     # The cell lookup below is a binary search, so it is only correct on an
     # ascending latitude axis. The source GeoTIFFs are north-up and the ingest
@@ -1421,7 +1440,7 @@ def _chirps_cell_monthly_from_store(grid: dict, start: str, end: str):
     blocks = []
     for lat in latitudes:
         row = np.searchsorted(store_lats, [lat - half, lat + half], side="left")
-        for lon in longitudes:
+        for lon in signed_lons:
             column = np.searchsorted(store_lons, [lon - half, lon + half],
                                      side="left")
             blocks.append((int(row[0]), int(row[1]), int(column[0]),
@@ -1553,8 +1572,9 @@ def _chirps_block(src, latitudes, longitudes):
     out = np.full((len(latitudes), len(longitudes)), np.nan)
     for row, lat in enumerate(latitudes):
         for column, lon in enumerate(longitudes):
+            signed = lon - 360.0 if lon > 180.0 else lon
             half = ERA5_GRID_DEGREES / 2
-            window = src.window(lon - half, lat - half, lon + half, lat + half)
+            window = src.window(signed - half, lat - half, signed + half, lat + half)
             if window.width < 1 or window.height < 1:
                 continue
             block = src.read(1, window=window, boundless=False)
