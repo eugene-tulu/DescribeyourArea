@@ -10,13 +10,17 @@ import workspace
 
 
 async def refresh_project(project_id: str) -> Optional[dict]:
-    row = workspace.raw_project(project_id)
+    row = workspace.hydrate(workspace.raw_project(project_id))
     if not row:
         return None
     workspace.set_refresh_state(project_id, "running")
     try:
+        import evidence
         import main
 
+        product = (row.get("product")
+                   or ((row.get("last_summary") or {}).get("rainfall") or {}).get("product")
+                   or "chirps")
         datasets = ",".join(row.get("datasets") or [
             "dem", "landcover", "landcover_history", "ndvi", "rainfall",
         ])
@@ -26,8 +30,22 @@ async def refresh_project(project_id: str) -> Optional[dict]:
             datasets=datasets,
             window_start=row.get("window_start"),
             window_end=row.get("window_end"),
+            product=product,
         )
         summary = result.get("summary", result) if isinstance(result, dict) else {}
+        summary = evidence.normalise_summary(summary, row.get("geojson") or {})
+        previous = row.get("last_summary") or {}
+        if previous.get("vegetation_series") and not summary.get("vegetation_series"):
+            summary["vegetation_series"] = previous["vegetation_series"]
+        if row.get("project_id"):
+            import projects
+
+            linked = projects.get(row["project_id"])
+            if linked:
+                projects.save_records(
+                    row["project_id"], linked.records or [], summary,
+                    field_file_name=linked.field_file_name,
+                )
         updated = workspace.record_refresh(project_id, summary)
         if updated:
             changes = updated.get("last_digest") or []

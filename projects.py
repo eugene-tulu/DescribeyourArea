@@ -152,16 +152,22 @@ def get(project_id: str) -> Optional[Project]:
     return Project.model_validate_json(path.read_text(encoding="utf-8"))
 
 
-def save_records(project_id: str, records: list, snapshot=None) -> Optional[Project]:
+_UNSET = object()
+
+
+def save_records(project_id: str, records: list, snapshot=None, field_file_name=_UNSET) -> Optional[Project]:
     project = get(project_id)
     if not project:
         return None
-    updated = project.model_copy(update={
+    changes = {
         "records": [record.model_dump() if hasattr(record, "model_dump") else record
                     for record in records],
         "snapshot": snapshot,
         "updated_at": _now(),
-    })
+    }
+    if field_file_name is not _UNSET:
+        changes["field_file_name"] = field_file_name
+    updated = project.model_copy(update=changes)
     _save(updated)
     return updated
 

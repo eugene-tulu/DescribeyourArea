@@ -470,9 +470,36 @@ def _can_write(user: dict[str, Any]) -> bool:
     return user.get("role") in {"owner", "admin", "analyst"}
 
 
+def hydrate(row: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    """Attach the linked reading snapshot and field metadata to a workspace row.
+
+    The workspace store keeps the site and lifecycle fields; the reading lives
+    in the public project store. Without this join the card said "0/5 sources"
+    right after a reading was attached, and the manifest had no summary.
+    """
+    if not row:
+        return row
+    out = dict(row)
+    project_ref = out.get("project_id")
+    if project_ref:
+        try:
+            import projects
+
+            linked = projects.get(project_ref)
+        except Exception:  # noqa: BLE001 - a missing store must not hide the row
+            linked = None
+        if linked:
+            if linked.snapshot:
+                out["last_summary"] = linked.snapshot
+            out["field_file_name"] = linked.field_file_name or out.get("field_file_name")
+            out["field_count"] = len(linked.records or [])
+            out["cache_key"] = out.get("cache_key") or linked.cache_key
+    return out
+
+
 def list_projects(user: dict[str, Any]) -> list[dict[str, Any]]:
     data = _load()
-    rows = [row for row in data["projects"].values() if row.get("org_id") == user["org"]["id"]]
+    rows = [hydrate(row) for row in data["projects"].values() if row.get("org_id") == user["org"]["id"]]
     rows.sort(key=lambda row: row.get("updated_at", ""), reverse=True)
     return rows
 
@@ -617,6 +644,8 @@ def record_refresh(project_id: str, summary: dict) -> Optional[dict[str, Any]]:
         if not row:
             return None
         previous = row.get("last_summary") or {}
+        if not previous and row.get("project_id"):
+            previous = (hydrate(row) or {}).get("last_summary") or {}
         changes: list[str] = []
         def value(payload, key, default=None):
             return (payload or {}).get(key, default)
@@ -635,7 +664,11 @@ def record_refresh(project_id: str, summary: dict) -> Optional[dict[str, Any]]:
         if old_change is not None and new_change is not None and abs(new_change - old_change) >= 1:
             changes.append(f"Land-cover change moved from {old_change:.1f}% to {new_change:.1f}%.")
         for indicator, label in (("rainfall", "Rainfall"), ("ndvi", "Vegetation")):
-            if (summary.get(indicator) or {}).get("status") not in (None, "ok"):
+            old_payload = previous.get(indicator) or {}
+            new_payload = summary.get(indicator) or {}
+            old_had_data = old_payload.get("status") == "ok" or bool(
+                old_payload.get("series") or old_payload.get("mean") is not None)
+            if new_payload.get("status") not in (None, "ok") and old_had_data:
                 changes.append(f"{label} is unavailable in the refresh.")
         now = _now()
         row["previous_summary"] = previous
@@ -717,7 +750,7 @@ def project(user: dict[str, Any], project_id: str) -> Optional[dict[str, Any]]:
     row = data["projects"].get(project_id)
     if not row or row.get("org_id") != user["org"]["id"]:
         return None
-    return row
+    return hydrate(row)
 
 
 def update_project(user: dict[str, Any], project_id: str, patch: dict[str, Any]) -> dict[str, Any]:
@@ -759,15 +792,17 @@ def update_project(user: dict[str, Any], project_id: str, patch: dict[str, Any])
             })
             changed = True
     if changed:
-        row["version"] = int(row.get("version", 1)) + 1
+        evidence_changed = any(
+            field in patch and patch[field] is not None
+            for field in ("status", "window_start", "window_end", "datasets")
+        )
         row["updated_at"] = now
-        row.setdefault("versions", []).append({
-            "version": row["version"], "at": now,
-            "event": "commented" if patch.get("comment") and not any(
-                key in patch for key in ("name", "portfolio", "status", "watch", "datasets")
-            ) else "updated",
-            "by": user["email"],
-        })
+        if evidence_changed:
+            row["version"] = int(row.get("version", 1)) + 1
+            row.setdefault("versions", []).append({
+                "version": row["version"], "at": now, "event": "updated",
+                "by": user["email"],
+            })
         with _LOCK:
             data = _load()
             if data["projects"].get(project_id, {}).get("org_id") == user["org"]["id"]:
@@ -777,7 +812,8 @@ def update_project(user: dict[str, Any], project_id: str, patch: dict[str, Any])
 
 
 def attach_reading(user: dict[str, Any], project_id: str, project_ref: str,
-                   cache_key: Optional[str]) -> dict[str, Any]:
+                   cache_key: Optional[str], product: Optional[str] = None,
+                   summary: Optional[dict] = None, field_file_name: Optional[str] = None) -> dict[str, Any]:
     row = project(user, project_id)
     if not row:
         raise KeyError("Project not found.")
@@ -786,6 +822,12 @@ def attach_reading(user: dict[str, Any], project_id: str, project_ref: str,
     now = _now()
     row["project_id"] = project_ref
     row["cache_key"] = cache_key
+    if product:
+        row["product"] = product
+    if summary:
+        row["last_summary"] = summary
+    if field_file_name is not None:
+        row["field_file_name"] = field_file_name
     row["status"] = "read"
     row["version"] = int(row.get("version", 1)) + 1
     row["updated_at"] = now
@@ -799,6 +841,25 @@ def attach_reading(user: dict[str, Any], project_id: str, project_ref: str,
             _save(data)
     return row
 
+
+def delete_project(user: dict[str, Any], project_id: str) -> bool:
+    row = project(user, project_id)
+    if not row:
+        return False
+    if user.get("role") not in {"owner", "admin"}:
+        raise PermissionError("Only an owner or admin can delete a project.")
+    with _LOCK:
+        data = _load()
+        data["projects"].pop(project_id, None)
+        _save(data)
+    if row.get("project_id"):
+        try:
+            import projects
+
+            projects.delete(row["project_id"])
+        except Exception:  # noqa: BLE001 - the workspace row is the source of truth
+            pass
+    return True
 
 def delete_project(user: dict[str, Any], project_id: str) -> bool:
     row = project(user, project_id)

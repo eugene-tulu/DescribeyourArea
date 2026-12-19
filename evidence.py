@@ -143,6 +143,45 @@ def _bbox_area_km2(boundary) -> Optional[float]:
     return round(abs(width * height), 2)
 
 
+def normalise_summary(summary, boundary=None):
+    """One summary shape whose confidence and caveats match its payloads.
+
+    Background jobs merge rainfall, history and vegetation into a summary after
+    the first response. The old confidence and the "Rainfall: unavailable"
+    caveat stayed behind, so a completed reading could call itself
+    "Not yet defensible" and list rainfall as missing while showing it. Every
+    server writer (attach, refresh, manifest, report) passes through here.
+    """
+    if not isinstance(summary, dict):
+        return {}
+    out = dict(summary)
+    rain = out.get("rainfall") if isinstance(out.get("rainfall"), dict) else {}
+    rain_ok = bool(rain) and _module_ok(rain) and bool(rain.get("series"))
+    requested = ("dem", "landcover", "ndvi", "rainfall")
+    try:
+        out["confidence"] = _confidence(
+            boundary or {},
+            requested,
+            out.get("dem"),
+            out.get("landcover"),
+            out.get("ndvi"),
+            rain,
+        )
+    except Exception:  # noqa: BLE001 - confidence must never break a save
+        pass
+    caveats = []
+    for item in out.get("caveats") or []:
+        text = str(item)
+        low = text.lower()
+        if rain_ok and "rainfall" in low and any(
+                token in low for token in ("unavailable", "not computed", "no_precomputed", "no usable", "not yet")):
+            continue
+        caveats.append(text)
+    if "caveats" in out:
+        out["caveats"] = caveats
+    return out
+
+
 def _evidence_manifest(boundary, summary, *, datasets=None, window=None, extra=None, app_version="unknown"):
     """The one manifest shape, server-side. The client mirror is
     client/lib/manifest.ts; both hash canonical JSON (sorted keys, compact

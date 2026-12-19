@@ -3039,6 +3039,63 @@ async def reading_report(cache_key: str, window_start: Optional[str] = None,
     )
 
 
+class ReportRequest(BaseModel):
+    summary: dict
+    geometry: Optional[dict] = None
+    records: list[dict] = []
+    file_name: Optional[str] = None
+    label: Optional[str] = None
+    window_start: Optional[str] = None
+    window_end: Optional[str] = None
+    cache_key: Optional[str] = None
+    product: Optional[str] = None
+    vegetation_series: Optional[dict] = None
+    app_version: Optional[str] = None
+
+
+@app.post("/v1/report")
+async def reading_report_from_state(payload: ReportRequest, http_request: Request):
+    """Build the reviewer PDF from the exact summary and field records shown on screen."""
+    import report
+
+    if payload.cache_key and not re.fullmatch(r"[0-9a-f]{32}", payload.cache_key):
+        raise HTTPException(status_code=422, detail="cache_key must be 32 hex characters")
+    if len(payload.records or []) > 5000:
+        raise HTTPException(status_code=422, detail="At most 5,000 field observations can be included in one report.")
+    if not isinstance(payload.summary, dict) or not payload.summary:
+        raise HTTPException(status_code=422, detail="A reading summary is required to build the report.")
+    summary = dict(payload.summary)
+    if isinstance(payload.vegetation_series, dict) and payload.vegetation_series:
+        summary["vegetation_series"] = payload.vegetation_series
+    _rate_limit("report", _client_host(http_request), 30, 60)
+    try:
+        pdf = await asyncio.to_thread(
+            report.build_pack_pdf,
+            summary,
+            geometry=payload.geometry or {},
+            records=payload.records or [],
+            label=payload.label,
+            file_name=payload.file_name,
+            window_start=payload.window_start,
+            window_end=payload.window_end,
+            cache_key=payload.cache_key,
+            product=payload.product,
+            app_version=payload.app_version,
+        )
+    except Exception as exc:  # noqa: BLE001 - surface a useful report failure
+        logger.exception("report generation failed: %s", exc)
+        raise HTTPException(status_code=503, detail="the report could not be generated") from exc
+    slug = re.sub(r"[^a-z0-9]+", "-", (payload.label or "site").lower()).strip("-")[:48] or "site"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="geocontextualize-{slug}-pack.pdf"',
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
 @app.get("/v1/alerts/{cache_key}")
 async def area_alerts(cache_key: str):
     """Current monitoring rules for one area, including vegetation and land cover."""
@@ -3136,6 +3193,11 @@ class WorkspacePortfolioCreate(BaseModel):
 class AttachReadingRequest(BaseModel):
     summary: dict
     cache_key: Optional[str] = None
+    product: Optional[str] = None
+    records: list[dict] = []
+    field_file_name: Optional[str] = None
+    vegetation_series: Optional[dict] = None
+
 
 
 def _bearer(authorization: Optional[str]) -> Optional[str]:
@@ -3534,8 +3596,10 @@ async def workspace_project_manifest(project_id: str,
     row = workspace.project(user, project_id)
     if not row:
         raise HTTPException(status_code=404, detail="Project not found.")
-    summary = row.get("last_summary") or {}
+    import evidence
+
     boundary = row.get("geojson") or {}
+    summary = evidence.normalise_summary(row.get("last_summary") or {}, boundary)
     manifest = _evidence_manifest(
         boundary, summary,
         app_version=APP_VERSION,
@@ -3549,6 +3613,10 @@ async def workspace_project_manifest(project_id: str,
             "last_checked_at": row.get("last_checked_at"),
             "cache_key": row.get("cache_key"),
             "quality": row.get("quality"),
+            "field_observations": {
+                "count": row.get("field_count") or 0,
+                "file_name": row.get("field_file_name"),
+            },
         },
     )
     return {"status": "ok", "manifest": manifest}
@@ -3589,26 +3657,37 @@ async def workspace_attach_reading(project_id: str, payload: AttachReadingReques
     if payload.cache_key and not re.fullmatch(r"[0-9a-f]{32}", payload.cache_key):
         raise HTTPException(status_code=422,
                             detail="cache_key must be 32 hexadecimal characters")
+    import evidence
     from contract import ProjectCreate
 
+    summary = evidence.normalise_summary(payload.summary, row.get("geojson") or {})
+    if isinstance(payload.vegetation_series, dict) and payload.vegetation_series:
+        summary["vegetation_series"] = payload.vegetation_series
+    records = [record for record in (payload.records or []) if isinstance(record, dict)][:5000]
     project_ref = row.get("project_id")
     if project_ref and projects.get(project_ref):
-        projects.save_records(project_ref, [], payload.summary)
+        projects.save_records(project_ref, records, summary,
+                              field_file_name=payload.field_file_name)
     else:
         created = projects.create(ProjectCreate(
             name=f"{row['name']} · {row.get('portfolio') or 'Portfolio'}",
             type="custom",
             geojson=row["geojson"],
-            bbox_area_km2=(payload.summary.get("analysis") or {}).get("bbox_area_km2"),
+            bbox_area_km2=(summary.get("analysis") or {}).get("bbox_area_km2"),
             window_start=row.get("window_start"),
             window_end=row.get("window_end"),
             datasets=row.get("datasets") or [],
             connectors=[],
         ))
-        projects.save_records(created.id, [], payload.summary)
+        projects.save_records(created.id, records, summary,
+                              field_file_name=payload.field_file_name)
         project_ref = created.id
     try:
-        row = workspace.attach_reading(user, project_id, project_ref, payload.cache_key)
+        row = workspace.attach_reading(
+            user, project_id, project_ref, payload.cache_key,
+            product=payload.product, summary=summary,
+            field_file_name=payload.field_file_name,
+        )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     return {"status": "ok", "project": row, "dashboard": f"/d/{project_ref}"}
@@ -3699,6 +3778,44 @@ async def benchmark_for_point(lat: float, lon: float, year: Optional[int] = None
         "year": used_year,
         "landcover": landcover,
     }
+
+
+@app.get("/v1/projects/{project_id}/report.pdf")
+async def project_report(project_id: str, authorization: Optional[str] = Header(None)):
+    """The saved project's reviewer PDF, built from its stored snapshot and field records."""
+    project = _project_for_read(project_id, authorization)
+    import report
+
+    snapshot = project.snapshot or {}
+    if not isinstance(snapshot, dict):
+        snapshot = {}
+    product = ((snapshot.get("rainfall") or {}).get("product")) or "chirps"
+    try:
+        pdf = await asyncio.to_thread(
+            report.build_pack_pdf,
+            snapshot,
+            geometry=project.geojson,
+            records=project.records or [],
+            label=project.name,
+            file_name=project.field_file_name,
+            window_start=project.window_start,
+            window_end=project.window_end,
+            cache_key=project.cache_key,
+            product=product,
+            app_version=((snapshot.get("analysis") or {}).get("app_version") or APP_VERSION),
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("project report failed: %s", exc)
+        raise HTTPException(status_code=503, detail="the report could not be generated") from exc
+    slug = re.sub(r"[^a-z0-9]+", "-", project.name.lower()).strip("-")[:48] or "site"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="geocontextualize-{slug}-pack.pdf"',
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @app.get("/v1/projects/{project_id}", response_model=Project)

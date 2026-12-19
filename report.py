@@ -1,9 +1,9 @@
-"""Report-grade PDF for one reading.
+"""Reviewer-ready PDF for one baseline reading.
 
-This is deliberately composed from the same stored artefacts as the web
-reading, not a screenshot. That keeps the report reproducible and keeps its
-numbers from drifting away from the map. The PDF carries the finding, the
-numbers, the land-cover transitions, the time series, and the source table.
+The report is composed from the same summary, boundary and field records as the
+web reading and the reviewer page, not from a stray cache lookup. One state,
+one set of numbers: the finding, confidence, limits, evidence register, field
+observations and provenance all travel together.
 """
 
 from __future__ import annotations
@@ -17,23 +17,28 @@ from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from xml.sax.saxutils import escape as _xml_escape
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from xml.sax.saxutils import escape as _xml_escape
 
-INK = colors.HexColor("#111827")
-MUTED = colors.HexColor("#64748b")
-RULE = colors.HexColor("#d7dce5")
-SIGNAL = colors.HexColor("#b9e84b")
-CYAN = colors.HexColor("#0891b2")
-VOID = colors.HexColor("#0b1020")
-STRESSED = colors.HexColor("#b42318")
+INK = colors.HexColor("#1A211D")
+MUTED = colors.HexColor("#5A655F")
+RULE = colors.HexColor("#D8D0BE")
+SIGNAL = colors.HexColor("#1E4A31")
+CYAN = SIGNAL
+VOID = colors.HexColor("#173B26")
+STRESSED = colors.HexColor("#9F3A26")
+PAPER = colors.HexColor("#FCFAF4")
 
 
 def _n(value: Any, digits: int = 1) -> str:
     if not isinstance(value, (int, float)):
         return "—"
     return f"{value:,.{digits}f}"
+
+
+def _e(value: Any) -> str:
+    return _xml_escape(str(value if value is not None else ""))
 
 
 def _classes(payload: Optional[dict]) -> list[tuple[str, float]]:
@@ -45,11 +50,28 @@ def _classes(payload: Optional[dict]) -> list[tuple[str, float]]:
     )
 
 
+def _filter_series(rows: Optional[list], start: Optional[str], end: Optional[str]) -> list:
+    rows = list(rows or [])
+    if not start and not end:
+        return rows
+    lo = (start or "")[:7]
+    hi = (end or "")[:7]
+    out = []
+    for row in rows:
+        month = str((row or {}).get("month") or "")[:7]
+        if not month:
+            continue
+        if lo and month < lo:
+            continue
+        if hi and month > hi:
+            continue
+        out.append(row)
+    return out
+
+
 def _rain_totals(rain: Optional[dict]) -> dict:
-    # Cached rainfall payloads carry a series but no status; requiring
-    # status == "ok" made the PDF claim rainfall was missing while the chart
-    # showed it. Accept a payload when it has months and is not an explicit
-    # failure.
+    # Cached series can arrive without a status; an explicit failure must not
+    # be read as data.
     if not isinstance(rain, dict) or rain.get("status") in {"not_computed", "error", "failed"}:
         return {}
     rows = rain.get("series") or []
@@ -94,9 +116,9 @@ def _flatten_geo(geometry: dict) -> list[list[tuple[float, float]]]:
     return polygons
 
 
-def _map_drawing(geometry: dict, width: float = 460, height: float = 190) -> Drawing:
+def _map_drawing(geometry: dict, width: float = 460, height: float = 170) -> Drawing:
     drawing = Drawing(width, height)
-    drawing.add(Rect(0, 0, width, height, fillColor=colors.HexColor("#edf2f7"), strokeColor=RULE))
+    drawing.add(Rect(0, 0, width, height, fillColor=colors.HexColor("#F4F0E6"), strokeColor=RULE))
     rings = _flatten_geo(geometry)
     if not rings:
         drawing.add(String(12, height / 2, "No boundary geometry stored for this reading", fillColor=MUTED))
@@ -106,30 +128,30 @@ def _map_drawing(geometry: dict, width: float = 460, height: float = 190) -> Dra
     minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
     pad = 16
     scale = min((width - pad * 2) / max(maxx - minx, 1e-9),
-                (height - pad * 2 - 16) / max(maxy - miny, 1e-9))
+                (height - pad * 2 - 14) / max(maxy - miny, 1e-9))
     ox = (width - (maxx - minx) * scale) / 2
-    oy = (height - (maxy - miny) * scale) / 2 + 10
+    oy = (height - (maxy - miny) * scale) / 2 + 8
     for ring in rings:
         points = []
         for lon, lat in ring:
             points.extend((ox + (lon - minx) * scale, oy + (lat - miny) * scale))
         if len(points) >= 6:
-            drawing.add(Polygon(points, fillColor=colors.HexColor("#d9f99d"),
-                                strokeColor=VOID, strokeWidth=1.4))
+            drawing.add(Polygon(points, fillColor=colors.HexColor("#D9E2D5"),
+                                strokeColor=SIGNAL, strokeWidth=1.6))
     drawing.add(String(12, 8, f"AOI bbox {minx:.4f}, {miny:.4f} → {maxx:.4f}, {maxy:.4f}",
                        fillColor=MUTED, fontSize=7))
     return drawing
 
 
 def _line_chart(rows: list[dict], value_key: str, normal_key: str,
-                title: str, unit: str, width: float = 460, height: float = 115) -> Drawing:
+                title: str, unit: str, width: float = 460, height: float = 105) -> Drawing:
     drawing = Drawing(width, height)
     drawing.add(Rect(0, 0, width, height, fillColor=colors.white, strokeColor=RULE))
-    drawing.add(String(8, height - 13, title, fillColor=INK, fontSize=8))
+    drawing.add(String(8, height - 12, title, fillColor=INK, fontSize=8))
     if not rows:
         drawing.add(String(8, height / 2, "No series available", fillColor=MUTED, fontSize=8))
         return drawing
-    left, right, bottom, top = 34, width - 8, 18, height - 24
+    left, right, bottom, top = 34, width - 8, 16, height - 22
     values = [row.get(value_key) for row in rows if isinstance(row.get(value_key), (int, float))]
     normals = [row.get(normal_key) for row in rows if isinstance(row.get(normal_key), (int, float))]
     if not values:
@@ -142,7 +164,7 @@ def _line_chart(rows: list[dict], value_key: str, normal_key: str,
     y = lambda value: bottom + (value - lo) / span * (top - bottom)
     for i in range(1, 4):
         gy = bottom + (top - bottom) * i / 4
-        drawing.add(Line(left, gy, right, gy, strokeColor=colors.HexColor("#eef2f7")))
+        drawing.add(Line(left, gy, right, gy, strokeColor=colors.HexColor("#EEEAE0")))
     prev = None
     for index, row in enumerate(rows):
         value = row.get(value_key)
@@ -151,7 +173,7 @@ def _line_chart(rows: list[dict], value_key: str, normal_key: str,
             continue
         point = (x(index), y(value))
         if prev:
-            drawing.add(Line(prev[0], prev[1], point[0], point[1], strokeColor=CYAN, strokeWidth=1.4))
+            drawing.add(Line(prev[0], prev[1], point[0], point[1], strokeColor=SIGNAL, strokeWidth=1.4))
         prev = point
     if normals:
         prev = None
@@ -163,27 +185,16 @@ def _line_chart(rows: list[dict], value_key: str, normal_key: str,
             point = (x(index), y(value))
             if prev:
                 drawing.add(Line(prev[0], prev[1], point[0], point[1],
-                                 strokeColor=colors.HexColor("#94a3b8"), strokeWidth=0.8))
+                                 strokeColor=colors.HexColor("#A8A08F"), strokeWidth=0.8))
             prev = point
     drawing.add(String(4, bottom - 2, f"{_n(lo, 0)}", fillColor=MUTED, fontSize=6))
     drawing.add(String(4, top - 4, f"{_n(hi, 0)} {unit}", fillColor=MUTED, fontSize=6))
     drawing.add(String(left, 4, str(rows[0].get("month", ""))[:7], fillColor=MUTED, fontSize=6))
-    drawing.add(String(right - 32, 4, str(rows[-1].get("month", ""))[:7], fillColor=MUTED, fontSize=6))
+    drawing.add(String(right - 34, 4, str(rows[-1].get("month", ""))[:7], fillColor=MUTED, fontSize=6))
     return drawing
 
 
-def _e(value: Any) -> str:
-    """Escape a value before it reaches reportlab's mini-markup.
-
-    Paragraph parses a subset of XML, so a site name containing ``<b`` made the
-    whole report fail and an ``<img src=...>`` made the server fetch the URL --
-    a blind SSRF in the PDF path. Dynamic values are text, not markup.
-    """
-    return _xml_escape(str(value if value is not None else ""))
-
-
 def _resolution(payload: dict) -> str:
-    """One unit, always metres below 1 km -- never a bare number or a mix."""
     metres = payload.get("resolution_m")
     if metres:
         return f"{metres:g} m"
@@ -204,56 +215,233 @@ def _doi_licence(key: str, payload: dict) -> tuple[str, str]:
     return (" · ".join(parts) if parts else "—", "")
 
 
-def build_pdf(cache_key: str, window_start: Optional[str] = None,
-              window_end: Optional[str] = None, product: str = "rainfall") -> bytes:
-    import jobs
-    import rainfall
+def _grade(confidence: dict, label: str) -> tuple[str, str]:
+    for row in (confidence or {}).get("rows") or []:
+        if row.get("label") == label:
+            reason = (row.get("reasons") or [""])[0]
+            return str(row.get("grade") or "low"), str(reason or "")
+    return "—", ""
 
-    dem = jobs.read_artefact(cache_key, "dem") or {}
-    landcover = jobs.read_artefact(cache_key, "landcover") or {}
-    history = jobs.read_artefact(cache_key, "landcover_history") or {}
-    ndvi = jobs.read_artefact(cache_key, "ndvi") or {}
-    vegetation = jobs.read_artefact(cache_key, "vegetation_series") or {}
-    rain = rainfall.read_cache(cache_key, product) or {}
-    change = history.get("change") or {}
-    rain_totals = _rain_totals(rain)
-    top_classes = _classes(landcover)
-    top_class = top_classes[0] if top_classes else None
-    veg_anomaly = _veg_anomaly(vegetation)
-    label = (rain.get("label") or dem.get("label") or landcover.get("label")
-             or ndvi.get("label") or history.get("label") or "")
-    display_label = label or f"Study area {cache_key[:8]}"
-    geometry = (dem.get("geometry") or landcover.get("geometry")
-                or history.get("geometry") or ndvi.get("geometry") or {})
-    window = f"{(window_start or '')[:10]} → {(window_end or '')[:10]}"
 
-    prose = []
+def _finding_here(summary: dict, rain_totals: dict) -> str:
+    dem = summary.get("dem") or {}
+    landcover = summary.get("landcover") or {}
+    parts = []
+    classes = _classes(landcover)
+    if classes:
+        top = classes[0]
+        second = f", with {classes[1][0].lower()} ({_n(classes[1][1], 1)}%)" if len(classes) > 1 else ""
+        parts.append(f"Land cover is mostly {top[0].lower()} ({_n(top[1], 1)}%){second}"
+                     + (f" in the {landcover.get('year')} classification." if landcover.get("year") else "."))
     if dem.get("mean") is not None:
-        terrain = dem.get("terrain_type")
-        prose.append(f"Elevation averages {_n(dem.get('mean'), 0)} m"
-                     + (f" and the terrain is {terrain.lower()}" if terrain else "") + ".")
-    if top_class:
-        second = f", with {top_classes[1][0].lower()} ({_n(top_classes[1][1], 0)}%)" if len(top_classes) > 1 else ""
-        prose.append(f"Land cover is mostly {top_class[0].lower()} ({_n(top_class[1], 1)}%){second}.")
-    if ndvi.get("mean") is not None:
-        prose.append(f"NDVI averaged {_n(ndvi.get('mean'), 2)} on a 0–1 scale.")
+        terrain = dem.get("terrain") or {}
+        slope = f", mean slope {_n(terrain.get('slope_mean_deg'), 1)}°" if terrain.get("slope_mean_deg") is not None else ""
+        parts.append(f"Mean elevation is {_n(dem.get('mean'), 0)} m{slope}"
+                     + (f" ({str(dem.get('terrain_type')).lower()})." if dem.get("terrain_type") else "."))
     if rain_totals.get("months"):
         anomaly = rain_totals.get("anomaly_pct")
-        prose.append(f"Rainfall was {_n(rain_totals['total'], 0)} mm over {rain_totals['months']} months"
-                     + (f", {anomaly:+.1f}% against the 1991–2020 normal." if anomaly is not None else "."))
+        parts.append(f"Rainfall totalled {_n(rain_totals['total'], 0)} mm across {rain_totals['months']} months"
+                     + (f", {anomaly:+.1f}% against the stated normal." if anomaly is not None else "."))
+    return " ".join(parts) or "No usable land-cover, elevation or rainfall result is in this reading; check the source statuses below."
+
+
+def _finding_changed(change: dict, history: dict) -> str:
+    if change.get("status") == "ok":
+        transitions = change.get("transitions") or []
+        text = (f"{_n(change.get('changed_pct'), 1)}% of analysis cells changed land-cover class between "
+                f"{change.get('from_year')} and {change.get('to_year')} — about {_n(change.get('changed_area_km2'), 0)} km².")
+        if transitions:
+            first = transitions[0]
+            text += (f" The largest transition is {str(first.get('from_label')).lower()} to "
+                     f"{str(first.get('to_label')).lower()} ({_n(first.get('changed_pct'), 0)}% of changed cells).")
+        return text + " Change is a cell-by-cell comparison of annual maps, not a causal attribution."
+    series = history.get("series") or []
+    if series:
+        return (f"{len(series)} annual land-cover maps are available ({series[0].get('year')}–"
+                f"{series[-1].get('year')}); the cell-by-cell change table is not in this reading.")
+    return "A multi-year land-cover change table is not in this reading."
+
+
+def _finding_confidence(confidence: dict) -> str:
+    rows = (confidence or {}).get("rows") or []
+    if not rows:
+        return "Confidence rows were not returned; inspect the source statuses below."
+    parts = []
+    for row in rows:
+        reason = str((row.get("reasons") or [""])[0] or "").rstrip(".")
+        parts.append(f"{row.get('label')}: {row.get('grade')}" + (f" — {reason}" if reason else ""))
+    return ". ".join(parts) + "."
+
+
+def _finding_missing(summary: dict, rain_totals: dict, records: list, caveats: list[str]) -> str:
+    missing = []
+    checks = [
+        ("Elevation", summary.get("dem")),
+        ("Land cover", summary.get("landcover")),
+        ("Vegetation", summary.get("ndvi")),
+        ("Rainfall", summary.get("rainfall") or summary.get("chirps")),
+        ("Land-cover history", summary.get("landcover_history")),
+    ]
+    for label, payload in checks:
+        if not payload or payload.get("status") not in (None, "ok"):
+            detail = ""
+            if isinstance(payload, dict):
+                detail = payload.get("error") or payload.get("message") or payload.get("reason") or ""
+            missing.append(f"{label.lower()} ({payload.get('status') if isinstance(payload, dict) else 'not requested'}"
+                           + (f": {detail}" if detail else "") + ")")
+    if not rain_totals.get("months") and not any(item.startswith("rainfall") for item in missing):
+        missing.append("rainfall (no months available in this window)")
+    if not records:
+        missing.append("field observations (none attached; land-cover agreement with the ground is untested)")
+    else:
+        missing.append(f"field data covers {len(records)} observation{'s' if len(records) != 1 else ''}, not the whole boundary")
+    rain = summary.get("rainfall") or summary.get("chirps") or {}
+    suspect = rain.get("suspect_months") or []
+    if suspect:
+        missing.append(f"{len(suspect)} rainfall month{'s' if len(suspect) != 1 else ''} flagged as suspect")
+    missing.extend(str(item).rstrip(".") for item in caveats if item)
+    return "; ".join(missing) + "." if missing else "No material gaps were recorded for this window."
+
+
+def _evidence_rows(summary: dict, geometry: dict, confidence: dict, records: list, product: str) -> list[list[str]]:
+    dem = summary.get("dem") or {}
+    landcover = summary.get("landcover") or {}
+    history = summary.get("landcover_history") or {}
+    ndvi = summary.get("ndvi") or {}
+    rain = summary.get("rainfall") or summary.get(product) or {}
+    rows = []
+
+    def add(dataset: str, payload: dict, conf_label: str, default_limit: str, source_fallback: str):
+        grade, reason = _grade(confidence, conf_label)
+        status = payload.get("status") if isinstance(payload, dict) else None
+        if not payload:
+            status_text = "not included"
+        elif payload.get("error"):
+            status_text = "error"
+        elif status and status != "ok":
+            status_text = str(status).replace("_", " ")
+        else:
+            status_text = "read"
+        evidence = payload.get("evidence") if isinstance(payload.get("evidence"), dict) else {}
+        source = (payload.get("source") or payload.get("source_collection")
+                  or evidence.get("source") or source_fallback)
+        limit = str(payload.get("warning") or payload.get("caveat") or payload.get("note") or default_limit)
+        if reason and reason not in (limit, "Source returned a complete result for the selected window."):
+            limit = f"{limit} {reason}".strip()
+        window = payload.get("window") or payload.get("requested_window") or {}
+        date_label = ""
+        if isinstance(window, dict) and window.get("start"):
+            date_label = f"{str(window.get('start'))[:10]} → {str(window.get('end') or '')[:10]}"
+        elif payload.get("year"):
+            date_label = str(payload.get("year"))
+        rows.append([
+            dataset, str(source), _resolution(payload) if payload else "—", date_label or "—",
+            status_text, grade, limit,
+        ])
+
+    area = (summary.get("analysis") or {}).get("bbox_area_km2")
+    contour = ""
+    if isinstance(geometry, dict):
+        coords = []
+        for ring in _flatten_geo(geometry):
+            coords.extend(ring)
+        if coords:
+            lons = [p[0] for p in coords]; lats = [p[1] for p in coords]
+            contour = f"bbox {min(lons):.4f},{min(lats):.4f} → {max(lons):.4f},{max(lats):.4f}"
+    rows.append([
+        "Boundary", "Customer outline", f"{_n(area, 1)} km²" if isinstance(area, (int, float)) else "—",
+        contour or "—", "pinned", _grade(confidence, "Boundary")[0] or "—",
+        _grade(confidence, "Boundary")[1] or "Depends on the outline supplied; no cadastral or legal verification.",
+    ])
+    add("Elevation & terrain", dem, "Elevation", "30 m terrain smoothing; no ground survey.", "Copernicus DEM GLO-30 · 30 m")
+    add("Land cover", landcover, "Land cover", "Annual classification; rangeland and shrub can be confused in dry seasons.", "Esri 10 m Land Cover")
+    add("Land-cover history", history, "", "Class changes can reflect classifier drift; inspect the transition table.", "Esri 10 m annual series")
+    add("Vegetation", ndvi, "Vegetation", "Cloud and composite gaps are flagged; coarse pixels may not represent small parcels.", "MODIS / Landsat / Sentinel-2")
+    add("Rainfall", rain, "Rainfall", "Gridded product; coarser than the boundary. Anomaly is a landscape signal, not a site gauge.", "CHIRPS / ERA5")
+    rows.append([
+        "Field observations",
+        "Uploaded / connector" if records else "None attached",
+        f"{len(records)} point{'s' if len(records) != 1 else ''}" if records else "—",
+        "—" if not records else f"{min((str(r.get('timestamp') or '')[:10] for r in records if r.get('timestamp')), default='—')} → "
+                                f"{max((str(r.get('timestamp') or '')[:10] for r in records if r.get('timestamp')), default='—')}",
+        "joined" if records else "missing",
+        "observed" if records else "unconfirmed",
+        "Field points are samples; they do not prove the whole boundary." if records else "No field observations attached; ground agreement is untested.",
+    ])
+    return rows
+
+
+def build_pack_pdf(summary: Optional[dict], *, geometry: Optional[dict] = None,
+                   records: Optional[list[dict]] = None, label: Optional[str] = None,
+                   file_name: Optional[str] = None, window_start: Optional[str] = None,
+                   window_end: Optional[str] = None, cache_key: Optional[str] = None,
+                   product: Optional[str] = None, app_version: Optional[str] = None) -> bytes:
+    """Compose the complete baseline pack from one summary and its field records."""
+    import evidence
+
+    records = [row for row in (records or []) if isinstance(row, dict)]
+    geometry = geometry or {}
+    summary = evidence.normalise_summary(summary or {}, geometry)
+    dem = summary.get("dem") or {}
+    landcover = summary.get("landcover") or {}
+    history = summary.get("landcover_history") or {}
+    ndvi = summary.get("ndvi") or {}
+    product = product or ((summary.get("rainfall") or {}).get("product")) or "rainfall"
+    rain_payload = summary.get("rainfall") or summary.get(product) or {}
+    rain_series = _filter_series(rain_payload.get("series") or [], window_start, window_end)
+    rain = {**rain_payload, "series": rain_series} if rain_payload else {}
+    veg_payload = summary.get("vegetation_series") or summary.get("vegetation") or {}
+    veg_rows = _filter_series(veg_payload.get("series") or [], window_start, window_end)
+    vegetation = {**veg_payload, "series": veg_rows} if veg_payload else {}
+    change = history.get("change") or {}
+    confidence = summary.get("confidence") or {}
+    caveats = [str(c) for c in (summary.get("caveats") or []) if c]
+    rain_totals = _rain_totals(rain)
+    veg_anomaly = _veg_anomaly(vegetation)
+    top_classes = _classes(landcover)
+    top_class = top_classes[0] if top_classes else None
+
+    admin = summary.get("admin") if isinstance(summary.get("admin"), dict) else {}
+    fallback_label = " · ".join(str(p) for p in (admin.get("country") or summary.get("country"),
+                                                   admin.get("admin1"), admin.get("admin2")) if p)
+    display_label = (label or fallback_label or rain.get("label") or dem.get("label")
+                     or landcover.get("label") or ndvi.get("label") or history.get("label")
+                     or f"Study area {(cache_key or '')[:8]}")
+    if not window_start or not window_end:
+        months = rain_series or _filter_series(rain_payload.get("series") or [], None, None)
+        if months:
+            window_start = window_start or f"{months[0].get('month', '')}-01"
+            window_end = window_end or f"{months[-1].get('month', '')}-28"
+    window = f"{(window_start or '')[:10] or 'window not stated'} → {(window_end or '')[:10] or 'window not stated'}"
 
     styles = getSampleStyleSheet()
     title = ParagraphStyle("ReportTitle", parent=styles["Title"], fontName="Helvetica-Bold",
-                           fontSize=22, leading=26, textColor=INK, spaceAfter=4, alignment=TA_LEFT)
+                           fontSize=23, leading=26, textColor=INK, spaceAfter=4, alignment=TA_LEFT)
     eyebrow = ParagraphStyle("Eyebrow", parent=styles["Normal"], fontName="Helvetica-Bold",
-                             fontSize=8, leading=10, textColor=CYAN, spaceAfter=5)
+                             fontSize=8, leading=10, textColor=SIGNAL, spaceAfter=5)
     body = ParagraphStyle("Body", parent=styles["BodyText"], fontName="Helvetica",
-                          fontSize=9.5, leading=14, textColor=INK, spaceAfter=8)
-    small = ParagraphStyle("Small", parent=body, fontSize=8, leading=11, textColor=MUTED)
+                          fontSize=9.5, leading=14, textColor=INK, spaceAfter=6)
+    small = ParagraphStyle("Small", parent=body, fontSize=7.8, leading=11, textColor=MUTED)
     heading = ParagraphStyle("Heading", parent=styles["Heading2"], fontName="Helvetica-Bold",
-                             fontSize=13, leading=16, textColor=INK, spaceBefore=12, spaceAfter=6)
-    cell = ParagraphStyle("Cell", parent=body, fontSize=8, leading=10, spaceAfter=0)
-    cell_head = ParagraphStyle("CellHead", parent=cell, fontName="Helvetica-Bold", textColor=colors.white)
+                             fontSize=13, leading=16, textColor=INK, spaceBefore=10, spaceAfter=5)
+    subhead = ParagraphStyle("SubHead", parent=body, fontName="Helvetica-Bold", fontSize=10, leading=13, spaceAfter=1)
+    cell = ParagraphStyle("Cell", parent=body, fontSize=7.4, leading=9.6, spaceAfter=0)
+    cell_small = ParagraphStyle("CellSmall", parent=cell, fontSize=6.6, leading=8.4)
+    cell_head = ParagraphStyle("CellHead", parent=cell, fontName="Helvetica-Bold",
+                               fontSize=7.2, leading=9, textColor=colors.white)
+
+    def table_style(header_bg=VOID, font_size=7.4) -> TableStyle:
+        return TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), header_bg),
+            ("GRID", (0, 0), (-1, -1), 0.35, RULE),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FAF7F0")]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 4),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ("FONTSIZE", (0, 1), (-1, -1), font_size),
+        ])
 
     def footer(canvas, doc):
         canvas.saveState()
@@ -273,23 +461,28 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
     story = [
         Paragraph("GEOCONTEXTUALIZE / BASELINE PACK", eyebrow),
         Paragraph("Baseline pack", title),
-        Paragraph(f"{_e(display_label)} · {_e(window)}", small),
+        Paragraph(f"{_e(display_label)} · {_e(window)}"
+                  + (f" · {len(records)} field observation{'s' if len(records) != 1 else ''}" if records else ""), small),
         Spacer(1, 4 * mm),
-        Paragraph(_e(" ".join(prose))
-                  or "The values available for this area are in the tables below; some sources returned no usable result.",
-                  body),
     ]
-    missing = []
-    if not dem or dem.get("status") not in (None, "ok"):
-        missing.append("elevation")
-    if not landcover or landcover.get("status") not in (None, "ok"):
-        missing.append("land cover")
-    if not rain_totals.get("months"):
-        missing.append("rainfall")
-    if missing:
+
+    # The four questions, in the same order as the web reading.
+    story.append(Paragraph("The finding in four questions", heading))
+    findings = [
+        ("01 What is here", _finding_here(summary, rain_totals)),
+        ("02 What changed", _finding_changed(change, history)),
+        ("03 How confident we are", _finding_confidence(confidence)),
+        ("04 What is missing", _finding_missing(summary, rain_totals, records, caveats)),
+    ]
+    for heading_text, text in findings:
+        story.append(Paragraph(_e(heading_text), subhead))
+        story.append(Paragraph(_e(text), body))
+
+    if confidence.get("label"):
         story.append(Paragraph(
-            f"Incomplete pack: no usable result yet for {', '.join(missing)}. "
-            "Re-download this report after the reading completes.", body))
+            f"<b>Verdict: {_e(confidence.get('label'))}.</b> This is not a certification, compliance verdict, "
+            "legal advice or field verification. It records what the sources support and where they stop.", small))
+        story.append(Spacer(1, 2 * mm))
 
     kpis = []
     if dem.get("mean") is not None:
@@ -305,42 +498,36 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
             kpis.append(["Ruggedness", f"TRI {_n(terrain_products.get('ruggedness_mean_m'), 1)} m",
                          f"p95 {_n(terrain_products.get('ruggedness_p95_m'), 1)} m · Riley"])
     if top_class:
-        kpis.append(["Land cover", top_class[0], f"{_n(top_class[1], 1)}% of the area"])
+        kpis.append(["Land cover", top_class[0], f"{_n(top_class[1], 1)}% of the area" +
+                     (f" · {landcover.get('year')}" if landcover.get("year") else "")])
     if ndvi.get("mean") is not None:
-        kpis.append(["Vegetation", _n(ndvi.get("mean"), 2), "mean NDVI, 0–1 scale"])
+        kpis.append(["Vegetation", _n(ndvi.get("mean"), 2), "mean NDVI, 0–1 scale" +
+                     (f" · {ndvi.get('sensor', {}).get('label')}" if isinstance(ndvi.get("sensor"), dict) and ndvi.get("sensor", {}).get("label") else "")])
     if rain_totals.get("months"):
         kpis.append(["Rainfall", f"{_n(rain_totals['total'], 0)} mm",
-                     f"{rain_totals['months']} months · {_n(rain_totals.get('anomaly_pct'), 1)}% vs normal"])
-    if kpis:
-        data = [[Paragraph("Indicator", cell_head), Paragraph("Value", cell_head), Paragraph("Context", cell_head)]]
-        data += [[Paragraph(_e(a), cell), Paragraph(_e(b), cell), Paragraph(_e(c), cell)] for a, b, c in kpis]
-        table = Table(data, colWidths=[42 * mm, 38 * mm, 82 * mm])
-        table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), VOID),
-            ("GRID", (0, 0), (-1, -1), 0.4, RULE),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 5),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-            ("TOPPADDING", (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ]))
-        story += [Spacer(1, 3 * mm), table]
+                     f"{rain_totals['months']} months · {_n(rain_totals.get('anomaly_pct'), 1)}% vs normal" if rain_totals.get("anomaly_pct") is not None else f"{rain_totals['months']} months"])
+    kpis.append(["Field observations", str(len(records)), (file_name or "attached to this reading") if records else "none attached"])
+    data = [[Paragraph("Indicator", cell_head), Paragraph("Value", cell_head), Paragraph("Context", cell_head)]]
+    data += [[Paragraph(_e(a), cell), Paragraph(_e(b), cell), Paragraph(_e(c), cell)] for a, b, c in kpis]
+    table = Table(data, colWidths=[34 * mm, 40 * mm, 100 * mm])
+    table.setStyle(table_style())
+    story += [Paragraph("Key figures", heading), table]
 
-    story += [Paragraph("The study area", heading), _map_drawing(geometry), Spacer(1, 3 * mm)]
+    story += [Paragraph("The study area", heading), _map_drawing(geometry), Spacer(1, 2 * mm)]
 
     signals = []
     if rain_totals.get("anomaly_pct") is not None:
         anomaly = rain_totals["anomaly_pct"]
         signals.append(f"Rainfall: {'drier' if anomaly <= -20 else 'wetter' if anomaly >= 20 else 'near normal'} "
-                       f"({anomaly:+.1f}% vs the 1991–2020 normal; bands at ±20%).")
+                       f"({anomaly:+.1f}% vs the stated normal; bands at ±20%).")
     if veg_anomaly is not None:
         signals.append(f"Vegetation: {'below' if veg_anomaly <= -10 else 'above' if veg_anomaly >= 10 else 'near'} "
                        f"its own 12-month normal ({veg_anomaly:+.1f}% NDVI; bands at ±10%).")
     if change.get("status") == "ok":
-        signals.append(f"Land cover: {_n(change.get('changed_pct'), 1)}% of cells changed "
+        changed_pct = change.get("changed_pct") or 0
+        signals.append(f"Land cover: {_n(changed_pct, 1)}% of cells changed "
                        f"{change.get('from_year')}–{change.get('to_year')} "
-                       f"({'stable' if change.get('changed_pct', 0) <= 2 else 'moderate turnover' if change.get('changed_pct', 0) <= 10 else 'large turnover'}; bands at 2% and 10%).")
+                       f"({'stable' if changed_pct <= 2 else 'moderate turnover' if changed_pct <= 10 else 'large turnover'}; bands at 2% and 10%).")
     if signals:
         story += [Paragraph("What this means", heading)]
         story += [Paragraph(f"• {_e(signal)}", body) for signal in signals]
@@ -359,71 +546,128 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
                 Paragraph(f"{_n(row.get('area_km2'), 0)} km²", cell),
                 Paragraph(f"{_n(row.get('changed_pct'), 0)}%", cell),
             ])
-        table = Table(rows, colWidths=[95 * mm, 35 * mm, 32 * mm])
-        table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), VOID), ("GRID", (0, 0), (-1, -1), 0.4, RULE),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-            ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-        ]))
+        table = Table(rows, colWidths=[105 * mm, 35 * mm, 34 * mm])
+        table.setStyle(table_style())
         story += [table]
 
     story += [Paragraph("Change over time", heading)]
-    rain_rows = rain.get("series") or []
-    veg_rows = vegetation.get("series") or []
-    story += [_line_chart(rain_rows, "precip_mm", "normal_mm", "Rainfall, mm", "mm"), Spacer(1, 2 * mm)]
-    story += [_line_chart(veg_rows, "value", "normal", "Vegetation, NDVI", "NDVI"), Spacer(1, 3 * mm)]
+    story += [_line_chart(rain_series, "precip_mm", "normal_mm", "Rainfall, mm", "mm"), Spacer(1, 2 * mm)]
+    story += [_line_chart(veg_rows, "value", "normal", "Vegetation, NDVI", "NDVI"), Spacer(1, 2 * mm)]
 
-    evidence = [[Paragraph("Source", cell_head), Paragraph("Resolution", cell_head),
-                 Paragraph("DOI / licence", cell_head), Paragraph("Method / notes", cell_head)]]
-    for key, payload in (("dem", dem), ("landcover", landcover), ("landcover_history", history),
-                         ("ndvi", ndvi), ("vegetation_series", vegetation), (product, rain)):
-        if not payload:
-            continue
-        doi_licence, _ = _doi_licence(key, payload)
-        evidence.append([
-            Paragraph(_e(payload.get("source") or payload.get("source_collection") or "—"), cell),
-            Paragraph(_e(_resolution(payload)), cell),
-            Paragraph(_e(doi_licence), cell),
-            Paragraph(_e(payload.get("warning") or payload.get("caveat") or payload.get("note") or ""), cell),
+    # Evidence register: source, resolution, date, status, confidence, limit.
+    story += [Paragraph("Evidence register", heading)]
+    evidence_rows = _evidence_rows(summary, geometry, confidence, records, product)
+    header = ["Dataset", "Source & resolution", "Date / window", "Status", "Confidence", "Limit"]
+    table_rows = [[Paragraph(h, cell_head) for h in header]]
+    for row in evidence_rows:
+        dataset, source, resolution_text, date_label, status_text, grade, limit = row
+        source_text = f"{source}" + (f" · {resolution_text}" if resolution_text and resolution_text != "—" else "")
+        table_rows.append([
+            Paragraph(_e(dataset), cell_small),
+            Paragraph(_e(source_text), cell_small),
+            Paragraph(_e(date_label), cell_small),
+            Paragraph(_e(status_text), cell_small),
+            Paragraph(_e(grade), cell_small),
+            Paragraph(_e(limit), cell_small),
         ])
-    if len(evidence) > 1:
-        story += [Paragraph("Evidence and method", heading)]
-        table = Table(evidence, colWidths=[54 * mm, 24 * mm, 38 * mm, 46 * mm])
-        table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), VOID), ("GRID", (0, 0), (-1, -1), 0.4, RULE),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-            ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-        ]))
+    table = Table(table_rows, colWidths=[26 * mm, 45 * mm, 22 * mm, 17 * mm, 18 * mm, 46 * mm], repeatRows=1)
+    table.setStyle(table_style())
+    story += [table]
+
+    # Field observations: the observation and the baseline in the same record.
+    story += [Paragraph("Field observations", heading)]
+    if records:
+        story.append(Paragraph(
+            f"{len(records)} observation{'s' if len(records) != 1 else ''}"
+            + (f" from {_e(file_name)}" if file_name else "")
+            + ". Coordinates are WGS84. Field points are samples, not a census.", small))
+        story.append(Spacer(1, 2 * mm))
+        fheader = ["ID", "Date", "Lon, lat", "Elev. m", "Land cover", "NDVI", "Rain mm", "Flags"]
+        frows = [[Paragraph(h, cell_head) for h in fheader]]
+        for row in records[:40]:
+            flags = row.get("flags") or []
+            if isinstance(flags, str):
+                flags = [flags]
+            lon = row.get("lon"); lat = row.get("lat")
+            frows.append([
+                Paragraph(_e(row.get("id") or "—"), cell_small),
+                Paragraph(_e(str(row.get("timestamp") or "")[:10] or "—"), cell_small),
+                Paragraph(_e(f"{float(lon):.4f}, {float(lat):.4f}" if isinstance(lon, (int, float)) and isinstance(lat, (int, float)) else "—"), cell_small),
+                Paragraph(_e(_n(row.get("elevation_m"), 0)), cell_small),
+                Paragraph(_e(row.get("landcover") or "—"), cell_small),
+                Paragraph(_e(_n(row.get("ndvi"), 2)), cell_small),
+                Paragraph(_e(_n(row.get("rainfall_mm"), 0)), cell_small),
+                Paragraph(_e("; ".join(str(f) for f in flags) if flags else "ok"), cell_small),
+            ])
+        table = Table(frows, colWidths=[17 * mm, 17 * mm, 25 * mm, 14 * mm, 24 * mm, 12 * mm, 15 * mm, 50 * mm], repeatRows=1)
+        table.setStyle(table_style())
         story += [table]
+        if len(records) > 40:
+            story.append(Paragraph(f"Showing the first 40 of {len(records)} observations. The full set is in the CSV/GeoJSON exports.", small))
+    else:
+        story.append(Paragraph(
+            "No field observations are attached to this reading. Land-cover agreement with the ground is untested; "
+            "the CSV/GeoJSON panel in the studio can attach points from CSV, GeoJSON, Kobo/ODK/Survey123, ArcGIS or EarthRanger.", body))
 
-    caveats: list[str] = []
-    for payload in (dem, landcover, history, ndvi, vegetation, rain):
-        if not payload:
-            continue
-        for note in list(payload.get("caveats") or []):
-            if note not in caveats:
-                caveats.append(str(note))
-        for field in ("warning", "caveat"):
-            value = payload.get(field)
-            if value and str(value) not in caveats:
-                caveats.append(str(value))
-    if caveats:
-        story += [Paragraph("Evidence notes", heading)]
-        story += [Paragraph(f"• {_e(c)}", small) for c in caveats[:12]]
+    # What it is not.
+    story += [Paragraph("What this is not", heading)]
+    for line in [
+        "Not a certification, a compliance verdict or legal advice.",
+        "Not a replacement for field verification, a VVB or your consultant.",
+        "Not independent assurance; confidence grades describe fit for the stated sources and limits.",
+        "Not a black-box score: the limits and missing evidence are named beside the figures.",
+    ]:
+        story.append(Paragraph(f"• {_e(line)}", small))
 
-    written = sorted(str(p.get("_artefact_written_at")) for p in
-                     (dem, landcover, history, ndvi, vegetation, rain)
-                     if p and p.get("_artefact_written_at"))
-    as_of = (f"Artefacts written {written[0][:10]}"
-             + (f" to {written[-1][:10]}" if len(written) > 1 and written[-1][:10] != written[0][:10] else "")
-             + ". ") if written else ""
-    story += [Spacer(1, 6 * mm), Paragraph(
-        f"Generated {datetime.date.today().isoformat()} from cached artifacts for {cache_key}. "
-        f"{as_of}"
-        "The report describes the selected datasets and window; it is not a certification or a causal attribution.",
-        small)]
+    # Provenance.
+    try:
+        manifest = evidence._evidence_manifest(
+            geometry, summary,
+            datasets=sorted(k for k in ("dem", "landcover", "landcover_history", "ndvi", "rainfall", "chirps", "vegetation_series") if summary.get(k)),
+            window={"start": (window_start or "")[:10], "end": (window_end or "")[:10]},
+            app_version=app_version or ((summary.get("analysis") or {}).get("app_version")) or "unknown",
+        )
+        prov = (f"Generated {manifest.get('generated_at')} · app {manifest.get('application_version')}"
+                + (f" · cache {cache_key}" if cache_key else "")
+                + f" · boundary sha256 {manifest.get('boundary_sha256')}"
+                + f" · summary sha256 {manifest.get('summary_sha256')}")
+    except Exception:  # noqa: BLE001 - provenance must not stop the report
+        prov = f"Generated {datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}"
+    story += [Paragraph("Provenance", heading), Paragraph(_e(prov), cell_small)]
 
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
     return buffer.getvalue()
+
+
+def build_pdf(cache_key: str, window_start: Optional[str] = None,
+              window_end: Optional[str] = None, product: str = "rainfall") -> bytes:
+    """Legacy cached-artefact report. New surfaces call build_pack_pdf directly."""
+    import jobs
+    import rainfall
+
+    dem = jobs.read_artefact(cache_key, "dem") or {}
+    landcover = jobs.read_artefact(cache_key, "landcover") or {}
+    history = jobs.read_artefact(cache_key, "landcover_history") or {}
+    ndvi = jobs.read_artefact(cache_key, "ndvi") or {}
+    vegetation = jobs.read_artefact(cache_key, "vegetation_series") or {}
+    rain = rainfall.read_cache(cache_key, product) or {}
+    geometry = (dem.get("geometry") or landcover.get("geometry")
+                or history.get("geometry") or ndvi.get("geometry") or {})
+    summary = {
+        "dem": dem or None,
+        "landcover": landcover or None,
+        "landcover_history": history or None,
+        "ndvi": ndvi or None,
+        "rainfall": rain or None,
+        "vegetation_series": vegetation or None,
+    }
+    return build_pack_pdf(
+        summary,
+        geometry=geometry,
+        label=(rain.get("label") or dem.get("label") or landcover.get("label")
+               or ndvi.get("label") or history.get("label") or f"Study area {cache_key[:8]}"),
+        window_start=window_start,
+        window_end=window_end,
+        cache_key=cache_key,
+        product=product,
+    )

@@ -53,3 +53,62 @@ class EvidenceOutputContradictionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SummaryNormalisationTests(unittest.TestCase):
+    def test_completed_rainfall_removes_the_stale_missing_caveat_and_rebalances_confidence(self):
+        boundary = {"type": "Polygon", "coordinates": [[[25.5, -32.7], [25.6, -32.7], [25.6, -32.6], [25.5, -32.6], [25.5, -32.7]]]}
+        series = [{"month": f"2025-{m:02d}", "precip_mm": 80, "normal_mm": 70} for m in range(1, 13)]
+        summary = {
+            "dem": {"status": "ok", "mean": 900, "resolution_m": 30},
+            "landcover": {"status": "ok", "classes": {"Rangeland": 60, "Trees": 40}, "resolution_m": 10},
+            "ndvi": {"status": "ok", "mean": 0.5, "resolution_m": 20},
+            "rainfall": {"status": "ok", "source": "CHIRPS", "resolution_km": 5.6, "series": series},
+            "caveats": ["Rainfall: unavailable (no_precomputed_series).", "Terrain is modelled."],
+            "confidence": {"rows": [], "verdict": "not_yet_defensible", "label": "Not yet defensible"},
+        }
+        out = evidence.normalise_summary(summary, boundary)
+        self.assertEqual(out["caveats"], ["Terrain is modelled."])
+        self.assertNotEqual(out["confidence"]["label"], "Not yet defensible")
+        grades = {row["label"]: row["grade"] for row in out["confidence"]["rows"]}
+        self.assertNotEqual(grades.get("Rainfall"), "low")
+
+    def test_pending_rainfall_keeps_the_gap_in_the_verdict(self):
+        boundary = {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}
+        summary = {
+            "dem": {"status": "ok"}, "landcover": {"status": "ok"}, "ndvi": {"status": "ok"},
+            "rainfall": {"status": "not_computed"},
+        }
+        out = evidence.normalise_summary(summary, boundary)
+        self.assertEqual(out["confidence"]["verdict"], "not_yet_defensible")
+
+
+class PackPdfTests(unittest.TestCase):
+    def test_pack_pdf_accepts_field_records_and_keeps_them_in_the_missing_statement(self):
+        boundary = {"type": "Polygon", "coordinates": [[[25.5, -32.7], [25.6, -32.7], [25.6, -32.6], [25.5, -32.6], [25.5, -32.7]]]}
+        records = [
+            {"id": "plot-01", "lon": 25.55, "lat": -32.65, "timestamp": "2026-11-10", "landcover": "Rangeland",
+             "ndvi": 0.42, "rainfall_mm": None, "elevation_m": 910, "flags": ["no rainfall for month"]},
+            {"id": "plot-02", "lon": 25.51, "lat": -32.68, "timestamp": "2026-11-11", "landcover": "Trees",
+             "ndvi": 0.55, "rainfall_mm": None, "elevation_m": 980, "flags": ["outside AOI bbox"]},
+        ]
+        series = [{"month": f"2025-{m:02d}", "precip_mm": 80, "normal_mm": 70} for m in range(1, 13)]
+        summary = {
+            "dem": {"status": "ok", "mean": 948, "resolution_m": 30},
+            "landcover": {"status": "ok", "classes": {"Rangeland": 52.5, "Trees": 32.0}, "year": 2023, "resolution_m": 10},
+            "landcover_history": {"status": "ok", "change": {"status": "ok", "from_year": 2021, "to_year": 2023,
+                                "changed_pct": 14.6, "changed_area_km2": 9.8, "stable_pct": 85.4,
+                                "transitions": [{"from_label": "Rangeland", "to_label": "Trees", "changed_pct": 62, "area_km2": 6}]}},
+            "ndvi": {"status": "ok", "mean": 0.53, "resolution_m": 20},
+            "rainfall": {"status": "ok", "product": "chirps", "source": "CHIRPS", "resolution_km": 5.6, "series": series},
+            "analysis": {"bbox_area_km2": 66.5},
+        }
+        out = evidence.normalise_summary(summary, boundary)
+        missing = report._finding_missing(out, report._rain_totals(out["rainfall"]), records, out.get("caveats") or [])
+        self.assertIn("2 observations", missing)
+        pdf = report.build_pack_pdf(
+            summary, geometry=boundary, records=records, label="KwaNojoli test", file_name="plots.csv",
+            window_start="2025-01-01", window_end="2025-12-31", cache_key="c" * 32, product="chirps",
+        )
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        self.assertGreater(len(pdf), 8000)

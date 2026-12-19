@@ -415,7 +415,8 @@ def compute_monthly_series(
             "reason": "no_modis_imagery",
             "warning": "No MODIS MOD13Q1 imagery covers this area for the period.",
         }
-    with rio.open(planetary_computer.sign(reference)) as src:
+    reference_href = reference[0] if isinstance(reference, (list, tuple)) else reference
+    with rio.open(planetary_computer.sign(reference_href)) as src:
         window = main._window_for_bbox(src, bbox)
         if window is None:
             return {

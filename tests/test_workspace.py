@@ -43,7 +43,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(workspace.list_projects(workspace.auth_user(second["token"])), [])
         self.assertIsNone(workspace.project(workspace.auth_user(second["token"]), project["id"]))
 
-    def test_comment_increments_version_and_is_attributed(self):
+    def test_comment_is_attributed_without_bumping_the_reading_version(self):
         account = workspace.register("owner@example.com", "password123", "Owner", "Org")
         user = workspace.auth_user(account["token"])
         project = workspace.create_project(
@@ -51,7 +51,9 @@ class WorkspaceTests(unittest.TestCase):
             {"name": "Site", "geojson": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}},
         )
         updated = workspace.update_project(user, project["id"], {"comment": "Check the eastern edge."})
-        self.assertEqual(updated["version"], 2)
+        self.assertEqual(updated["version"], 1)
+        self.assertEqual(updated["comments"][-1]["by"], "owner@example.com")
+        self.assertEqual(updated["comments"][-1]["text"], "Check the eastern edge.")
         self.assertEqual(len(updated["comments"]), 1)
         self.assertEqual(updated["comments"][0]["by"], "owner@example.com")
 
