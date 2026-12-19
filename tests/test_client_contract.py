@@ -254,14 +254,46 @@ class StudioContractTests(unittest.TestCase):
         map_component = (CLIENT_ROOT / "components" / "MapComponent.tsx").read_text(encoding="utf-8")
         self.assertIn("if (!readOnly)", map_component)
 
-    def test_workspace_card_does_not_call_a_draft_checked(self):
+    def test_workspace_visuals_and_ranking_are_wired(self):
         workspace = (CLIENT_ROOT / "app" / "workspace" / "page.tsx").read_text(encoding="utf-8")
         self.assertIn("Not read yet", workspace)
         self.assertIn("Copy reviewer link", workspace)
         self.assertIn("Remove site", workspace)
-        self.assertIn("Portfolio comparison", workspace)
-        self.assertIn("Export portfolio CSV", workspace)
-        self.assertIn('shape.type === "Feature"', workspace)
+        self.assertIn("PortfolioRanking", workspace)
+        self.assertIn("PortfolioMap", workspace)
+        self.assertIn("SiteGlyph", workspace)
+        self.assertIn("onExport={downloadPortfolioCsv}", workspace)
+        library = (CLIENT_ROOT / "lib" / "portfolio.ts").read_text(encoding="utf-8")
+        self.assertIn("export function readinessOf", library)
+        self.assertIn("Sources read", library)
+        self.assertIn("Confidence grades", library)
+        self.assertIn("Field observations", library)
+        ranking = (CLIENT_ROOT / "components" / "PortfolioRanking.tsx").read_text(encoding="utf-8")
+        self.assertIn("How readiness is built", ranking)
+        self.assertIn("not a score of", ranking)
+        self.assertIn("ecological value", ranking)
+        self.assertIn("Ranked by", ranking)
+        map_component = (CLIENT_ROOT / "components" / "PortfolioMap.tsx").read_text(encoding="utf-8")
+        self.assertIn("setWorkerUrl('/maplibre-gl-worker.mjs')", map_component)
+        self.assertIn("portfolio-pin", map_component)
+        glyph = (CLIENT_ROOT / "components" / "SiteGlyph.tsx").read_text(encoding="utf-8")
+        self.assertIn("shape.type === 'Feature'", glyph)
+
+    def test_landing_and_samples_lead_with_visuals(self):
+        landing = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        for marker in ("HeroMapStage", "hero-map-change.webp", "VisualProofSection", "SampleTrioSection", "Reveal", "CountUp", "SpotlightCard"):
+            self.assertIn(marker, landing)
+        self.assertTrue((CLIENT_ROOT / "public" / "images" / "hero-map-change.webp").exists())
+        self.assertTrue((CLIENT_ROOT / "public" / "images" / "hero-map-ndvi.webp").exists())
+        slideshow = (CLIENT_ROOT / "components" / "SampleSlideshow.tsx").read_text(encoding="utf-8")
+        self.assertIn("-map.webp", slideshow)
+        self.assertIn("Slide progress", "Slide progress" if "slide-progress" in slideshow else "")
+        for name in ("greater-mara", "eastern-cape", "xingu"):
+            self.assertTrue((CLIENT_ROOT / "public" / "samples" / f"{name}-map.webp").exists(),
+                            f"missing sample map {name}-map.webp")
+        motion = (CLIENT_ROOT / "components" / "Motion.tsx").read_text(encoding="utf-8")
+        for marker in ("export function Reveal", "export function CountUp", "export function SpotlightCard"):
+            self.assertIn(marker, motion)
 
     def test_header_autodetects_session_and_footer_has_trust_links(self):
         header = (CLIENT_ROOT / "components" / "SiteHeader.tsx").read_text(encoding="utf-8")
