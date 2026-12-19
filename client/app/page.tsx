@@ -341,9 +341,9 @@ export default function HomePage() {
             <div>
               <p className="label">Baseline evidence for conservation &amp; nature finance</p>
               <h1 className="display display-xl mt-7 max-w-[11ch] text-ink" aria-label="The baseline pack your reviewer can follow.">
-                {'The baseline pack your reviewer can '.split(' ').map((word, index) => (
-                  <span key={`${word}-${index}`} aria-hidden className="word-rise mr-[0.18em] inline-block" style={{ animationDelay: `${index * 60}ms` }}>
-                    {word}
+                {'The baseline pack your reviewer can '.split(' ').filter(Boolean).map((word, index) => (
+                  <span key={`${word}-${index}`} aria-hidden className="inline">
+                    <span className="word-rise inline-block" style={{ animationDelay: `${index * 60}ms` }}>{word}</span>{' '}
                   </span>
                 ))}
                 <span aria-hidden className="word-rise mark inline-block" style={{ animationDelay: '480ms' }}>follow.</span>

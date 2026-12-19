@@ -88,12 +88,12 @@ function EmptyPortfolioVisual() {
         <span className="rounded-full border border-[#F4F0E6]/25 bg-[#14271d]/70 px-3 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-[#F4F0E6] backdrop-blur">Sample · Eastern Cape</span>
         <span className="rounded-full border border-[#F4F0E6]/20 bg-[#14271d]/55 px-3 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-[#E8E2D3] backdrop-blur">NDVI · Landsat</span>
       </div>
-      <div className="absolute inset-x-5 bottom-5 max-w-[24rem]">
+      <div className="absolute inset-x-5 bottom-5 max-w-[21rem] rounded-2xl border border-[#F4F0E6]/20 bg-[#14271d]/88 px-4 py-3.5 shadow-[0_20px_40px_-24px_rgba(0,0,0,0.75)] backdrop-blur">
         <p className="font-mono text-[0.625rem] uppercase tracking-[0.14em] text-[#E8C98D]">Your room starts here</p>
-        <p className="serif mt-2 text-[1.9rem] leading-[1.02] tracking-[-0.02em] text-[#F4F0E6]">
+        <p className="serif mt-1.5 text-[1.65rem] leading-[1.03] tracking-[-0.02em] text-[#F4F0E6]">
           One boundary. Then the map becomes <span className="italic text-[#E8C98D]">yours.</span>
         </p>
-        <p className="mt-2 text-[0.8125rem] leading-relaxed text-[#D5E0D8]">
+        <p className="mt-2 text-[0.75rem] leading-relaxed text-[#D5E0D8]">
           Add a site boundary below. Every reading lands on this map with its evidence, version and reviewer link attached.
         </p>
       </div>
