@@ -615,3 +615,91 @@ details.working > *:not(summary) { padding-top: 0.5rem; }
     height: auto !important;
   }
 }
+
+/* --- portfolio map pins --------------------------------------------------- */
+
+.portfolio-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border: 1px solid rgba(244, 240, 230, 0.42);
+  border-radius: 999px;
+  background: rgba(20, 39, 29, 0.82);
+  color: #f4f0e6;
+  padding: 0.28rem 0.65rem 0.28rem 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  box-shadow: 0 12px 24px -14px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(8px);
+  transition: transform 0.2s var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease);
+  white-space: nowrap;
+}
+.portfolio-pin:hover { transform: translateY(-1px); background: rgba(20, 39, 29, 0.96); }
+.portfolio-pin.is-selected {
+  background: #f4f0e6;
+  color: #17271e;
+  border-color: #ffffff;
+  transform: translateY(-1px);
+}
+.portfolio-pin-dot { width: 0.5rem; height: 0.5rem; border-radius: 999px; background: #8fd0a5; flex: none; }
+.portfolio-pin[data-status="review"] .portfolio-pin-dot { background: #efb36c; }
+.portfolio-pin[data-status="draft"] .portfolio-pin-dot { background: #a7b0a9; }
+.portfolio-pin-label { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+
+/* --- motion primitives (inspired by motion-primitives / design-spells) ---- */
+
+.motion-reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.75s var(--ease), transform 0.75s var(--ease);
+}
+.motion-reveal.is-visible { opacity: 1; transform: none; }
+
+.spotlight-card {
+  position: relative;
+  isolation: isolate;
+}
+.spotlight-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(30, 74, 49, 0.11), transparent 62%);
+  opacity: 0;
+  transition: opacity 0.35s var(--ease);
+  pointer-events: none;
+}
+.spotlight-card:hover::before { opacity: 1; }
+.spotlight-card > * { position: relative; z-index: 1; }
+
+.word-rise {
+  display: inline-block;
+  animation: word-rise 0.9s var(--ease) both;
+}
+@keyframes word-rise {
+  from { opacity: 0; transform: translateY(0.55em) rotate(1deg); filter: blur(5px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+.slide-progress {
+  transform-origin: left center;
+  animation: slide-progress linear forwards;
+}
+@keyframes slide-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-reveal { opacity: 1; transform: none; }
+  .word-rise { animation: none; filter: none; opacity: 1; transform: none; }
+  .slide-progress { animation: none; transform: scaleX(1); }
+}
+
+@keyframes ring-draw {
+  from { stroke-dashoffset: var(--ring-c); }
+  to { stroke-dashoffset: var(--ring-target); }
+}
