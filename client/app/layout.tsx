@@ -6,16 +6,18 @@ import "./globals.css";
 /* Fonts are self-hosted so the page does not depend on a third-party font CDN. */
 
 export const metadata: Metadata = {
-  title: 'GeoContextualize',
+  title: {
+    default: 'GeoContextualize — reviewer-ready baseline evidence',
+    template: '%s · GeoContextualize',
+  },
   description:
-    'Explore terrain, vegetation, rainfall and drought for any area using public satellite and climate data.',
-  keywords: 'geography, geospatial, mapping, satellite imagery, geographic context, earth analysis, NDVI, land cover, rainfall, EIA',
+    'Turn one boundary and one window into a source-traced baseline and change pack — and keep it answerable in an Evidence Room with versions, notes and change digests.',
+  keywords:
+    'baseline evidence, nature finance, MRV, verification, land cover change, NDVI, rainfall, field data, evidence manifest, conservation, TNFD, ESIA',
   icons: {
     icon: '/icon8.png',
   },
 };
-
-
 
 export default function RootLayout({
   children,
@@ -28,6 +30,13 @@ export default function RootLayout({
         <link
           rel="preload"
           href="/fonts/inter-var-latin.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/fonts/instrument-serif-latin.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"

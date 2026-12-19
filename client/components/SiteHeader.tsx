@@ -16,11 +16,10 @@ interface SiteHeaderProps {
 }
 
 const NAV = [
-  { href: '/app', label: 'Product' },
-  { href: '/sample', label: 'Sample' },
+  { href: '/sample', label: 'Sample pack' },
   { href: '/pricing', label: 'Pricing' },
-  { href: '/workspace', label: 'Workspace' },
-  { href: '/api/docs', label: 'API', external: true },
+  { href: '/workspace', label: 'Evidence Room' },
+  { href: '/pitch', label: 'Pitch it' },
 ];
 
 export function SiteHeader({ plan, signedIn = false, onSignOut }: SiteHeaderProps) {
@@ -38,57 +37,50 @@ export function SiteHeader({ plan, signedIn = false, onSignOut }: SiteHeaderProp
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
 
-  const item = 'hoverline block rounded-lg px-3 py-2 text-[0.875rem] text-ink-2 hover:text-ink';
+  const mobileItem = 'hoverline block rounded-lg px-3 py-2.5 text-[0.9375rem] text-ink-2 hover:text-ink';
 
   return (
     <header
       data-print-hide
-      className="sticky top-0 z-[900] border-b border-rule/60 bg-void/85 backdrop-blur-xl"
+      className="sticky top-0 z-[900] border-b border-rule/80 bg-void/90 backdrop-blur-xl"
     >
-      <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-5 py-3 sm:px-8">
-        <Link href="/" className="flex items-center gap-2.5" aria-label="GeoContextualize home">
-          <Mark size={18} />
-          <span className="text-sm font-semibold tracking-tight text-ink">GeoContextualize</span>
+      <div className="mx-auto flex max-w-[1360px] items-center gap-4 px-5 py-3.5 sm:px-8">
+        <Link href="/" className="group flex items-baseline gap-2.5" aria-label="GeoContextualize home">
+          <Mark size={17} className="translate-y-[2px]" />
+          <span className="serif text-[1.3rem] leading-none tracking-[-0.02em] text-ink">
+            GeoContextualize
+          </span>
         </Link>
         {plan && (
-          <span className="hidden rounded-full border border-rule px-2 py-0.5 text-[0.6875rem] text-ink-3 sm:inline">
+          <span className="hidden rounded-full border border-rule px-2.5 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-3 sm:inline">
             {plan}
           </span>
         )}
 
-        <nav className="ml-auto hidden items-center gap-1 md:flex" aria-label="Main">
-          {NAV.map((entry) =>
-            entry.external ? (
-              <a
-                key={entry.href}
-                href={entry.href}
-                target="_blank"
-                rel="noreferrer"
-                className="px-3 py-2 text-[0.8125rem] text-ink-2 transition hover:text-ink"
-              >
-                {entry.label}
-              </a>
-            ) : (
-              <Link
-                key={entry.href}
-                href={entry.href}
-                className="px-3 py-2 text-[0.8125rem] text-ink-2 transition hover:text-ink"
-                aria-current={pathname === entry.href ? 'page' : undefined}
-              >
-                {entry.label}
-              </Link>
-            ),
-          )}
+        <nav className="ml-auto hidden items-center gap-0.5 md:flex" aria-label="Main">
+          {NAV.map((entry) => (
+            <Link
+              key={entry.href}
+              href={entry.href}
+              className="rounded-full px-3.5 py-2 text-[0.8125rem] text-ink-2 transition-colors hover:bg-raised hover:text-ink"
+              aria-current={pathname === entry.href ? 'page' : undefined}
+            >
+              {entry.label}
+            </Link>
+          ))}
           {signedIn && onSignOut ? (
-            <button type="button" onClick={onSignOut} className="btn btn-quiet h-8 px-3 text-[0.8125rem]">
+            <button type="button" onClick={onSignOut} className="btn btn-quiet h-9 px-3 text-[0.8125rem]">
               Sign out
             </button>
-          ) : null}
-          {!signedIn && (
-            <Link href="/workspace" className="hidden px-2 py-2 text-[0.8125rem] text-ink-2 transition hover:text-ink sm:block">Sign in</Link>
+          ) : (
+            !signedIn && (
+              <Link href="/workspace" className="px-3 py-2 text-[0.8125rem] text-ink-2 transition hover:text-ink">
+                Sign in
+              </Link>
+            )
           )}
-          <Button asChild size="sm" className="ml-1">
-            <Link href="/app">Read an area</Link>
+          <Button asChild size="sm" className="ml-2 h-9 px-4 text-[0.8125rem]">
+            <Link href="/app">Read a boundary</Link>
           </Button>
         </nav>
 
@@ -98,31 +90,19 @@ export function SiteHeader({ plan, signedIn = false, onSignOut }: SiteHeaderProp
           aria-expanded={open}
           aria-controls="site-menu"
           aria-label={open ? 'Close menu' : 'Open menu'}
-          className="btn btn-ghost nav-toggle ml-auto h-9 w-9 px-0 md:hidden"
+          className="btn btn-ghost nav-toggle ml-auto h-9 w-9 px-0"
         >
           {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
         </button>
       </div>
 
       {open && (
-        <nav id="site-menu" aria-label="Main" className="border-t border-rule px-3 pb-3 md:hidden">
-          {NAV.map((entry) =>
-            entry.external ? (
-              <a
-                key={entry.href}
-                href={entry.href}
-                target="_blank"
-                rel="noreferrer"
-                className={item}
-              >
-                {entry.label}
-              </a>
-            ) : (
-              <Link key={entry.href} href={entry.href} className={item}>
-                {entry.label}
-              </Link>
-            ),
-          )}
+        <nav id="site-menu" aria-label="Main" className="border-t border-rule px-4 pb-4 md:hidden">
+          {NAV.map((entry) => (
+            <Link key={entry.href} href={entry.href} className={mobileItem}>
+              {entry.label}
+            </Link>
+          ))}
           {signedIn && onSignOut ? (
             <button
               type="button"
@@ -130,14 +110,18 @@ export function SiteHeader({ plan, signedIn = false, onSignOut }: SiteHeaderProp
                 setOpen(false);
                 onSignOut();
               }}
-              className={`${item} w-full text-left`}
+              className={`${mobileItem} w-full text-left`}
             >
               Sign out
             </button>
-          ) : null}
-          <div className="px-1 pt-2">
-            <Button asChild size="sm" className="w-full">
-              <Link href="/app">Read an area</Link>
+          ) : (
+            <Link href="/workspace" className={mobileItem}>
+              Sign in
+            </Link>
+          )}
+          <div className="px-1 pt-3">
+            <Button asChild size="sm" className="h-10 w-full text-sm">
+              <Link href="/app">Read a boundary</Link>
             </Button>
           </div>
         </nav>

@@ -149,14 +149,14 @@ function addAoi(map: MlMap, data: GeoJSON.GeoJsonObject | null | undefined): voi
     return;
   }
   map.addSource('aoi', { type: 'geojson', data: value });
-  map.addLayer({ id: 'aoi-fill', type: 'fill', source: 'aoi', paint: { 'fill-color': '#b9e84b', 'fill-opacity': 0.07 } });
+  map.addLayer({ id: 'aoi-fill', type: 'fill', source: 'aoi', paint: { 'fill-color': '#F4F0E6', 'fill-opacity': 0.05 } });
   // A white core on a dark halo is legible over satellite imagery, the green
   // land-cover layer and the light basemaps. Lime-on-green disappeared.
   map.addLayer({
     id: 'aoi-glow', type: 'line', source: 'aoi',
-    paint: { 'line-color': '#06202b', 'line-width': 7, 'line-opacity': 0.6, 'line-blur': 2 },
+    paint: { 'line-color': '#173B26', 'line-width': 7, 'line-opacity': 0.65, 'line-blur': 2 },
   });
-  map.addLayer({ id: 'aoi-line', type: 'line', source: 'aoi', paint: { 'line-color': '#4de2ff', 'line-width': 2.2, 'line-opacity': 1 } });
+  map.addLayer({ id: 'aoi-line', type: 'line', source: 'aoi', paint: { 'line-color': '#F8F4E8', 'line-width': 2.2, 'line-opacity': 1 } });
 }
 
 function addRasters(map: MlMap, layers: MapComponentProps['tileLayers']): void {
@@ -346,7 +346,7 @@ class DrawToolbarControl implements IControl {
         id: 'rectangle-preview',
         type: 'line',
         source: 'rectangle-preview',
-        paint: { 'line-color': '#4de2ff', 'line-width': 1.5, 'line-dasharray': [2, 1.5] },
+        paint: { 'line-color': '#F8F4E8', 'line-width': 1.5, 'line-dasharray': [2, 1.5] },
       }, map.getLayer('aoi-fill') ? 'aoi-fill' : undefined);
     }
     const polygon = this.rectangle(a, b);
@@ -399,7 +399,7 @@ const DRAW_STYLES: object[] = [
     type: 'fill',
     filter: ['all', ['==', '$type', 'Polygon']],
     paint: {
-      'fill-color': ['case', ['==', ['get', 'active'], 'true'], '#d6ff7a', '#b9e84b'],
+      'fill-color': ['case', ['==', ['get', 'active'], 'true'], '#F4F0E6', '#F4F0E6'],
       'fill-opacity': 0.1,
     },
   },
@@ -408,7 +408,7 @@ const DRAW_STYLES: object[] = [
     type: 'line',
     filter: ['any', ['==', '$type', 'LineString'], ['==', '$type', 'Polygon']],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': '#08101f', 'line-width': 6, 'line-opacity': 0.55 },
+    paint: { 'line-color': '#173B26', 'line-width': 6, 'line-opacity': 0.6 },
   },
   {
     id: 'gl-draw-lines',
@@ -416,7 +416,7 @@ const DRAW_STYLES: object[] = [
     filter: ['any', ['==', '$type', 'LineString'], ['==', '$type', 'Polygon']],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
-      'line-color': ['case', ['==', ['get', 'active'], 'true'], '#ffffff', '#4de2ff'],
+      'line-color': ['case', ['==', ['get', 'active'], 'true'], '#FFFFFF', '#F8F4E8'],
       'line-width': 2,
     },
   },
@@ -435,14 +435,14 @@ const DRAW_STYLES: object[] = [
     filter: ['all', ['==', '$type', 'Point'], ['==', 'meta', 'vertex'], ['!=', 'mode', 'simple_select']],
     paint: {
       'circle-radius': ['case', ['==', ['get', 'active'], 'true'], 5, 3],
-      'circle-color': '#4de2ff',
+      'circle-color': '#F4F0E6',
     },
   },
   {
     id: 'gl-draw-midpoint',
     type: 'circle',
     filter: ['all', ['==', 'meta', 'midpoint']],
-    paint: { 'circle-radius': 3, 'circle-color': '#4de2ff' },
+    paint: { 'circle-radius': 3.5, 'circle-color': '#F4F0E6' },
   },
 ];
 
@@ -468,7 +468,7 @@ function addPoints(map: MlMap, points: MapComponentProps['points']): void {
     source: 'points',
     paint: {
       'circle-radius': 5,
-      'circle-color': '#b9e84b',
+      'circle-color': '#F4F0E6',
       'circle-stroke-color': '#0b1020',
       'circle-stroke-width': 1.5,
     },
@@ -659,7 +659,7 @@ export default function MapComponent({
   }, [viewBounds]);
 
   return (
-    <div className="relative h-[440px] w-full sm:h-[540px] xl:h-[620px]">
+    <div className="relative h-[440px] w-full bg-[#E6E1D4] sm:h-[540px] xl:h-[620px]">
       <div ref={containerRef} className="h-full w-full" />
       {onClearOverlay && (tileLayers?.length ?? 0) > 0 && (
         <button
@@ -671,16 +671,18 @@ export default function MapComponent({
         </button>
       )}
       <style>{`
-        .maplibregl-ctrl-group{background:#121a2b;border:1px solid #24314a}
-        .maplibregl-ctrl-group button+button{border-top:1px solid #24314a}
+        .maplibregl-ctrl-group{background:#173B26 !important;border:1px solid #2F5A42 !important;border-radius:10px;overflow:hidden;box-shadow:0 14px 28px -20px rgba(26,33,29,.6)}
+        .maplibregl-ctrl-group button{background:transparent !important}
+        .maplibregl-ctrl-group button+button{border-top:1px solid #2F5A42 !important}
         .maplibregl-ctrl-group button span{filter:invert(1)}
-        .maplibregl-ctrl-attrib{background:rgba(11,16,32,.85);color:#8b98ad}
-        .maplibregl-ctrl-attrib a{color:#aab5cb}
-        .maplibregl-ctrl-scale{background:rgba(11,16,32,.8);border-color:#24314a;color:#aab5cb}
-        .maplibregl-ctrl-group button.geocontext-draw-control{display:flex;align-items:center;justify-content:center;padding:0;line-height:0;color:#e8ecf4}
+        .maplibregl-ctrl-group button:hover{background:rgba(244,240,230,.1) !important}
+        .maplibregl-ctrl-attrib{background:rgba(252,250,244,.92) !important;color:#3E4843 !important;border-radius:8px 0 0 0}
+        .maplibregl-ctrl-attrib a{color:#1E4A31 !important}
+        .maplibregl-ctrl-scale{background:rgba(252,250,244,.92) !important;border-color:#B4AA92 !important;color:#1A211D !important}
+        .maplibregl-ctrl-group button.geocontext-draw-control{display:flex;align-items:center;justify-content:center;padding:0;line-height:0;color:#F4F0E6}
         .geocontext-draw-control svg{display:block;pointer-events:none}
-        .geocontext-draw-control:hover{background:#1a2439;color:#fff}
-        .geocontext-draw-control.active{background:#b9e84b;color:#0b1020}
+        .geocontext-draw-control:hover{background:rgba(244,240,230,.12) !important;color:#FFFFFF}
+        .geocontext-draw-control.active{background:#F4F0E6 !important;color:#173B26 !important}
       `}</style>
     </div>
   );

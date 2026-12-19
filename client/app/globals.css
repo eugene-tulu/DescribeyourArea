@@ -1,33 +1,18 @@
 @import "tailwindcss";
 
 /* ---------------------------------------------------------------------------
-   Design basis: the colour language is the product's own.
+   GeoContextualize — "Alabaster & Moss".
 
-   Every person who opens this has already seen a false-colour vegetation
-   composite. Bare ground reads red, stressed cover reads amber, vigorous cover
-   reads yellow-green into deep green — and that ramp is the same ramp in every
-   product they have ever used. So the ramp became the interface rather than
-   decorating it: the chrome is drawn from the scale the user is reading, so the
-   surface and the evidence are one continuous instrument.
+   One product, one surface: a printed evidence dossier. Warm paper, deep ink,
+   one moss accent, ochre reserved for caveats. The public site, the studio,
+   the Evidence Room and the reviewer page all use these tokens; there is no
+   second dark theme to drift from.
 
-   The two briefs behind that, taken seriously rather than as decoration:
-
-   Chris Do — a product is positioned, not decorated. A land manager or an EIA
-   reviewer opening this should feel they have picked up an instrument, not
-   filled in a form. That means scale contrast (one very large statement
-   against small precise labels), a ground dark enough that the data glows on
-   it, and exactly one accent that means something.
-
-   Rory Sutherland — nobody would ever design it like this, which is the point.
-   Delight is differentiation, and this audience lives inside austere, joyless
-   tools. The move is recognition: the app's own skin is the thing it measures.
-   Warmth shows up as confidence in the copy and as motion that reads as
-   *alive*, never as animation for its own sake.
-
-   What was kept, deliberately, from the previous International Typographic
-   Style system: every figure is monospaced and tabular, provenance travels with
-   the value, and printing a result gives you the result. Those were the right
-   calls and a re-skin was not a reason to throw them away.
+   The brief, kept visible so the next edit does not undo it:
+   - Steve Jobs: one product, one flow, one action per screen. Say less.
+   - Chris Do: scale contrast, one accent, real proof, no decorative chrome.
+   - Rory Sutherland: the look of a costly signal. Rigour is shown through
+     provenance, dates, caveats and a manifest — not adjectives.
    --------------------------------------------------------------------------- */
 
 @font-face {
@@ -44,41 +29,53 @@
   font-display: swap;
   src: url("/fonts/jetbrains-mono-var-latin.woff2") format("woff2");
 }
-  
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/instrument-serif-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/instrument-serif-italic-latin.woff2") format("woff2");
+}
+
 :root {
-  /* Brand colours */
-  --void: #0B1020;
-  --surface: #121A2E;
-  --raised: #1B2540;
+  /* Three surfaces only. Ordered by luminance: ground < card < raised. */
+  --void: #F4F0E6;
+  --surface: #FCFAF4;
+  --raised: #FFFFFF;
 
-  /* Subtle highlights */
-  --light: rgba(133, 160, 222, 0.08);
-  --light-strong: rgba(166, 187, 235, 0.07);
+  /* Ink hierarchy: body is darkest, labels are lightest. */
+  --text: #1A211D;
+  --text-2: #3E4843;
+  --text-3: #5A655F;
 
-  /* Borders */
-  --line: rgba(186, 200, 229, 0.16);
-  --line-2: rgba(186, 200, 229, 0.30);
+  /* Rules */
+  --line: #D8D0BE;
+  --line-2: #B4AA92;
 
-  /* Typography */
-  --text: #F4F6FC;
-  --text-2: #D2DAEA;
-  --text-3: #AAB5CB;
+  /* One accent: moss. */
+  --signal: #1E4A31;
+  --signal-dim: #3E6B50;
 
-  /* Brand accent */
-  --signal: #B8C7FF;
-  --signal-dim: #91A2D8;
+  /* Warm highlights (kept subtle on paper). */
+  --light: rgba(30, 74, 49, 0.045);
+  --light-strong: rgba(30, 74, 49, 0.07);
 
-  /* Vegetation and analytical data colours */
-  --vigour: #C3F24E;
-  --deep: #55AD3E;
-  --stressed: #FFD166;
-  --bare: #FF8B76;
+  /* Caveat / error / vegetation tokens. */
+  --vigour: #3A6420;
+  --deep: #1E4A31;
+  --stressed: #8A4B1A;
+  --bare: #9F3A26;
+  --stressed-wash: #FBF0DF;
+  --bare-wash: #F8E3DC;
 
-  /* Status washes */
-  --stressed-wash: rgba(255, 209, 102, 0.13);
-  --bare-wash: rgba(255, 139, 118, 0.13);
-
-  /* Legacy aliases */
+  /* Legacy aliases — every component reads these. */
   --paper: var(--void);
   --ink: var(--text);
   --ink-2: var(--text-2);
@@ -89,63 +86,25 @@
   --caution: var(--stressed);
   --caution-wash: var(--stressed-wash);
 
-  /* Layout */
-  --measure: min(100% - 3rem, 1600px);
+  --measure: min(100% - 3rem, 1360px);
   --gap: 1.5rem;
-
-  /* Motion */
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out: cubic-bezier(0.33, 1, 0.68, 1);
+
+  color-scheme: light;
 }
 
-
-
-/* Dossier mode (Alabaster & Moss): the public face is a printed survey —
-   paper ground, ink text, one deep-green accent, ochre reserved for caveats.
-   Scoped by wrapper class so the dark bench (/app, signed-in workspace)
-   keeps its instrument theme untouched. */
+/* Kept as a no-op marker for older pages. There is no second theme. */
 .theme-dossier {
   color-scheme: light;
-  --void: #F8F6F0;
-  --surface: #FFFFFF;
-  --raised: #FFFFFF;
-  --light: rgba(45, 90, 61, 0.06);
-  --light-strong: rgba(45, 90, 61, 0.09);
-  --line: #D8D2C0;
-  --line-2: #B8AF98;
-  --rule: #D8D2C0;
-  --text: #1C2420;
-  --text-2: #4A5550;
-  --text-3: #55615B;
-  --ink: #1C2420;
-  --ink-2: #4A5550;
-  --ink-3: #55615B;
-  --caution: #9A5322;
-  color: var(--text);
-  --signal: #2D5A3D;
-  --signal-dim: #2D5A3D;
-  --vigour: #3F6B00;
-  --deep: #2D5A3D;
-  --stressed: #9A5322;
-  --stressed-wash: #FDF3E7;
-  --bare: #B3402A;
-  --bare-wash: #FBE4DE;
-}
-.theme-dossier .btn-primary { color: #FFFFFF; }
-.theme-dossier .btn-primary:not(:disabled):hover {
-  background: color-mix(in srgb, var(--signal) 82%, black);
-  box-shadow: 0 0 0 5px color-mix(in srgb, var(--signal) 16%, transparent);
-}
-@media (min-width: 768px) {
-  .nav-toggle { display: none !important; }
 }
 
 @theme inline {
   --color-paper: var(--paper);
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
-  --radius-xl: 24px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
   --r-sm: var(--radius-sm);
   --r-md: var(--radius-md);
   --r-lg: var(--radius-lg);
@@ -168,206 +127,197 @@
   --color-void: var(--void);
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
 }
 
 * {
   border-color: var(--line);
 }
 
-
 html {
   background: var(--void);
-  color-scheme: dark;
+  color-scheme: light;
   scroll-behavior: smooth;
 }
 
 body {
-  background:
-    radial-gradient(ellipse at 50% -16%, rgba(68, 91, 151, 0.2), transparent 55%),
-    var(--void);
+  background: var(--void);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.55;
+  font-size: 16px;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   font-feature-settings: "kern" 1, "liga" 1, "cv11" 1;
 }
 
-
-/* Material. A 2.5% film of noise over the whole page, fixed, so the ground is
-   never a flat fill. Expensive objects are never flat fills — it is the cheapest
-   available signal that a surface is a surface and not a colour, and it costs
-   one composited layer and no network. */
+/* Paper grain: just enough that a surface reads as paper, not a flat fill. */
 body::before {
   content: "";
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  opacity: 0.032;
+  opacity: 0.028;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-
-/* Keep interface labels readable while aligning numeric values in tables. */
-.fig,
-.fig * {
-  font-family: var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1, "zero" 1;
+::selection {
+  background: color-mix(in srgb, var(--signal) 22%, transparent);
+  color: var(--void);
 }
 
-/* Use the same clear sans-serif for headings and body copy. */
+/* --- typography ----------------------------------------------------------- */
+
 .display {
-  font-family: var(--font-sans);
-  font-weight: 600;
-  line-height: 1.08;
-  letter-spacing: -0.035em;
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 0.98;
+  letter-spacing: -0.018em;
   text-wrap: balance;
 }
+.display-xl { font-size: clamp(3rem, 7.6vw, 6.75rem); }
+.display-lg { font-size: clamp(2.5rem, 5.4vw, 4.5rem); }
+.display-md { font-size: clamp(1.9rem, 3.3vw, 2.9rem); }
+.display-sm { font-size: clamp(1.4rem, 2.2vw, 1.85rem); line-height: 1.05; }
 
-.display-xl {
-  font-size: clamp(2.5rem, 6vw, 5rem);
-}
-.display-lg {
-  font-size: clamp(2rem, 5.2vw, 4.25rem);
-}
-.display-md {
-  font-size: clamp(1.5rem, 3vw, 2.25rem);
-  line-height: 1.04;
-}
-
-/* The one accent, doing one job: a value worth looking at. */
 .mark {
   color: var(--signal);
   font-style: italic;
 }
 
-/* The measure: a column wide enough to read and narrow enough to scan. */
-.measure {
-  max-width: var(--measure);
-}
+.serif { font-family: var(--font-display); font-weight: 400; letter-spacing: -0.01em; }
+.lede { font-size: 1.125rem; line-height: 1.65; color: var(--text-2); max-width: 62ch; }
+.prose-measure { max-width: 68ch; }
 
-/* Section division is a rule, never a container. */
-.rule-t {
-  border-top: 1px solid var(--line);
-}
-.rule-b {
-  border-bottom: 1px solid var(--line);
-}
-.rule-strong-t {
-  border-top: 2px solid var(--line-2);
-}
-
-/* Labels do the work that badges and pills would otherwise do. */
 .label {
   font-size: 0.6875rem;
   letter-spacing: 0.13em;
   text-transform: uppercase;
   color: var(--text-3);
-  font-family: var(--font-sans);
+  font-family: var(--font-mono);
   font-weight: 500;
-  line-height: 1.4;
+  line-height: 1.45;
+}
+
+.fig,
+.fig * {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 1;
+  letter-spacing: -0.02em;
 }
 
 .headline {
   font-size: 1.0625rem;
   font-weight: 600;
-  letter-spacing: -0.012em;
+  letter-spacing: -0.015em;
 }
 
-/* Panels. A surface, a hairline and a top-light: enough to group, not enough to
-   decorate. The light is the part that does the work — it is what separates one
-   dark panel from the next without a heavier border. */
+.measure { max-width: var(--measure); }
+
+/* Section division is a rule, never a box. */
+.rule-t { border-top: 1px solid var(--line); }
+.rule-b { border-bottom: 1px solid var(--line); }
+.rule-strong-t { border-top: 2px solid var(--line-2); }
+.rule-double-t { border-top: 4px double var(--line-2); }
+
+/* A faint survey grid for select sections; never behind body copy. */
+.grid-paper {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--line) 45%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--line) 45%, transparent) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+/* --- surfaces ------------------------------------------------------------- */
+
 .panel {
-  background:
-    linear-gradient(
-      180deg,
-      var(--light-strong),
-      rgba(255, 255, 255, 0) 120px
-    ),
-    var(--surface);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.08) inset,
-    0 24px 48px -36px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 24px 48px -40px rgba(26, 33, 29, 0.35);
 }
 
 .rail {
-  background:
-    linear-gradient(
-      180deg,
-      var(--light-strong),
-      rgba(255, 255, 255, 0) 220px
-    ),
-    var(--raised);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-xl);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 30px 60px -40px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 30px 60px -46px rgba(26, 33, 29, 0.38);
 }
 
-
-/* The distinct bit: what kind of number this is, set in the same face as the
-   number so the source reads as part of the measurement, not as a disclaimer. */
-.status {
-  font-size: 0.625rem;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
-  font-weight: 600;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  padding: 0.1em 0.55em;
-  white-space: nowrap;
-  line-height: 1.5;
-}
-.status-observed { color: var(--text-2); }
-.status-derived { color: var(--text-2); }
-/* Modelled and unconfirmed are the two lanes that must not be mistaken for a
-   measurement, so they take the warm end of the ramp and a filled ground. */
-.status-modelled {
-  color: var(--stressed);
-  background: var(--stressed-wash);
-  border-color: color-mix(in srgb, var(--stressed) 42%, transparent);
-}
-.status-unconfirmed {
-  color: var(--stressed);
-  background: var(--stressed-wash);
-  border-color: color-mix(in srgb, var(--stressed) 42%, transparent);
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
 }
 
-/* Controls. One shape language, two weights: the primary action is a solid
-   signal, everything else is a hairline that lights on approach. */
+/* Full-bleed moss band for the one reframe that deserves contrast. */
+.band-moss {
+  background: #173B26;
+  color: #F4F0E6;
+}
+.band-moss .label { color: #B8C9BD; }
+.band-moss .mark { color: #E8C98D; }
+.band-moss .lede { color: #D5E0D8; }
+
+.btn-paper {
+  background: #F4F0E6;
+  color: #1A211D;
+  border: 1px solid #F4F0E6;
+}
+.btn-paper:not(:disabled):hover {
+  background: #FFFFFF;
+  border-color: #FFFFFF;
+  transform: translateY(-1px);
+}
+.btn-paper-ghost {
+  background: transparent;
+  color: #F4F0E6;
+  border: 1px solid #4C725B;
+}
+.btn-paper-ghost:not(:disabled):hover {
+  background: rgba(244, 240, 230, 0.1);
+  border-color: #8FA797;
+  transform: translateY(-1px);
+}
+
+/* --- controls ------------------------------------------------------------- */
+
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border-radius: var(--r-md);
+  border-radius: 999px;
   font-weight: 550;
   letter-spacing: -0.005em;
   white-space: nowrap;
   transition:
-    transform 0.28s var(--ease),
-    background-color 0.28s var(--ease),
-    border-color 0.28s var(--ease),
-    color 0.28s var(--ease),
-    box-shadow 0.28s var(--ease),
-    opacity 0.28s var(--ease);
+    transform 0.24s var(--ease),
+    background-color 0.24s var(--ease),
+    border-color 0.24s var(--ease),
+    color 0.24s var(--ease),
+    box-shadow 0.24s var(--ease),
+    opacity 0.24s var(--ease);
 }
 .btn:focus-visible {
   outline: 2px solid var(--signal);
   outline-offset: 3px;
 }
-.btn:disabled {
-  cursor: not-allowed;
+.btn:disabled { cursor: not-allowed; }
+
+.btn-primary {
+  background: var(--signal);
+  color: #FFFFFF;
+  border: 1px solid var(--signal);
 }
-/* A disabled primary used to be the same colour at 45% opacity, which on a dark
-   ground turns the accent into a muddy olive and reads as a broken button
-   rather than an unavailable one. Dropping to a flat inert surface says
-   "not yet" instead of "wrong". */
+.btn-primary:not(:disabled):hover {
+  background: #163B26;
+  border-color: #163B26;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--signal) 14%, transparent);
+  transform: translateY(-1px);
+}
+.btn-primary:not(:disabled):active { transform: translateY(0); }
 .btn-primary:disabled {
   background: var(--raised);
   border-color: var(--line);
@@ -377,37 +327,22 @@ body::before {
   transform: none;
 }
 
-.btn-ghost:disabled,
-.btn-quiet:disabled {
-  opacity: 0.5;
-}
-
-.btn-primary {
-  background: var(--signal);
-  color: #17213B;
-  border: 1px solid transparent;
-}
-
-.btn-primary:not(:disabled):hover {
-  background: #D0D9FF;
-  box-shadow: 0 0 0 5px color-mix(in srgb, var(--signal) 18%, transparent);
-  transform: translateY(-1px);
-}
-
-.btn-primary:not(:disabled):active {
-  transform: translateY(0);
-}
-
-
 .btn-ghost {
-  background: color-mix(in srgb, var(--text) 4%, transparent);
+  background: transparent;
   color: var(--text);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-2);
 }
 .btn-ghost:not(:disabled):hover {
-  background: color-mix(in srgb, var(--text) 9%, transparent);
-  border-color: var(--line-2);
+  background: var(--raised);
+  border-color: var(--text-2);
   transform: translateY(-1px);
+}
+.btn-ghost:disabled,
+.btn-quiet:disabled { opacity: 0.5; }
+
+.nav-toggle { display: inline-flex; }
+@media (min-width: 768px) {
+  .nav-toggle { display: none; }
 }
 
 .btn-quiet {
@@ -417,71 +352,90 @@ body::before {
 }
 .btn-quiet:not(:disabled):hover {
   color: var(--text);
-  background: color-mix(in srgb, var(--text) 7%, transparent);
+  background: color-mix(in srgb, var(--signal) 7%, transparent);
 }
 
-/* The segmented control: the range switcher and anything else that is one
-   choice out of a small set.
-
-   A track and a single lit thumb rather than four bordered buttons. Four borders
-   is a form; a track with a moving thumb is an instrument, and it is also the
-   interaction people already have a decade of muscle memory for from every
-   premium product they own. */
 .segmented {
   display: inline-flex;
   padding: 3px;
   gap: 2px;
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 35%, transparent);
   border: 1px solid var(--line);
 }
 .segmented-thumb {
   position: absolute;
   top: 3px;
   bottom: 3px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--text) 9%, transparent);
+  border-radius: 999px;
+  background: var(--raised);
   border: 1px solid var(--line-2);
-  box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.8);
-  transition:
-    transform 0.4s var(--ease),
-    width 0.4s var(--ease);
+  box-shadow: 0 2px 8px -4px rgba(26, 33, 29, 0.35);
+  transition: transform 0.35s var(--ease), width 0.35s var(--ease);
   pointer-events: none;
 }
 .segmented-item {
   position: relative;
   z-index: 1;
-  padding: 0.4rem 0.8rem;
-  border-radius: 9px;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
   font-size: 0.8125rem;
   font-weight: 500;
-  letter-spacing: -0.005em;
   color: var(--text-3);
   white-space: nowrap;
-  transition: color 0.28s var(--ease);
+  transition: color 0.24s var(--ease);
 }
 .segmented-item:hover { color: var(--text-2); }
 .segmented-item[aria-pressed="true"],
-.segmented-item[aria-selected="true"] {
-  color: var(--text);
-}
+.segmented-item[aria-selected="true"] { color: var(--text); }
 .segmented-item:focus-visible {
   outline: 2px solid var(--signal);
   outline-offset: 2px;
 }
 
-
-/* The evidence line: a single hairline that lights up on approach, so a table
-   of facts still has somewhere for the eye to land. */
 .hoverline {
-  transition: background-color 0.28s var(--ease), color 0.28s var(--ease);
+  transition: background-color 0.24s var(--ease), color 0.24s var(--ease);
   border-radius: var(--r-sm);
 }
-.hoverline:hover {
-  background: color-mix(in srgb, var(--text) 5%, transparent);
+.hoverline:hover { background: color-mix(in srgb, var(--signal) 5%, transparent); }
+
+.link {
+  color: var(--signal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.link:hover { text-decoration-thickness: 2px; }
+
+/* --- evidence status ------------------------------------------------------ */
+
+.status {
+  font-size: 0.625rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0.1em 0.55em;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+.status-observed { color: var(--text-2); }
+.status-derived { color: var(--text-2); }
+.status-modelled {
+  color: var(--caution);
+  background: var(--stressed-wash);
+  border-color: color-mix(in srgb, var(--caution) 42%, transparent);
+}
+.status-unconfirmed {
+  color: var(--caution);
+  background: var(--stressed-wash);
+  border-color: color-mix(in srgb, var(--caution) 42%, transparent);
 }
 
-/* Progressive disclosure for the working, opened one section at a time. */
+/* --- disclosure ----------------------------------------------------------- */
+
 details.working > summary {
   cursor: pointer;
   list-style: none;
@@ -499,7 +453,6 @@ details.working > summary::before {
   width: 1.1em;
   font-family: var(--font-mono);
   color: var(--text-3);
-  transition: transform 0.2s var(--ease);
 }
 details.working[open] > summary::before { content: "\2212"; }
 details.working > summary:hover { color: var(--text); }
@@ -520,39 +473,12 @@ details.working > *:not(summary) { padding-top: 0.5rem; }
   color: var(--text-2);
 }
 
-/* Hairlines between table-like rows instead of boxes around them. */
-.rows > * + * {
-  border-top: 1px solid var(--line);
-}
+.rows > * + * { border-top: 1px solid var(--line); }
 
-.link {
-  color: var(--signal);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  text-decoration-thickness: 1px;
-}
-.link:hover { text-decoration-thickness: 2px; }
+/* --- charts --------------------------------------------------------------- */
 
-::selection {
-  /* Derived from the accent rather than a second literal, so the selection
-     highlight cannot drift from it the way the literal did. */
-  background: color-mix(in srgb, var(--signal) 28%, transparent);
-  color: var(--void);
-}
-
-/* --- charts ----------------------------------------------------------------
-   A chart gets a room, not a cell. The plots below are full width of the
-   results column and roughly 300px tall, with 12px axis type inside a viewBox
-   that renders at up to 1.2x, so the numbers are readable at arm's length
-   rather than requiring a lean-in. The minimum width on the scroller is what
-   keeps that true on a phone: the plot gets a horizontal scroll rather than
-   being compressed until it is a secret again. */
-.chart {
-  padding: 1.75rem 0 0.5rem;
-}
-.chart + .chart {
-  padding-top: 2rem;
-}
+.chart { padding: 1.75rem 0 0.5rem; }
+.chart + .chart { padding-top: 2rem; }
 .chart-head {
   display: flex;
   flex-wrap: wrap;
@@ -580,67 +506,45 @@ details.working > *:not(summary) { padding-top: 0.5rem; }
   letter-spacing: -0.01em;
 }
 
-/* The two data-bearing shapes draw themselves in. Nothing else on this page
-   animates on arrival, because a static screen is easier to trust — but a line
-   that has just been measured is genuinely in flight, and this is the one place
-   that is true. */
+/* --- motion, only where something is genuinely in flight ------------------ */
+
 @keyframes draw {
   from { clip-path: inset(0 100% 0 0); }
   to { clip-path: inset(0 0 0 0); }
 }
-.reveal {
-  animation: draw 1.1s var(--ease) both;
-}
+.reveal { animation: draw 1.1s var(--ease) both; }
 .reveal-line {
   stroke-dasharray: 2400;
   stroke-dashoffset: 2400;
   animation: stroke-in 1.4s var(--ease) both;
 }
-@keyframes stroke-in {
-  to { stroke-dashoffset: 0; }
-}
+@keyframes stroke-in { to { stroke-dashoffset: 0; } }
 
-/* --- motion, with a reason -------------------------------------------------
-   This is a live instrument reading a moving planet, so motion is used only
-   where something is genuinely in flight or genuinely responding. Nothing
-   animates on idle, because a static screen is easier to trust. */
 @keyframes sweep {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(340%); }
 }
-.scan {
-  position: relative;
-  overflow: hidden;
-}
+.scan { position: relative; overflow: hidden; }
 .scan::after {
   content: "";
   position: absolute;
   inset: 0;
   width: 30%;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    color-mix(in srgb, var(--signal) 55%, transparent),
-    transparent
-  );
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--signal) 35%, transparent), transparent);
   animation: sweep 1.5s var(--ease) infinite;
 }
 
 @keyframes rise {
-  from { opacity: 0; transform: translateY(14px); }
+  from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.rise {
-  animation: rise 0.6s var(--ease) both;
-}
+.rise { animation: rise 0.55s var(--ease) both; }
 
 @keyframes pulse-soft {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }
 }
-.beat {
-  animation: pulse-soft 2.4s ease-in-out infinite;
-}
+.beat { animation: pulse-soft 2.4s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -650,22 +554,18 @@ details.working > *:not(summary) { padding-top: 0.5rem; }
     scroll-behavior: auto !important;
   }
   .scan::after { display: none; }
-  .reveal,
-  .reveal-line { animation: none; clip-path: none; stroke-dasharray: none; stroke-dashoffset: 0; }
+  .reveal, .reveal-line {
+    animation: none;
+    clip-path: none;
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+  }
 }
 
-/* --- printing --------------------------------------------------------------
-   Printing a result should produce the result, not a screenshot of a website.
-   The map is the one thing that cannot be printed, and it is the only thing
-   hidden outright: a basemap tile is thousands of small images that no printer
-   wants, so it is dropped rather than scaled into an unreadable smear. The dark
-   ground is inverted to ink on paper, and the accent darkens to something a
-   non-laminating printer can actually lay down. */
-@media print {
-  @page {
-    margin: 14mm;
-  }
+/* --- printing: the page is already a dossier ------------------------------ */
 
+@media print {
+  @page { margin: 14mm; }
   :root {
     --void: #ffffff;
     --surface: #ffffff;
@@ -675,72 +575,39 @@ details.working > *:not(summary) { padding-top: 0.5rem; }
     --text-3: #555555;
     --line: #cccccc;
     --line-2: #999999;
-    --signal: #0f5c50;
-    --signal-dim: #0f5c50;
-    --vigour: #3f6b00;
-    --deep: #2f6b1f;
+    --signal: #12422c;
+    --signal-dim: #12422c;
+    --ink: #000000;
+    --ink-2: #333333;
+    --ink-3: #555555;
+    --rule: #cccccc;
+    --accent: #12422c;
+    --caution: #7a4f00;
     --stressed: #7a4f00;
     --bare: #9c2f16;
-    --stressed-wash: #fbf1dc;
-    --bare-wash: #fbe4de;
     --light: transparent;
     --light-strong: transparent;
   }
-
-  body {
-    background: #fff;
-  }
-  body::before {
-    display: none;
-  }
-
-  /* Chrome that has nothing to do with the finding. */
-  nav,
-  .leaflet-container,
-  .leaflet-control-container,
-  [data-print-hide] {
+  body { background: #fff; }
+  body::before { display: none; }
+  nav, .leaflet-container, .leaflet-control-container, [data-print-hide] {
     display: none !important;
   }
-
-  main,
-  .max-w-4xl,
-  .max-w-6xl,
-  .max-w-7xl {
+  main, .max-w-4xl, .max-w-6xl, .max-w-7xl {
     max-width: none !important;
     margin: 0 !important;
     padding: 0 !important;
   }
-
-  .display {
-    font-size: 26pt !important;
-    color: #000 !important;
-  }
-
-  /* Panels become plain ruled blocks; a border in a page box is decoration. */
-  .panel,
-  .rail {
+  .display { font-size: 26pt !important; color: #000 !important; }
+  .panel, .rail {
     border: 0 !important;
     background: #fff !important;
     box-shadow: none !important;
     padding: 0 !important;
   }
-
-  a[href]::after {
-    content: "";
-  }
-
-  /* Keep a long evidence table from splitting a row across pages. */
-  tr,
-  .fig,
-  #rainfall-results figure {
-    break-inside: avoid;
-  }
-
-  /* Charts are inline SVG, so they remain sharp in the PDF. Remove the screen
-     minimum width and horizontal scroller that otherwise clip the plots. */
-  #rainfall-results .overflow-x-auto {
-    overflow: visible !important;
-  }
+  a[href]::after { content: ""; }
+  tr, .fig, #rainfall-results figure { break-inside: avoid; }
+  #rainfall-results .overflow-x-auto { overflow: visible !important; }
   #rainfall-results svg {
     width: 100% !important;
     min-width: 0 !important;
