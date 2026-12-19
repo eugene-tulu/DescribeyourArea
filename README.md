@@ -38,11 +38,12 @@ Reading one area is free. A 14-day trial is available for the room (10 sites, 1 
 |---|---|
 | `/` | Landing page: the promise, the problem evidence, the pack, field data, the next problem, who it is for, what it is not, offer + Reviewer's Baseline Checklist |
 | `/app` | **The Studio** — one flow: boundary → window → read → pack preview (PDF/CSV/JSON/manifest, order form) |
-| `/sample` | Representative static sample pack: Greater Mara, Kenya, 2024; figures, 60-second read, evidence register, manifest excerpt |
+| `/sample` | Slideshow of three representative sample packs — Greater Mara (Kenya), Eastern Cape (South Africa), Xingu Basin (Brazil) — with downloadable PDF, CSV, JSON and manifest |
 | `/pitch` | **Pitch it without us** — 30-second script, email template, Q&A, what not to say |
+| `/contact`, `/privacy`, `/terms` | Contact form, privacy and terms; password reset lives in `/workspace` |
 | `/pricing` | Offer, comparison, honest limits, FAQ, enterprise enquiry |
 | `/workspace` | **Evidence Room** — sites, versions, notes, watch/refresh, change digest, manifests, reviewer page, team, API keys |
-| `/d/[id]` | Reviewer page for a shared reading |
+| `/d/[id]` | Read-only reviewer dossier: findings, confidence, limits, field observations, PDF/manifest from the saved snapshot; no GIS editing controls |
 | `/home` → `/`; `/portfolio` → `/workspace` | Redirects for old links; duplicates removed |
 
 One design system everywhere: warm paper, deep ink, one moss accent, Instrument Serif / Inter / JetBrains Mono. See [`docs/UX_AND_DESIGN.md`](docs/UX_AND_DESIGN.md).
@@ -96,6 +97,7 @@ Live Planetary Computer/STAC tests are marked `network` and run explicitly with 
 - **One flow:** the 4,871-line studio was rebuilt into `client/app/app/page.tsx` + `client/components/StudioReading.tsx` + `client/components/StudioPackPreview.tsx` + `client/lib/studio.ts`. Cut: benchmarks, 3D terrain, raw control sprawl, admin resolver, duplicate routes/themes.
 - **Contradictions fixed:** PDF rainfall false-missing flag (`report._rain_totals`), JSON `area_km2` label bug (new export writes numeric area), manifest `area` block (never null; client/server mirror), sample manifest schema, middleware `/` → `/home` loop, pricing limits/annual math/SSO claims.
 - **Pitch in our absence:** `/pitch` and `docs/PITCH_IN_ABSENCE.md`.
+- **Post-audit fixes:** one normalized summary/confidence/caveat state across rail, reading, JSON, manifest, workspace and PDF; field observations persisted to the room and included in manifest/PDF/reviewer page; workspace links restore boundary+window and auto-read; reviewer page read-only with findings/limits; 3-region sample slideshow with real downloads; vegetation-series bug fixed; mobile overflow; password reset; contact/privacy/terms; refresh digest fixed.
 - **Docs kept coherent:** old strategy/audit/research docs removed. Remaining: [`ICP_RESEARCH.md`](docs/ICP_RESEARCH.md), [`PITCH_IN_ABSENCE.md`](docs/PITCH_IN_ABSENCE.md), [`SALES_PACK.md`](docs/SALES_PACK.md), [`METRICS.md`](docs/METRICS.md), [`UX_AND_DESIGN.md`](docs/UX_AND_DESIGN.md), [`RESTORE_AND_BACKUP.md`](docs/RESTORE_AND_BACKUP.md), [`DEPLOY_VERIFICATION.md`](docs/DEPLOY_VERIFICATION.md).
 
 ---

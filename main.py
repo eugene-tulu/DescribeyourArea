@@ -3263,6 +3263,52 @@ def _project_for_write(project_id: str, authorization: Optional[str] = None,
     return project, None
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    password: str
+
+
+@app.post("/v1/auth/forgot")
+async def auth_forgot_password(payload: ForgotPasswordRequest, http_request: Request):
+    import notify
+    import workspace
+
+    _rate_limit("forgot", _client_host(http_request), 5, 60)
+    token = None
+    try:
+        token = workspace.create_reset(payload.email)
+    except Exception:  # noqa: BLE001 - always answer the same way
+        token = None
+    if token:
+        base_url = (os.getenv("PUBLIC_APP_URL") or "https://geocontextualize.tech").rstrip("/")
+        try:
+            notify.send_email_to(
+                payload.email.strip().lower(),
+                "Reset your GeoContextualize password",
+                "A password reset was requested for this address.\n\n"
+                f"Open this link within one hour to set a new password:\n{base_url}/workspace?reset={token}\n\n"
+                "If you did not request this, you can ignore this message.",
+            )
+        except Exception:  # noqa: BLE001 - delivery failure must not enumerate users
+            pass
+    return {"status": "ok"}
+
+
+@app.post("/v1/auth/reset")
+async def auth_reset_password(payload: ResetPasswordRequest):
+    import workspace
+
+    try:
+        email = workspace.reset_password(payload.token, payload.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"status": "ok", "email": email}
+
+
 @app.post("/v1/auth/register")
 async def register_account(payload: RegisterRequest, http_request: Request = None,
                            response: Response = None):

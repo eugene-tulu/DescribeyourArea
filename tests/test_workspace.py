@@ -33,6 +33,19 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIn('GeoJSONRequest(geojson=row["geojson"], product=product)', source)
         self.assertNotIn("product=product,", source)
 
+    def test_password_reset_token_is_single_use(self):
+        account = workspace.register("reset@example.com", "password123", "Reset", "Org")
+        token = workspace.create_reset("reset@example.com")
+        self.assertTrue(token)
+        self.assertIsNone(workspace.create_reset("unknown@example.com"))
+        workspace.reset_password(token, "newpassword456")
+        with self.assertRaises(ValueError):
+            workspace.login("reset@example.com", "password123")
+        self.assertEqual(workspace.login("reset@example.com", "newpassword456")["user"]["email"], "reset@example.com")
+        with self.assertRaises(ValueError):
+            workspace.reset_password(token, "anotherpassword789")
+        self.assertEqual(account["user"]["email"], "reset@example.com")
+
     def test_register_login_and_tenant_isolation(self):
         first = workspace.register("a@example.com", "password123", "A", "Org A")
         second = workspace.register("b@example.com", "password123", "B", "Org B")

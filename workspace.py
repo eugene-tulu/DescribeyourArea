@@ -326,6 +326,70 @@ def login(email: str, password: str) -> dict[str, Any]:
         return {"token": token, "user": _user_view(user, org)}
 
 
+def create_reset(email: str) -> Optional[str]:
+    """Mint a one-hour password reset token when the address exists.
+
+    The route always answers the same way, so this never tells a caller which
+    emails have accounts.
+    """
+    email = (email or "").strip().lower()
+    if not _valid_email(email):
+        return None
+    with _LOCK:
+        data = _load()
+        user = next((row for row in data["users"].values() if row.get("email") == email), None)
+        if not user:
+            return None
+        now = datetime.now(timezone.utc)
+        resets = data.setdefault("resets", {})
+        for key in list(resets):
+            try:
+                if datetime.fromisoformat(resets[key]["expires_at"]) < now:
+                    resets.pop(key, None)
+            except (KeyError, TypeError, ValueError):
+                resets.pop(key, None)
+        token = secrets.token_urlsafe(32)
+        resets[_token_hash(token)] = {
+            "user_id": user["id"], "created_at": _now(),
+            "expires_at": (now + timedelta(hours=1)).isoformat(),
+        }
+        _save(data)
+        return token
+
+
+def reset_password(token: str, password: str) -> str:
+    if len(password or "") < 8:
+        raise ValueError("Use a password of at least 8 characters.")
+    if len(password or "") > _MAX_PASSWORD:
+        raise ValueError(f"Use a password of at most {_MAX_PASSWORD} characters.")
+    with _LOCK:
+        data = _load()
+        key = _token_hash(token or "")
+        entry = (data.get("resets") or {}).get(key)
+        if not entry:
+            raise ValueError("This reset link is invalid or has expired.")
+        try:
+            if datetime.fromisoformat(entry["expires_at"]) < datetime.now(timezone.utc):
+                data["resets"].pop(key, None)
+                _save(data)
+                raise ValueError("This reset link is invalid or has expired.")
+        except ValueError:
+            raise
+        user = data["users"].get(entry.get("user_id"))
+        if not user:
+            raise ValueError("This reset link is invalid or has expired.")
+        salt = secrets.token_bytes(16)
+        user["salt"] = salt.hex()
+        user["iterations"] = _PBKDF2_ITERATIONS
+        user["password"] = _hash_password(password, salt)
+        data["resets"].pop(key, None)
+        for session_key, session in list((data.get("sessions") or {}).items()):
+            if session.get("user_id") == user["id"]:
+                data["sessions"].pop(session_key, None)
+        _save(data)
+        return user["email"]
+
+
 def logout(token: str) -> None:
     with _LOCK:
         data = _load()

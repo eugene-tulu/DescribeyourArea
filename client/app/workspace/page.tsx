@@ -419,6 +419,9 @@ export default function WorkspacePage() {
   const [user, setUser] = useState<WorkspaceUser | null>(null);
   const [projects, setProjects] = useState<WorkspaceProject[]>([]);
   const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [showForgot, setShowForgot] = useState(false);
+  const [resetToken, setResetToken] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -510,8 +513,11 @@ export default function WorkspacePage() {
         if (!cancelled && body.user) { setUser(body.user); setToken('cookie'); }
       } catch { /* signed out */ }
     })();
-    const invite = new URLSearchParams(window.location.search).get('invite');
+    const params = new URLSearchParams(window.location.search);
+    const invite = params.get('invite');
     if (invite) setInviteToken(invite);
+    const reset = params.get('reset');
+    if (reset) setResetToken(reset);
     return () => { cancelled = true; };
   }, [base]);
 
@@ -564,6 +570,40 @@ export default function WorkspacePage() {
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Could not sign in.');
     } finally { setBusy(false); }
+  }
+
+  async function requestPasswordReset(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      await fetch(`${base}/v1/auth/forgot`, {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      setNotice('If that email has an account, a reset link is on its way. It expires in one hour.');
+    } catch {
+      setNotice('If that email has an account, a reset link is on its way. It expires in one hour.');
+    } finally { setBusy(false); }
+  }
+
+  async function submitPasswordReset(event: React.FormEvent) {
+    event.preventDefault();
+    if (!resetToken) return;
+    setBusy(true); setError(null);
+    try {
+      const response = await fetch(`${base}/v1/auth/reset`, {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: resetToken, password }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.detail || 'Could not reset the password.');
+      setResetToken(null); setMode('login'); setPassword('');
+      setNotice('Password updated. Sign in with your new password.');
+      window.history.replaceState({}, '', '/workspace');
+    } catch (err) { showError(err instanceof Error ? err.message : 'Could not reset the password.'); }
+    finally { setBusy(false); }
   }
 
   async function acceptInvite(event: React.FormEvent) {
@@ -758,7 +798,7 @@ export default function WorkspacePage() {
       await navigator.clipboard.writeText(url);
       toast({ title: 'Reviewer link copied', description: url });
     } catch {
-      window.prompt('Copy the reviewer link', url);
+      toast({ title: 'Copy this reviewer link', description: url });
     }
   }
 
@@ -802,12 +842,25 @@ export default function WorkspacePage() {
         <div className="rounded-2xl border border-rule bg-surface p-6">
           <p className="label text-signal">Evidence Room</p>
           <h1 className="serif mt-2 text-[2rem] leading-[1.05] tracking-[-0.02em]">
-            {inviteToken ? 'Accept the invitation' : mode === 'login' ? 'Sign in to the room' : 'Create your organisation'}
+            {resetToken ? 'Set a new password' : inviteToken ? 'Accept the invitation' : showForgot ? 'Reset your password' : mode === 'login' ? 'Sign in to the room' : 'Create your organisation'}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-ink-3">
-            {inviteToken ? 'Set a password to join your team.' : 'Named sites, versions, notes and change digests. The pack answered the first question; the room keeps answering.'}
+            {resetToken ? 'Choose a password of at least eight characters.' : inviteToken ? 'Set a password to join your team.' : showForgot ? 'We will send a one-hour reset link if that address has an account.' : 'Named sites, versions, notes and change digests. The pack answered the first question; the room keeps answering.'}
           </p>
-          {inviteToken ? (
+          {resetToken ? (
+            <form onSubmit={submitPasswordReset} className="mt-6 space-y-3">
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} placeholder="New password" className="h-10 w-full rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
+              {error && <p className="text-[0.8125rem] text-bare">{error}</p>}
+              <button type="submit" disabled={busy} className="btn btn-primary h-10 w-full">{busy ? 'Saving…' : 'Set new password'}</button>
+            </form>
+          ) : showForgot ? (
+            <form onSubmit={requestPasswordReset} className="mt-6 space-y-3">
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="Work email" className="h-10 w-full rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
+              {notice && <p className="text-[0.8125rem] leading-relaxed text-ink-2">{notice}</p>}
+              <button type="submit" disabled={busy} className="btn btn-primary h-10 w-full">{busy ? 'Sending…' : 'Send reset link'}</button>
+              <button type="button" onClick={() => { setShowForgot(false); setNotice(null); }} className="text-[0.8125rem] text-ink-3 underline">Back to sign in</button>
+            </form>
+          ) : inviteToken ? (
             <form onSubmit={acceptInvite} className="mt-6 space-y-3">
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className="h-10 w-full rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
               <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} placeholder="Choose a password" className="h-10 w-full rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
@@ -825,14 +878,22 @@ export default function WorkspacePage() {
             )}
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="Work email" className="h-10 w-full rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} placeholder="Password" className="h-10 w-full rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
+            {notice && <p className="text-[0.8125rem] leading-relaxed text-ink-2">{notice}</p>}
             {error && <p className="text-[0.8125rem] text-bare">{error}</p>}
             <button type="submit" disabled={busy} className="btn btn-primary h-10 w-full">
               {busy ? 'Working…' : mode === 'login' ? 'Sign in' : 'Create workspace'}
             </button>
           </form>
-          <button type="button" onClick={() => setMode(mode === 'login' ? 'register' : 'login')} className="mt-4 text-[0.8125rem] text-ink-3 underline">
-            {mode === 'login' ? 'Create an organisation' : 'I already have an account'}
-          </button>
+          <div className="mt-4 flex flex-wrap items-center gap-4">
+            <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setNotice(null); }} className="text-[0.8125rem] text-ink-3 underline">
+              {mode === 'login' ? 'Create an organisation' : 'I already have an account'}
+            </button>
+            {mode === 'login' && (
+              <button type="button" onClick={() => { setShowForgot(true); setNotice(null); setError(null); }} className="text-[0.8125rem] text-ink-3 underline">
+                Forgot password?
+              </button>
+            )}
+          </div>
           </>
           )}
         </div>
