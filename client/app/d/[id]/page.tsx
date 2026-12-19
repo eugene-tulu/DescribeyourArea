@@ -341,7 +341,7 @@ export default function DashboardPage() {
       cacheKey: project.cache_key ?? null,
       windowStart: project.window_start ?? null,
       windowEnd: project.window_end ?? null,
-      appVersion: (project.snapshot as any)?.analysis?.app_version ?? 'unknown',
+      appVersion: (project.snapshot as { analysis?: { app_version?: string } } | null)?.analysis?.app_version ?? 'unknown',
     });
     download('evidence-manifest.json', JSON.stringify(manifest, null, 2), 'application/json');
     toast({ title: 'Manifest downloaded', description: 'Source, method and version for every figure.' });

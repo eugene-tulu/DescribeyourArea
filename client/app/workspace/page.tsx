@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { SiteHeader } from '@/components/SiteHeader';
@@ -243,7 +244,7 @@ function PortfolioFootprint({ projects, selectedId, onSelect }: {
   return (
     <div className="overflow-hidden rounded-xl border border-rule bg-void">
       <div className="flex items-center justify-between border-b border-rule/60 px-3 py-2">
-        <p className="label text-ink-3">Portfolio footprint</p>
+        <p className="label text-ink-3">Room footprint</p>
         <span className="fig text-[0.625rem] text-ink-3">{shapes.length} site{shapes.length === 1 ? '' : 's'}</span>
       </div>
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Map of site boundaries in this workspace" className="block h-[170px] w-full">
@@ -319,8 +320,8 @@ function SiteFootprint({ project, selected, onSelect }: {
     height - (offsetY + (lat - minLat) * scale),
   ] as const;
   return (
-    <button type="button" onClick={() => onSelect?.(project.id)} title={`${project.name} — show on portfolio map`}
-      aria-label={`Show ${project.name} on the portfolio map`}
+    <button type="button" onClick={() => onSelect?.(project.id)} title={`${project.name} — show on the room map`}
+      aria-label={`Show ${project.name} on the room map`}
       className={`block h-[68px] w-[112px] shrink-0 overflow-hidden rounded-lg border bg-void/60 transition ${
         selected ? 'border-signal' : 'border-rule hover:border-ink-3'}`}>
       <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid slice" className="h-full w-full" aria-hidden>
@@ -337,10 +338,10 @@ function SiteFootprint({ project, selected, onSelect }: {
 }
 
 function RainSparkline({ project }: { project: WorkspaceProject }) {
-  const summary = (project.last_summary ?? {}) as Record<string, any>;
+  const summary = (project.last_summary ?? {}) as { rainfall?: { series?: Array<{ precip_mm?: number }> } };
   const series = Array.isArray(summary.rainfall?.series) ? summary.rainfall.series : [];
   const values = series
-    .map((m: any) => Number(m?.precip_mm))
+    .map((m) => Number(m?.precip_mm))
     .filter((v: number) => Number.isFinite(v));
   if (values.length < 3) return null;
   const max = Math.max(...values, 1);
@@ -406,6 +407,7 @@ function groupPortfolios(projects: WorkspaceProject[]): PortfolioGroup[] {
 }
 
 export default function WorkspacePage() {
+  const router = useRouter();
   const { toast } = useToast();
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<WorkspaceUser | null>(null);
@@ -724,12 +726,12 @@ export default function WorkspacePage() {
         <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-5 py-12">
         <div className="grid w-full max-w-[980px] gap-4 lg:grid-cols-[460px_1fr]">
         <div className="rounded-2xl border border-rule bg-surface p-6">
-          <p className="label text-signal">Workspace</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">
-            {inviteToken ? 'Accept the invitation' : mode === 'login' ? 'Sign in to your workspace' : 'Create your organisation'}
+          <p className="label text-signal">Evidence Room</p>
+          <h1 className="serif mt-2 text-[2rem] leading-[1.05] tracking-[-0.02em]">
+            {inviteToken ? 'Accept the invitation' : mode === 'login' ? 'Sign in to the room' : 'Create your organisation'}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-ink-3">
-            {inviteToken ? 'Set a password to join your team.' : 'Named sites, versions, notes and watches. Reading the map stays free.'}
+            {inviteToken ? 'Set a password to join your team.' : 'Named sites, versions, notes and change digests. The pack answered the first question; the room keeps answering.'}
           </p>
           {inviteToken ? (
             <form onSubmit={acceptInvite} className="mt-6 space-y-3">
@@ -762,14 +764,14 @@ export default function WorkspacePage() {
         </div>
         <div className="hidden overflow-hidden rounded-2xl border border-rule bg-surface lg:block">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/mara-satellite.jpg" alt="Satellite view of the Greater Mara sample" className="h-44 w-full object-cover" />
+          <img src="/images/mara-terrain.jpg" alt="Satellite view of the Greater Mara sample" className="h-48 w-full object-cover object-center" />
           <div className="p-6">
-            <p className="label text-signal">Inside the workspace</p>
-            <h2 className="mt-2 text-xl font-semibold tracking-tight">A baseline you can point at.</h2>
+            <p className="label text-signal">Inside the Evidence Room</p>
+            <h2 className="serif mt-2 text-[1.7rem] leading-[1.05] tracking-[-0.015em]">The pack answered the first question. The room keeps answering.</h2>
             <ul className="mt-3 space-y-2 text-sm leading-relaxed text-ink-2">
               <li>Named sites with versions, sources and caveats on every figure.</li>
-              <li>Watches re-read monthly — changes (and all-clears) arrive by email.</li>
-              <li>A manifest and PDF your reviewer can follow back to the public data.</li>
+              <li>Re-reads and a what-changed digest — plus all-clears that arrive by email.</li>
+              <li>A reviewer link, notes and a manifest that trace every figure to public data.</li>
             </ul>
             <Link href="/sample" className="btn btn-ghost mt-5 h-9 px-3.5 text-[0.8125rem]">Open the Greater Mara sample</Link>
           </div>
@@ -788,7 +790,7 @@ export default function WorkspacePage() {
   const groups = groupPortfolios(projects);
   async function openDashboard(project: WorkspaceProject) {
     if (project.project_id) {
-      window.location.href = `/d/${project.project_id}`;
+      router.push(`/d/${project.project_id}`);
       return;
     }
     try {
@@ -799,7 +801,7 @@ export default function WorkspacePage() {
       if (!response.ok || !body?.dashboard_url) {
         throw new Error(body?.detail || 'Could not open the dashboard.');
       }
-      window.location.href = body.dashboard_url;
+      router.push(body.dashboard_url as string);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not open the dashboard.');
     }
@@ -824,18 +826,18 @@ export default function WorkspacePage() {
               <div aria-hidden className="pointer-events-none absolute -right-24 -top-32 h-72 w-72 rounded-full bg-signal/10 blur-3xl" />
               <div className="relative flex flex-wrap items-start justify-between gap-6">
                 <div className="max-w-xl">
-                  <p className="label text-signal">{user.org.name} · portfolio</p>
+                  <p className="label text-signal">{user.org.name} · Evidence Room</p>
                   <h1 className="display display-md mt-1">
                     {projects.length > 0 ? 'Your evidence, ready before the meeting.' : 'Start with one boundary.'}
                   </h1>
                   <p className="mt-2 text-sm leading-relaxed text-ink-3">
                     {projects.length > 0
-                      ? `${totalSites} site${totalSites === 1 ? '' : 's'} across ${portfolioCount} portfolio${portfolioCount === 1 ? '' : 's'}. Every reading carries its source, method and version so a reviewer can follow the number back.`
-                      : 'Upload a mine or conservation boundary. You get a named, versioned baseline — land cover, rainfall, terrain and NDVI — that holds up when a funder asks how you know.'}
+                      ? `${totalSites} site${totalSites === 1 ? '' : 's'} across ${portfolioCount} group${portfolioCount === 1 ? '' : 's'}. Every reading carries its source, method and version so a reviewer can follow the number back.`
+                      : 'Add a site boundary. You get a named, versioned baseline — land cover, rainfall, terrain and NDVI — that holds up when a reviewer asks how you know.'}
                   </p>
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Link href="/app" className="btn btn-primary h-9 px-3.5 text-[0.8125rem]">Read a new area</Link>
-                    <Link href="/portfolio" className="btn btn-ghost h-9 px-3.5 text-[0.8125rem]">Open portfolio</Link>
+                    <Link href="/sample" className="btn btn-ghost h-9 px-3.5 text-[0.8125rem]">See a sample pack</Link>
                   </div>
                 </div>
                 <div className="w-full max-w-md space-y-2">
@@ -1015,14 +1017,17 @@ export default function WorkspacePage() {
               </div>
               {group.needsReview > 0 && <span className="rounded-full bg-caution/10 px-2 py-0.5 text-[0.625rem] text-caution">{group.needsReview} need review</span>}
             </div>
-          {group.rows.map((project: WorkspaceProject, index: number) => {
+          {group.rows.map((project: WorkspaceProject) => {
             const area = projectAreaKm2(project);
             const sites = siteCount(project);
             const checked = project.last_checked_at || project.updated_at;
-            const summary = (project.last_summary ?? {}) as Record<string, any>;
-            const dominantClass = summary.landcover?.dominant_class as string | undefined;
-            const dominantPct = summary.landcover?.dominant_percentage as number | undefined;
-            const rainSeries = (Array.isArray(summary.rainfall?.series) ? summary.rainfall.series : []) as Array<{ precip_mm?: number }>;
+            const summary = (project.last_summary ?? {}) as {
+              landcover?: { dominant_class?: string; dominant_percentage?: number };
+              rainfall?: { series?: Array<{ precip_mm?: number }> };
+            };
+            const dominantClass = summary.landcover?.dominant_class;
+            const dominantPct = summary.landcover?.dominant_percentage;
+            const rainSeries = Array.isArray(summary.rainfall?.series) ? summary.rainfall.series ?? [] : [];
             const rainTotal = rainSeries.reduce((acc, m) => acc + (Number(m?.precip_mm) || 0), 0);
             const digest = project.last_digest ?? [];
             const comments = project.comments ?? [];
@@ -1058,7 +1063,7 @@ export default function WorkspacePage() {
                     {project.review_status === 'needs_review' ? 'Review changes'
                       : !project.last_checked_at ? 'Read now' : 'Open reading'}
                   </Link>
-                  <button type="button" onClick={() => void openDashboard(project)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Dashboard</button>
+                  <button type="button" onClick={() => void openDashboard(project)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Reviewer page</button>
                   <button type="button" onClick={() => void downloadManifest(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Manifest</button>
                 </div>
               </div>
