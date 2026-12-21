@@ -240,9 +240,10 @@ export default function PricingPage() {
                 </h2>
               </div>
               <p className="text-[0.9375rem] leading-relaxed text-ink-2 lg:pb-1">
-                Re-reads, versions, reviewer notes, change digests and a reviewer link. Billed monthly
-                or annually; annual is ten times the monthly price (two months free). Self-serve
-                checkout is not configured yet — plan requests go through the contact form.
+                Re-reads, versions, reviewer notes, change digests and a reviewer link. Seats are
+                editor seats — reviewer links are free and unlimited. Billed monthly or annually;
+                annual is ten times the monthly price (two months free). Self-serve checkout is not
+                configured yet — plan requests go through the contact form.
               </p>
             </div>
 
@@ -358,6 +359,72 @@ export default function PricingPage() {
             <div className="mt-6 max-w-[760px]">
               <EnterpriseEnquiryForm />
             </div>
+          </div>
+        </section>
+
+        <section className="border-b border-rule" aria-labelledby="compare-alternatives-heading">
+          <div className="mx-auto max-w-[1360px] px-5 py-14 sm:px-8 sm:py-20">
+            <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-end">
+              <div>
+                <p className="label">What you are actually comparing</p>
+                <h2 id="compare-alternatives-heading" className="display display-md mt-3 max-w-[16ch] text-ink">
+                  Three ways to get a baseline. <span className="mark">Choose the one that fits.</span>
+                </h2>
+              </div>
+              <p className="text-[0.9375rem] leading-relaxed text-ink-2 lg:pb-1">
+                A consultant brings local judgement and fieldwork; a specialist platform brings deeper
+                carbon or enterprise analytics; GeoContextualize brings a fixed-scope reviewer-ready
+                file and a room for the follow-up questions. Read the honest buyer&apos;s guide:{' '}
+                <Link href="/library/how-to-choose-a-geospatial-evidence-vendor" className="link">how to choose a geospatial evidence vendor</Link>.
+              </p>
+            </div>
+            <div className="mt-8 overflow-x-auto rounded-2xl border border-rule bg-surface">
+              <table className="w-full min-w-[780px] border-collapse text-left">
+                <caption className="sr-only">Comparison of consultant rebuild, specialist platform and GeoContextualize</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" className="label border-b border-rule px-5 py-4">Option</th>
+                    <th scope="col" className="label border-b border-rule px-5 py-4">What you get</th>
+                    <th scope="col" className="label border-b border-rule px-5 py-4">Price signal</th>
+                    <th scope="col" className="label border-b border-rule px-5 py-4">Trade-off</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    [
+                      'Consultant rebuild',
+                      'Bespoke judgement, fieldwork, local context and a named professional accountable for the assessment.',
+                      'Project fee, scope-driven; usually quoted per engagement.',
+                      'Slower and not a persistent, versioned record unless they build one for you.',
+                    ],
+                    [
+                      'Specialist carbon or nature platform',
+                      'Deeper carbon, biomass, biodiversity or enterprise risk models and reporting.',
+                      'Annual licence or quote; e.g. Space Intelligence screening from £7,000/year per country, or enterprise plans from Earth Blox / Sylvera / NatureAlpha.',
+                      'Built for specialist science or enterprise portfolios; may not produce a fixed-scope reviewer handover for a single site.',
+                    ],
+                    [
+                      'GeoContextualize',
+                      'One boundary, one window: reviewer-ready Baseline Pack with sources, limits, manifest and reviewer link; Evidence Room for versions, notes and change digests.',
+                      '$2,500 per site one-time; Evidence Room from $500/month. Free Studio reading marked DRAFT.',
+                      'Not carbon/biodiversity quantification, certification or independent assurance. It does not replace a VVB or field team.',
+                    ],
+                  ].map(([option, gets, price, tradeoff]) => (
+                    <tr key={option} className="border-b border-rule/70 last:border-b-0">
+                      <th scope="row" className="px-5 py-4 text-left align-top text-[0.875rem] font-semibold text-ink">{option}</th>
+                      <td className="px-5 py-4 align-top text-[0.8125rem] leading-relaxed text-ink-2">{gets}</td>
+                      <td className="px-5 py-4 align-top text-[0.8125rem] leading-relaxed text-ink-2">{price}</td>
+                      <td className="px-5 py-4 align-top text-[0.8125rem] leading-relaxed text-ink-2">{tradeoff}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-[0.75rem] leading-relaxed text-ink-3">
+              Competitor price signals are public list prices or quote-only ranges checked in December 2026;
+              they are not like-for-like. A specialist may be the better choice when you need carbon
+              quantification, certified methodology alignment or enterprise-wide risk analytics.
+            </p>
           </div>
         </section>
 

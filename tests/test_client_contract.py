@@ -301,8 +301,12 @@ class StudioContractTests(unittest.TestCase):
             "Actual reading · O.R. Tambo",
         ):
             self.assertIn(marker, landing)
-        for gimmick in ("CountUp", "SpotlightCard", "word-rise", "obs_014", "hero-map-change.webp"):
+        for gimmick in ("CountUp", "SpotlightCard", "word-rise", "obs_014"):
             self.assertNotIn(gimmick, landing)
+        # Map-led visuals: the landing and samples use real reviewer map captures.
+        self.assertIn("land-cover map over satellite imagery", landing)
+        self.assertIn("Reviewer dashboard map of", landing)
+        self.assertIn("dashboard.webp", landing)
         header = (CLIENT_ROOT / "components" / "SiteHeader.tsx").read_text(encoding="utf-8")
         self.assertIn("label: 'Library'", header)
         self.assertNotIn("label: 'Pitch it'", header)
@@ -401,6 +405,9 @@ class ProductSurfaceTests(unittest.TestCase):
         self.assertIn("UncomfortableQuestions", pricing)
         self.assertIn("pageMetadata", pricing)
         self.assertIn("faqJsonLd", pricing)
+        self.assertIn("What you are actually comparing", pricing)
+        self.assertIn("reviewer links are free and unlimited", pricing)
+        self.assertIn("Space Intelligence", pricing)
         for contradiction in ("Unlimited insights", "verifier-approved", "guaranteed"):
             self.assertNotIn(contradiction, pricing)
 

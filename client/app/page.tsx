@@ -114,7 +114,7 @@ function HeroPreview() {
         <div className="relative aspect-[16/10] overflow-hidden border-b border-rule bg-void">
           <Image
             src="/samples/eastern-cape-dashboard.webp"
-            alt="Actual GeoContextualize reviewer dashboard for O.R. Tambo in the Eastern Cape: 12,151 square kilometres, 52.6 percent rangeland, 905 millimetres of rainfall"
+            alt="GeoContextualize reviewer dashboard for O.R. Tambo in the Eastern Cape, showing the 2023 land-cover map over satellite imagery, 12,151 square kilometres, 52.6 percent rangeland and 905 millimetres of CHIRPS v3.0 rainfall"
             fill
             priority
             sizes="(max-width: 1024px) 100vw, 600px"
@@ -157,7 +157,7 @@ function VisualProofSection() {
         <div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-rule bg-surface p-3">
             <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-void">
-              <Image src="/samples/eastern-cape-dashboard.webp" alt="Actual reviewer dashboard capture of O.R. Tambo, Eastern Cape" fill sizes="(max-width: 768px) 100vw, 320px" className="object-cover" />
+              <Image src="/samples/eastern-cape-dashboard.webp" alt="Reviewer dashboard land-cover map of O.R. Tambo, Eastern Cape: rangeland, trees, built area and crops clipped to the boundary" fill sizes="(max-width: 768px) 100vw, 320px" className="object-cover" />
             </div>
             <div className="px-2 pb-1 pt-4">
               <p className="label text-ink-3">Land cover · 2023</p>
@@ -282,7 +282,7 @@ function SampleTrioSection() {
           {SAMPLE_TRIO.map((sample) => (
             <Link key={sample.id} href={`/sample?site=${sample.id}`} className="group block overflow-hidden rounded-2xl border border-rule bg-void transition duration-200 hover:border-line-2">
               <div className="relative aspect-[16/10] overflow-hidden border-b border-rule">
-                <Image src={sample.map} alt={`Reviewer dashboard capture for ${sample.title}: ${sample.stat}`} fill sizes="(max-width: 768px) 100vw, 420px" className="object-cover object-top" />
+                <Image src={sample.map} alt={`Reviewer dashboard map of ${sample.title} with land-cover layer and reading figures: ${sample.stat}`} fill sizes="(max-width: 768px) 100vw, 420px" className="object-cover object-top" />
               </div>
               <div className="flex items-end justify-between gap-3 p-4">
                 <div>

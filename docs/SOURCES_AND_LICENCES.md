@@ -62,3 +62,12 @@ GeoContextualize uses public Earth-observation datasets. Every reading carries t
 ## No endorsement
 
 GeoContextualize is independent. Reference to UCSB, the Climate Hazards Center, dynamical.org, Copernicus, ECMWF, ESA, NASA, USGS, Esri, Impact Observatory, Microsoft or OpenStreetMap does not imply endorsement of this product or of any reading. Provider names identify data and required attribution only. No website text from dynamical.org is reproduced; the CHIRPS v3.0 attribution above is the citation supplied with the data.
+
+
+## Sample boundaries
+
+- **Greater Mara, Kenya:** `GME_Maasai_mara.geojson` (1 polygon, 8,076.39 km² true polygon geodesic area; supplied as the Maasai Mara ecosystem boundary).
+- **O.R. Tambo, Eastern Cape, South Africa:** GAUL ADM2 boundary from the server's GAUL data API (12,150.98 km²).
+- **Brasil Novo, Pará, Brazil:** GAUL ADM2 boundary from the server's GAUL data API (6,390.21 km²).
+
+Boundary sources are not evidence of tenure or legal title; they are the pinned study outlines for the sample readings.

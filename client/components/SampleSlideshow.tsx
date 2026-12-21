@@ -146,7 +146,7 @@ export function SampleSlideshow() {
               <div className="relative aspect-[16/10] w-full">
                 <Image
                   src={`/samples/${sample.id}-dashboard.webp`}
-                  alt={`Actual reviewer dashboard screenshot for ${sample.location}`}
+                  alt={`Actual reviewer dashboard for ${sample.location} with the land-cover map clipped to the site boundary and the 2025 reading figures`}
                   fill
                   sizes="(max-width: 1024px) 100vw, 620px"
                   className="object-cover object-top transition duration-700 hover:scale-[1.02]"
