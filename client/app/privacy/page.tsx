@@ -1,7 +1,15 @@
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteFooter } from '@/components/SiteFooter';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = { title: 'Privacy' };
+export const metadata = pageMetadata({
+  title: 'Privacy',
+  description: 'How GeoContextualize stores account details, site boundaries, readings, versions, notes and field observations, and how to remove cached series and sites.',
+  path: '/privacy',
+  ogTitle: 'Privacy · GeoContextualize',
+  ogDescription: 'How GeoContextualize stores account details, site boundaries, readings, versions, notes and field observations, and how to remove cached series and sites.',
+  ogKicker: 'Privacy',
+});
 
 export default function PrivacyPage() {
   return (

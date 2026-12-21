@@ -8,15 +8,26 @@ const COLUMNS = [
       { href: '/app', label: 'Read a boundary' },
       { href: '/sample', label: 'Sample packs' },
       { href: '/pricing', label: 'Pricing' },
+      { href: '/pitch', label: 'Pitch it without us' },
+    ],
+  },
+  {
+    heading: 'Learn',
+    links: [
+      { href: '/library', label: 'Library' },
+      { href: '/lead-magnet/reviewer-baseline-checklist.pdf', label: "Reviewer's checklist (PDF)", external: true },
+      { href: '/methodology', label: 'Methodology & limits' },
+      { href: '/sources', label: 'Sources & licences' },
+      { href: '/glossary', label: 'Glossary' },
+      { href: '/faq', label: 'FAQ' },
     ],
   },
   {
     heading: 'The room',
     links: [
       { href: '/workspace', label: 'Evidence Room' },
-      { href: '/pitch', label: 'Pitch it without us' },
+      { href: '/about', label: 'About' },
       { href: '/contact', label: 'Contact' },
-      { href: '/lead-magnet/reviewer-baseline-checklist.pdf', label: "Reviewer's checklist", external: true },
     ],
   },
 ];
@@ -25,7 +36,7 @@ export function SiteFooter() {
   return (
     <footer className="border-t border-rule bg-void">
       <div className="mx-auto max-w-[1360px] px-5 py-12 sm:px-8">
-        <div className="grid gap-10 md:grid-cols-[1.3fr_0.7fr_0.7fr]">
+        <div className="grid gap-10 md:grid-cols-[1.2fr_0.7fr_0.8fr_0.6fr]">
           <div>
             <Link href="/" className="inline-flex items-baseline gap-2.5" aria-label="GeoContextualize home">
               <Mark size={16} />
@@ -65,7 +76,7 @@ export function SiteFooter() {
           ))}
         </div>
         <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-5 font-mono text-[0.6875rem] leading-relaxed text-ink-3">
-          <span>Public data: Copernicus DEM · Esri 10 m Land Cover · MODIS / Landsat / Sentinel-2 · CHIRPS / ERA5</span>
+          <span>Public data: Copernicus DEM GLO-30 · Esri 10 m Land Cover · MODIS / Landsat / Sentinel-2 · CHIRPS v3.0 / ERA5 (CC-BY-4.0) · <Link href="/sources" className="underline underline-offset-2 hover:text-ink">Sources &amp; licences</Link></span>
           <span className="flex flex-wrap items-center gap-3">
             <Link href="/privacy" className="hover:text-ink">Privacy</Link>
             <Link href="/terms" className="hover:text-ink">Terms</Link>

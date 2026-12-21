@@ -29,13 +29,14 @@
 
 | Offer | Price | Scope | What the buyer gets | Why it closes |
 |---|---|---|---|---|
-| **Baseline Pack** (the paid pilot) | **$2,500 / site**, one-time | One boundary, one window, all five sources (elevation & terrain, land cover, land-cover history, vegetation, rainfall), field-data enrichment, PDF/CSV/JSON/manifest, reviewer link, one revision round | The reviewer-ready file | Anchored below consultant rebuilds and RMI's $15k–$50k provider / $100k transaction costs. No annual commitment. Read the area first; order the pack when boundary & window are right. |
+| **Baseline Pack** (the paid pilot) | **$2,500 / site**, one-time | One boundary, one window, all five sources (elevation & terrain, land cover, land-cover history, vegetation, rainfall — CHIRPS v3.0 by default), field-data enrichment, human-checked final PDF/CSV/JSON/manifest, reviewer link, one revision round, Evidence Room onboarding | The reviewer-ready file | Anchored below consultant rebuilds and RMI's $15k–$50k provider / $100k transaction costs. No annual commitment. Read the area first (free DRAFT reading); order the pack when boundary & window are right. |
 | **Evidence Room — Starter** | **$500/mo** or **$5,000/yr** (two months free) | 10 active sites, 1 seat | Re-reads + change digest, reviewer links, versions & notes, review queue, exports, manifest | Keeps the pack answerable after acceptance. 14-day trial, no card. |
 | **Evidence Room — Professional** | **$1,500/mo** or **$15,000/yr** (two months free) | 100 active sites, 5 seats | Everything in Starter + portfolio grouping, API access and partner evidence jobs, admin/analyst/viewer roles, onboarding | For consultancies and platforms running a pipeline. |
 | **Enterprise** | **Custom** | Unlimited sites and seats, annual invoicing, custom terms | Everything in Professional + onboarding and custom terms | For lenders/platforms with multi-country portfolios. No SSO/SAML claim until shipped. |
 
 **Pricing rules**
-- Reading one area is free. The **Baseline Pack is the paid pilot**; there is no "free pilot".
+- Reading one area is free and produces a clearly marked **DRAFT** reading: PDF stamped "DRAFT READING — not a reviewed Baseline Pack", manifest status `"draft"`, no reviewer link. The **Baseline Pack is the paid pilot** and the human-checked final pack; there is no "free pilot".
+- Self-serve billing is not configured yet: plan CTAs route to `/contact`; no checkout wiring. Keep the "billing not configured" honesty.
 - Annual is ten times monthly = two months free. Never quote percentages that contradict the annual number.
 - Plan limits match the product: Starter 10 sites/1 seat; Professional 100 sites/5 seats; Enterprise unlimited.
 - Do not promise SSO/SAML; it is not live.
@@ -69,7 +70,7 @@ Qualify on **active trigger**. No deadline → nurture with the Reviewer's Basel
 1. **They name a real boundary.** Search a place or upload their GeoJSON in `/app`. Window: their real period.
 2. **Read.** Show the finding first, then the evidence register: source, date, status, confidence, limit. Point at one caveat and say it before they ask.
 3. **Field data.** Attach one CSV/GeoJSON row (or mention connectors) and show it joined to the baseline with a flag.
-4. **Pack preview.** Show PDF/CSV/JSON/manifest and the $2,500 order button. "This is the file your reviewer reads."
+4. **Pack preview.** Show the clearly marked DRAFT exports and explain what the $2,500 Baseline Pack adds: human check, final manifest/PDF, one revision round, reviewer link and Evidence Room onboarding. "This is the file your reviewer reads."
 5. **The next problem.** Open the Evidence Room. "This is where the reviewer's next question lives: versions, notes, change digest, one link. $500/month keeps it alive."
 6. **Close on the paid pilot:** "We'll confirm the boundary and window and invoice the $2,500 pack. One revision round included."
 
@@ -117,4 +118,34 @@ If the live read is unavailable, use `/sample` and be explicit that it is a repr
 
 **Approved claims:** source-traced, confidence-graded, manifest, reviewer-ready, field-data enrichment, versions/notes/change digest, 10/100/unlimited limits, role-based access, API on Professional+.
 **Forbidden claims:** certified, compliance-ready, verifier-approved, guaranteed approval, unlimited insights, replaces VVB/consultant/field verification, "AI platform", SSO/SAML (until live).
-**Proof to send:** `/sample` (representative pack), `/pitch` (the argument without us), RMI CCDF source link, one real anonymised pack when available.
+**Proof to send:** `/sample` (three real readings with CHIRPS v3.0 provenance, limits, PDF/CSV/JSON/manifest), `/library` (free ungated guides), `/pitch` (the argument without us), `/sources` (licences and attribution), RMI CCDF source link, one real anonymised pack when available.
+
+---
+
+## 11. Who this is not for
+
+Say this early and plainly; a qualified no is cheaper than a misread pack.
+
+- No active deadline or reviewer — wait until a decision depends on the evidence.
+- Needs certification, legal advice or independent assurance. We are not a VVB, a certification body or a legal opinion.
+- Needs carbon, biodiversity or soil quantification, or an impact/additionality determination.
+- Needs site-level microclimate from a 20–28 km weather grid.
+- Wants a generic map or weather-catalog viewer.
+- Wants a PDF without attaching field data or sharing a boundary.
+
+## 12. The uncomfortable questions
+
+State these before the buyer asks — they are the objection underneath the objection.
+
+- A 20–28 km weather grid cannot tell you the rainfall on your 500-hectare reserve.
+- A baseline pack does not prove impact, additionality or carbon/biodiversity value.
+- We are not a VVB, a certification body or a legal opinion.
+- A confidence grade is not a probability of approval.
+- We can only read what your boundary, window and field data let us see.
+
+## 13. Data provenance to quote accurately
+
+- Default rainfall: CHIRPS v3.0, daily 0.05° (~5.6 km) aggregated to monthly totals, 1991–2020 WMO normal from final data only, preliminary months flagged, land 60°N–60°S, CC-BY-4.0, DOI 10.15780/G2JQ0P. Attribution: UCSB Climate Hazards Center CHIRPS version 3.0 data processed by dynamical.org from the Climate Hazards Center data archive. Funk, C., Peterson, P., Harrison, L. et al. The Climate Hazards Center Infrared Precipitation with Stations, Version 3. Sci Data 13, 718 (2026), data https://doi.org/10.15780/G2JQ0P.
+- ERA5: 0.25° (~27.8 km) reanalysis, explicit alternative and automatic fallback outside the CHIRPS domain, CC-BY-4.0 (Earthmover Icechunk edition), DOI 10.24381/cds.adbb2d47.
+- Area everywhere is true polygon geodesic area; bounding-box area is separate and labelled, used only for live-read limits.
+- Do not claim endorsement by UCSB, the Climate Hazards Center, dynamical.org, Copernicus, ECMWF, ESA, NASA, USGS, Esri, Impact Observatory, Microsoft or OpenStreetMap.

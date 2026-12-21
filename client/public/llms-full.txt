@@ -1,0 +1,13 @@
+# GeoContextualize — fuller plain-text summary
+
+GeoContextualize (https://geocontextualize.tech) produces reviewer-ready baseline and change evidence for conservation and nature finance. A reading covers one pinned boundary and one time window and states what is here, what changed, how confident the evidence is and what is missing. Every figure carries source, date, resolution, licence and limits; field observations can be attached to the same record. The Evidence Room keeps versions, notes, reviewer links and change digests after acceptance.
+
+Audience: project developers and conservation organisations facing an active capital-raise, loan, credit/issuance, verification or disclosure trigger; MRV/ESG consultancies; nature-finance platforms and lenders; and the reviewers (VVBs, funds, lenders) who check the evidence.
+
+Free outputs: the Studio reading and the Reviewer's Baseline Checklist and Library guides are free and ungated. Free Studio PDF/JSON/manifest outputs are clearly marked DRAFT (not human-checked, no reviewer link). The paid Baseline Pack ($2,500 per site, one-time) is a human-checked fixed-scope final pack with final manifest/PDF, one revision round, reviewer link and Evidence Room onboarding. Evidence Room plans: Starter $500/month or $5,000/year; Professional $1,500/month or $15,000/year; Enterprise custom.
+
+Data and methods: default rainfall is CHIRPS v3.0 (0.05° daily ~5.6 km, aggregated to monthly totals, 1991–2020 normal from final data only, preliminary months flagged, 60°N–60°S land domain, CC-BY-4.0, DOI 10.15780/G2JQ0P, attribution to UCSB Climate Hazards Center / dynamical.org). ERA5 (0.25°, ~27.8 km, CC-BY-4.0 Earthmover edition, DOI 10.24381/cds.adbb2d47) is the explicit alternative and automatic fallback with a stated reason. Elevation uses Copernicus DEM GLO-30; land cover and history use Esri 10 m annual land cover; vegetation uses MODIS MOD13Q1 / Landsat / Sentinel-2. Area everywhere is true polygon geodesic area; bounding-box area is separate and labelled. Months are included only when all calendar days are present; missing and incomplete months are listed, never filled.
+
+Limits: not a certification, compliance verdict, legal advice, VVB verification or independent assurance; does not prove impact, additionality, carbon stock, biodiversity value or soil health; a confidence grade is not a probability of approval; a 20–28 km weather grid is not a site gauge.
+
+Key pages: /sample (three real readings), /library (ungated guides), /lead-magnet/reviewer-baseline-checklist.pdf, /methodology, /sources, /pricing, /faq, /glossary, /about, /pitch, /contact, /app.

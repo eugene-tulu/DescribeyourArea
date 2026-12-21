@@ -23,12 +23,12 @@ The full ICP research, including the next problem after the baseline pack, is in
 
 | Product | What it does | Price |
 |---|---|---|
-| **Baseline Pack** (paid pilot) | One boundary, one window, all five sources (elevation & terrain, land cover, land-cover history, vegetation, rainfall), field-data enrichment, PDF/CSV/JSON/evidence manifest, reviewer link, one revision round | **$2,500 / site**, one-time |
+| **Baseline Pack** (paid pilot) | One boundary, one window, all five sources (elevation & terrain, land cover, land-cover history, vegetation, rainfall — CHIRPS v3.0 by default), field-data enrichment, human-checked final PDF/CSV/JSON/evidence manifest, reviewer link, one revision round, Evidence Room onboarding | **$2,500 / site**, one-time |
 | **Evidence Room — Starter** | 10 active sites, 1 seat; monthly re-reads + change digest, reviewer links, versions/notes, review queue, exports | **$500/mo** or **$5,000/yr** (two months free) |
 | **Evidence Room — Professional** | 100 active sites, 5 seats; adds portfolio grouping, API access, partner evidence jobs, admin/analyst/viewer roles | **$1,500/mo** or **$15,000/yr** (two months free) |
 | **Enterprise** | Unlimited sites and seats, annual invoicing, custom terms, onboarding | Custom |
 
-Reading one area is free. A 14-day trial is available for the room (10 sites, 1 seat, no card). SSO/SAML is **not live yet** and is listed as such.
+Reading one area is free and produces a clearly marked **DRAFT** reading (PDF stamped DRAFT, manifest status `draft`, no reviewer link). The Baseline Pack is the human-checked final pack. A 14-day trial is available for the room (10 sites, 1 seat, no card). Self-serve billing checkout is not configured yet: plan CTAs route to `/contact`. SSO/SAML is **not live yet** and is listed as such.
 
 ---
 
@@ -36,12 +36,16 @@ Reading one area is free. A 14-day trial is available for the room (10 sites, 1 
 
 | Route | Purpose |
 |---|---|
-| `/` | Landing page: the promise, the problem evidence, the pack, field data, the next problem, who it is for, what it is not, offer + Reviewer's Baseline Checklist |
+| `/` | Landing page: the problem evidence, the pack, field data, the next problem, who it is for, who it is not for, the uncomfortable questions, the free Library and the ungated Reviewer's Baseline Checklist |
 | `/app` | **The Studio** — one flow: boundary → window → read → pack preview (PDF/CSV/JSON/manifest, order form) |
 | `/sample` | Slideshow of three real dashboard readings — Greater Mara (Kenya), O.R. Tambo (Eastern Cape, South Africa), Brasil Novo (Pará, Brazil) — with live reviewer links and the real PDF, CSV, JSON and manifest |
-| `/pitch` | **Pitch it without us** — 30-second script, email template, Q&A, what not to say |
+| `/pitch` | **Pitch it without us** — 30-second script, email template, Q&A, who this is not for, the uncomfortable questions, what not to say |
 | `/contact`, `/privacy`, `/terms` | Contact form, privacy and terms; password reset lives in `/workspace` |
-| `/pricing` | Offer, comparison, honest limits, FAQ, enterprise enquiry |
+| `/pricing` | Offer, comparison, DRAFT vs paid pack, honest limits, FAQ (server-rendered + FAQPage JSON-LD), enterprise enquiry |
+| `/library`, `/library/[slug]` | Free, ungated, printable guides for reviewers and project teams (9 guides), with answer-first summaries, primary sources and Article/BreadcrumbList/FAQPage JSON-LD |
+| `/methodology`, `/sources` | Methodology & limits, and Sources & licences (datasets, versions, DOIs, CC-BY-4.0 attribution, modifications, no-endorsement) |
+| `/about`, `/glossary`, `/faq` | Entity facts, stable definitions and the answer hub (FAQPage JSON-LD) |
+| `/sitemap.xml`, `/robots.txt`, `/llms.txt`, `/llms-full.txt`, `/og` | Technical SEO, crawler rules (public allowed, utility noindex), AI-readable summaries and generated 1200×630 OG images |
 | `/workspace` | **Evidence Room** — sites, versions, notes, watch/refresh, change digest, manifests, reviewer page, team, API keys |
 | `/d/[id]` | Read-only reviewer dossier: findings, confidence, limits, field observations, PDF/manifest from the saved snapshot; no GIS editing controls |
 | `/home` → `/`; `/portfolio` → `/workspace` | Redirects for old links; duplicates removed |
@@ -52,7 +56,10 @@ One design system everywhere: warm paper, deep ink, one moss accent, Instrument 
 
 ## Stack and local setup
 
-- **Backend:** FastAPI (`main.py`), Python; geospatial analysis over public sources (Copernicus DEM, Esri 10 m Land Cover and annual history, vegetation index, CHIRPS/ERA5 rainfall), workspace auth/orgs, leads, billing.
+- **Backend:** FastAPI (`main.py`), Python; geospatial analysis over public sources (Copernicus DEM GLO-30, Esri 10 m Land Cover and annual history, vegetation index, CHIRPS v3.0 rainfall by default with ERA5 fallback), workspace auth/orgs, leads, billing (not configured).
+- **Rainfall (Phase 1):** CHIRPS v3.0 daily 0.05° (~5.6 km) via the public dynamical.org Icechunk catalog, aggregated to monthly totals, 1991–2020 normal from final data only, preliminary months flagged, land 60°N–60°S; ERA5 (0.25°, ~27.8 km) is the explicit alternative and automatic fallback with a stated reason. Attribution, DOI (10.15780/G2JQ0P) and CC-BY-4.0 licence travel in every payload, manifest, CSV and PDF. Legacy CHIRPS v2/DEA store code is removed and the cache processing version is bumped.
+- **One area definition:** true polygon geodesic area everywhere (Studio, workspace, reviewer page, PDF, JSON, CSV, manifest, samples); bounding-box area is stored separately as `bbox_area_km2`, labelled "bounding-box area" and used only for live-read limits.
+- **Unsell / education:** ungated checklist and `/library`, "Who this is not for", "The uncomfortable questions", in-product teaching links, DRAFT vs paid Baseline Pack distinction.
 - **Frontend:** Next.js 16 (App Router), React, TypeScript, MapLibre GL, Tailwind CSS v4, custom dossier design system.
 
 ```bash
@@ -97,9 +104,9 @@ Live Planetary Computer/STAC tests are marked `network` and run explicitly with 
 - **One flow:** the 4,871-line studio was rebuilt into `client/app/app/page.tsx` + `client/components/StudioReading.tsx` + `client/components/StudioPackPreview.tsx` + `client/lib/studio.ts`. Cut: benchmarks, 3D terrain, raw control sprawl, admin resolver, duplicate routes/themes.
 - **Contradictions fixed:** PDF rainfall false-missing flag (`report._rain_totals`), JSON `area_km2` label bug (new export writes numeric area), manifest `area` block (never null; client/server mirror), sample manifest schema, middleware `/` → `/home` loop, pricing limits/annual math/SSO claims.
 - **Pitch in our absence:** `/pitch` and `docs/PITCH_IN_ABSENCE.md`.
-- **Post-audit fixes:** one normalized summary/confidence/caveat state across rail, reading, JSON, manifest, workspace and PDF; field observations persisted to the room and included in manifest/PDF/reviewer page; workspace links restore boundary+window and auto-read; reviewer page read-only with findings/limits; 3-region sample slideshow with real downloads; vegetation-series bug fixed; mobile overflow; password reset; contact/privacy/terms; refresh digest fixed.
+- **Post-audit fixes:** one normalized summary/confidence/caveat state across rail, reading, JSON, manifest, workspace and PDF; field observations persisted to the room and included in manifest/PDF/reviewer page; saved-site links use `workspace_project=<id>` and Studio fetches the saved boundary/window/product/reading from the authenticated workspace API (no giant URL, no offline-offer detour); reviewer page read-only with terrain-gap labels, history confidence and tile debounce/backoff; workspace CSV rounding, styled remove modal and upgrade paths; 3-region sample slideshow with real CHIRPS v3.0 downloads; vegetation-series bug fixed; mobile overflow; password reset; contact/privacy/terms; refresh digest fixed.
 - **Visual upgrade:** landing hero map + proof bento + sample trio; workspace live portfolio map, transparent evidence-readiness ranking, data-rich site cards with map glyphs; sample slideshow maps and motion primitives (no new dependencies). See [`docs/VISUAL_DIRECTION.md`](docs/VISUAL_DIRECTION.md).
-- **Docs kept coherent:** old strategy/audit/research docs removed. Remaining: [`ICP_RESEARCH.md`](docs/ICP_RESEARCH.md), [`PITCH_IN_ABSENCE.md`](docs/PITCH_IN_ABSENCE.md), [`SALES_PACK.md`](docs/SALES_PACK.md), [`METRICS.md`](docs/METRICS.md), [`UX_AND_DESIGN.md`](docs/UX_AND_DESIGN.md), [`VISUAL_DIRECTION.md`](docs/VISUAL_DIRECTION.md), [`RESTORE_AND_BACKUP.md`](docs/RESTORE_AND_BACKUP.md), [`DEPLOY_VERIFICATION.md`](docs/DEPLOY_VERIFICATION.md).
+- **Docs kept coherent:** old strategy/audit/research docs removed. Remaining: [`ICP_RESEARCH.md`](docs/ICP_RESEARCH.md), [`PITCH_IN_ABSENCE.md`](docs/PITCH_IN_ABSENCE.md), [`SALES_PACK.md`](docs/SALES_PACK.md), [`SOURCES_AND_LICENCES.md`](docs/SOURCES_AND_LICENCES.md), [`METRICS.md`](docs/METRICS.md), [`UX_AND_DESIGN.md`](docs/UX_AND_DESIGN.md), [`VISUAL_DIRECTION.md`](docs/VISUAL_DIRECTION.md), [`RESTORE_AND_BACKUP.md`](docs/RESTORE_AND_BACKUP.md), [`DEPLOY_VERIFICATION.md`](docs/DEPLOY_VERIFICATION.md).
 
 ---
 

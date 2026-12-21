@@ -2,8 +2,16 @@ import Link from 'next/link';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteFooter } from '@/components/SiteFooter';
 import { ContactForm } from '@/components/ContactForm';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = { title: 'Contact' };
+export const metadata = pageMetadata({
+  title: 'Contact',
+  description: 'Tell us the boundary, window, deadline and who will read the evidence. We reply with scope, a sample pack and whether a Baseline Pack can answer it.',
+  path: '/contact',
+  ogTitle: 'Contact GeoContextualize',
+  ogDescription: 'Boundary, window, deadline and reviewer. We reply with scope and whether a Baseline Pack fits.',
+  ogKicker: 'Contact',
+});
 
 export default function ContactPage() {
   return (

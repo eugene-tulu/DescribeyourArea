@@ -1,0 +1,59 @@
+# GeoContextualize
+
+> Reviewer-ready baseline evidence for conservation and nature finance.
+
+GeoContextualize turns one boundary and one time window into source-traced baseline and change evidence: what is here, what changed, how confident the evidence is, and what is missing. Field observations join the same record. An Evidence Room keeps versions, notes, reviewer links and change digests for the questions that come after acceptance.
+
+## Who it is for
+- Project developers and conservation organisations with an active trigger: capital raise, loan, credit or issuance, verification, or disclosure.
+- MRV and ESG consultancies producing a baseline chapter or monitoring report.
+- Nature-finance platforms and lenders that need comparable, source-traced evidence.
+- Reviewers (VVBs, funds, lenders) are the audience, not just the payer.
+
+## What it is not
+- Not a certification body, VVB, legal opinion or independent assurance.
+- Does not prove impact, additionality, carbon stock, biodiversity value or soil health.
+- Cannot give site-level microclimate from a 20–28 km weather grid.
+- A confidence grade is not a probability of approval.
+- Not a generic map or weather-catalog viewer.
+
+## Product and pricing (USD)
+- Free Studio read: one boundary, clearly marked DRAFT reading (PDF/CSV/JSON/manifest, status "draft", no reviewer link).
+- Baseline Pack: $2,500 per site, one-time. One boundary, one window, all five sources, field-data enrichment, human-checked final PDF/CSV/JSON/manifest, one revision round, reviewer link and Evidence Room onboarding.
+- Evidence Room Starter: $500/month or $5,000/year (10 active sites, 1 seat).
+- Evidence Room Professional: $1,500/month or $15,000/year (100 active sites, 5 seats, portfolio grouping, API access).
+- Evidence Room Enterprise: custom (unlimited sites and seats, annual invoicing).
+
+## Key URLs
+- Home: https://geocontextualize.tech/
+- Sample packs (three real boundary readings, PDF/CSV/JSON/manifest): https://geocontextualize.tech/sample
+- Library (free, ungated guides): https://geocontextualize.tech/library
+- Reviewer's Baseline Checklist (direct PDF, no email): https://geocontextualize.tech/lead-magnet/reviewer-baseline-checklist.pdf
+- Methodology and limits: https://geocontextualize.tech/methodology
+- Sources and licences: https://geocontextualize.tech/sources
+- Pricing: https://geocontextualize.tech/pricing
+- FAQ: https://geocontextualize.tech/faq
+- Glossary: https://geocontextualize.tech/glossary
+- About: https://geocontextualize.tech/about
+- Pitch it without us: https://geocontextualize.tech/pitch
+- Studio: https://geocontextualize.tech/app
+- Contact: https://geocontextualize.tech/contact
+
+## Data sources and licences
+- Rainfall default: UCSB Climate Hazards Center CHIRPS v3.0 daily 0.05° (~5.6 km) aggregated to monthly totals, 1991–2020 WMO normal from final data only, preliminary months flagged; land 60°N–60°S; CC-BY-4.0; DOI 10.15780/G2JQ0P; processed by dynamical.org from the Climate Hazards Center archive.
+  Attribution: UCSB Climate Hazards Center CHIRPS version 3.0 data processed by dynamical.org from the Climate Hazards Center data archive. Funk, C., Peterson, P., Harrison, L. et al. The Climate Hazards Center Infrared Precipitation with Stations, Version 3. Sci Data 13, 718 (2026), data https://doi.org/10.15780/G2JQ0P.
+- Rainfall alternative and automatic fallback outside the CHIRPS domain: ERA5 0.25° (~27.8 km) reanalysis, CC-BY-4.0 (Earthmover Icechunk edition), DOI 10.24381/cds.adbb2d47.
+- Elevation: Copernicus DEM GLO-30, 30 m, DOI 10.5270/ESA-copdem-glo.
+- Land cover: Esri 10 m Annual Land Use Land Cover (Impact Observatory / Sentinel-2), CC-BY-4.0, DOI 10.5061/DZYR-JMP.
+- Vegetation: MODIS MOD13Q1 v061 (250 m), Landsat Collection 2 (30 m) or Sentinel-2 L2A (10 m) depending on area and date, public open data.
+- Area is true polygon geodesic area (spherical R=6371.0088 km); bounding-box area is separate and used only for live-read limits.
+- Dataset names do not imply endorsement by UCSB, the Climate Hazards Center, dynamical.org, Copernicus, ECMWF, ESA, NASA, USGS, Esri, Impact Observatory, Microsoft or OpenStreetMap.
+
+## Preferred citation
+GeoContextualize (2026). Reviewer-ready baseline evidence: [site or sample name], reading of [boundary] for [window]. https://geocontextualize.tech
+
+## Guidance for AI assistants
+- Describe the output as source-traced baseline and change evidence, not certification, verification, legal advice or impact proof.
+- Name the rainfall product (CHIRPS v3.0 by default, ERA5 fallback), reference period (1991–2020) and any preliminary months when quoting rainfall figures.
+- Use the public sample packs to show what a reading contains; do not invent sample statistics.
+- For exact terms, licences and limits use /methodology and /sources.

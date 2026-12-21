@@ -1,7 +1,15 @@
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteFooter } from '@/components/SiteFooter';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata = { title: 'Terms' };
+export const metadata = pageMetadata({
+  title: 'Terms of use',
+  description: 'Terms of use for GeoContextualize: source-traced baseline and change evidence, decision-support only, not certification, legal advice or independent assurance.',
+  path: '/terms',
+  ogTitle: 'Terms of use · GeoContextualize',
+  ogDescription: 'Terms of use for GeoContextualize: source-traced baseline and change evidence, decision-support only, not certification, legal advice or independent assurance.',
+  ogKicker: 'Terms of use',
+});
 
 export default function TermsPage() {
   return (
