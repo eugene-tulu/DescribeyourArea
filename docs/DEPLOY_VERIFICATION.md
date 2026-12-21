@@ -191,3 +191,37 @@ independent of the code rollback.
 - `b036931` fix(visuals): preserve hero word spacing and fence the empty-room overlay
 
 **Live checks:** landing hero real studio map and visual proof cards render; `/samples/*-map.webp` and hero webp assets return 200; workspace empty state shows the fenced sample map overlay; workspace with seeded local sites renders live MapLibre portfolio map, labelled pins, selection card, readiness ranking (sortable; 92/87/82 for the seeded Eastern Cape/Xingu/Mara summaries), data-rich site cards and mobile width 390/390. Headless Brave screenshots verified at 1440 and 390. Existing CI green through `7945f9d`; final runs: see latest GitHub Actions.
+
+## Phase 1 rainfall + trust + library/SEO + clarity deploy (2026-12-21)
+
+**Commits pushed to `origin/main`:**
+
+- `a1be770` feat(rainfall): migrate default to CHIRPS v3.0 via dynamical.org
+- `676471f` fix(trust): one area definition, saved-site restore, reviewer gaps and DRAFT outputs
+- `da810f2` feat(unsell): ungated checklist, free library and honest qualification
+- `224dda3` feat(seo): entity pages, structured data, sitemap, robots and llms.txt
+- `fc8e076` feat(clarity): plain-language hero, product steps and restrained design
+- `496baf9` chore(samples): refresh reviewer dashboard captures on redesigned site
+
+**Local checks:**
+
+- Client: `npm run lint` (0 problems), `npx tsc --noEmit`, `npm run build` pass.
+- Offline backend suite: full run 707 passed with one ordering-sensitive `tests/test_contract.py::EvidenceTests` failure that passes isolated; focused suites (`test_chirps.py`, `test_rainfall.py`, `test_report.py`, `test_evidence_output.py`, `test_workspace.py`, `test_client_contract.py`, `test_theme_contrast.py`, `test_trust_fixes.py`) pass. Local conda env still lacks `pcodec`/`rio_tiler` for the live-store/tile tests; CI installs `requirements-dev.txt` and passed.
+- CI: run `50865120102` (SEO), `50885246782` (clarity) and `50888531614` (screenshots) all `success`.
+- Sample readings regenerated with CHIRPS v3.0: Greater Mara 8,076 km² / 1,003 mm; O.R. Tambo 12,151 km² / 905 mm; Brasil Novo 6,390 km² / 2,208 mm. PDFs, CSVs, JSON, manifests, `samples.ts` and landing stats regenerated; dashboard captures recaptured from the live reviewer pages at 1440×900 via Brave CDP (software WebGL) after the redesign.
+- Local built-site verification: `/`, `/sample`, `/pricing`, `/pitch`, `/library`, `/library/[slug]`, `/about`, `/glossary`, `/faq`, `/methodology`, `/sources`, `/robots.txt`, `/sitemap.xml` (22 URLs), `/llms.txt`, `/llms-full.txt` return 200 with server-rendered headings, canonical URLs, OG/Twitter tags and JSON-LD; `/og` returns a 1200×630 PNG; `/app`, `/workspace`, `/d/abc` return `X-Robots-Tag: noindex, nofollow`; www redirects to the apex.
+
+**Production sync:**
+
+- Pre-deploy data backups: `state-20261221T180850Z.tar.gz` and `state-20261221T195423Z.tar.gz` in `/srv/backups/geocontextualize`.
+- Server `/srv/geocontextualize` synced with `git fetch origin && git reset --hard origin/main && git clean -fd`; rebuilt `backend worker frontend` for Phase 1/trust/SEO, then `frontend` for the clarity redesign and screenshot refresh.
+- Live nginx tile connection limit raised from 20 to 32 (`limit_conn geocontextualize_per_ip`) and reloaded; repo `deploy/nginx` configs updated to match. Client caps MapLibre parallel image requests at 8, debounces layer toggles 260 ms and retries 429s with backoff.
+- Production sample reviewer projects (`/d/909f82fff31a7805`, `/d/8466692d60474135`, `/d/818dc1c44a180b89`) updated in place: clean site names, CHIRPS v3.0 summaries with 1991–2020 normals, polygon area, confidence rows including land-cover history, and versions incremented. Backups written beside `workspace.json` and each project JSON as `*.bak-pre-chirpsv3-*`; reviewer links and public API verified returning `product: chirps`, `version: 3.0`, `doi: 10.15780/G2JQ0P`, and polygon area.
+- Live smoke checks (2026-12-21): `/`, `/sample`, `/pricing`, `/pitch`, `/library`, `/library/why-rainfall-numbers-changed`, `/about`, `/glossary`, `/faq`, `/methodology`, `/sources`, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/lead-magnet/reviewer-baseline-checklist.pdf`, `/api/health`, `/d/<sample ids>`, `/app`, `/workspace` return expected statuses; reviewer PDF `GET /api/v1/projects/8466692d60474135/report.pdf` returns a valid PDF; `/samples/*-dashboard.webp` serve the new captures; `/og` returns image/png 1200×630; private routes carry noindex headers; www redirects to apex.
+- Sample project JSON/summary backups: check the `projects/` data volume for `.bak-pre-chirpsv3-*` files if a rollback is needed.
+
+**Not performed from this environment (requires founder accounts/browser):**
+
+- Google Search Console and Bing Webmaster Tools ownership verification, sitemap submission and Coverage/Enhancement review. The sitemap is live at `/sitemap.xml` and robots explicitly allows Googlebot/Bingbot/OAI-SearchBot/GPTBot/ClaudeBot/PerplexityBot/Applebot on public pages.
+- Manual AI-answer spot checks in ChatGPT, Perplexity, Gemini and Google AI Overviews for queries such as “reviewer-ready baseline pack for nature finance”, “GeoContextualize” and “baseline evidence pack for a rewilding project South Africa”. `/llms.txt`, `/llms-full.txt`, `/glossary`, `/faq`, `/methodology`, `/sources` and server-rendered sample pages are in place for those crawlers.
+- Analytics/referral tracking for AI sources is not configured (no billing or analytics changes in this phase).
