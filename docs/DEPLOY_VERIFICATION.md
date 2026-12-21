@@ -225,3 +225,12 @@ independent of the code rollback.
 - Google Search Console and Bing Webmaster Tools ownership verification, sitemap submission and Coverage/Enhancement review. The sitemap is live at `/sitemap.xml` and robots explicitly allows Googlebot/Bingbot/OAI-SearchBot/GPTBot/ClaudeBot/PerplexityBot/Applebot on public pages.
 - Manual AI-answer spot checks in ChatGPT, Perplexity, Gemini and Google AI Overviews for queries such as “reviewer-ready baseline pack for nature finance”, “GeoContextualize” and “baseline evidence pack for a rewilding project South Africa”. `/llms.txt`, `/llms-full.txt`, `/glossary`, `/faq`, `/methodology`, `/sources` and server-rendered sample pages are in place for those crawlers.
 - Analytics/referral tracking for AI sources is not configured (no billing or analytics changes in this phase).
+
+## Map visuals + pricing review deploy (2026-12-22)
+
+- `93f901e` feat(visuals): map-led sample captures, pricing comparison and pricing review
+- Recaptured all three sample dashboard captures (`/samples/*-dashboard.webp`, 1440×900) from the live reviewer pages scrolled to the real land-cover map and monthly context; consent overlay removed; no mockups. Used in the landing hero, proof cards, sample trio and sample slideshow with map-specific alt text.
+- Added a transparent pricing comparison (consultant rebuild vs specialist platform vs GeoContextualize) and clarified reviewer links are free/unlimited while seats are editor seats; live prices unchanged ($2,500/site; Starter $500/mo or $5,000/yr; Professional $1,500/mo or $15,000/yr; Enterprise custom).
+- Added `docs/PRICING_REVIEW.md` with verified vs reported benchmarks (Space Intelligence £7,000/yr per country; quote-based Earth Blox/Sylvera/Kanop; consultancy scope-driven fees), pricing recommendations, and the honest answer to why the ICP may choose alternatives.
+- Documented sample boundaries: Greater Mara matches `GME_Maasai_mara.geojson` (8,076.39 km²); O.R. Tambo (12,150.98 km²) and Brasil Novo (6,390.21 km²) use GAUL ADM2 boundaries.
+- Server synced to `93f901e` and frontend rebuilt; live `/` serves the new map-led hero and `/samples/eastern-cape-dashboard.webp` returns the new 168,788-byte capture. Local lint, tsc, build and focused tests pass; CI run checked after push (see GitHub Actions; latest commit at time of writing).
