@@ -2,7 +2,21 @@ import Link from 'next/link';
 import { ArrowUpRight, X } from 'lucide-react';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteFooter } from '@/components/SiteFooter';
+import { JsonLd } from '@/components/JsonLd';
+import { NotForBlock } from '@/components/NotForBlock';
+import { UncomfortableQuestions } from '@/components/UncomfortableQuestions';
 import { CopyBlock } from '@/components/CopyBlock';
+import { breadcrumbJsonLd, faqJsonLd, pageMetadata } from '@/lib/seo';
+
+export const metadata = pageMetadata({
+  title: 'Pitch it without us — the whole argument in one screen',
+  description:
+    'The GeoContextualize argument, copy blocks, reviewer questions, honest limits and what not to say — written so a colleague, lender or reviewer can understand it without a call.',
+  path: '/pitch',
+  ogTitle: 'Pitch it without us',
+  ogDescription: 'The whole argument in one screen: the trigger, the evidence, the limits and the room after acceptance.',
+  ogKicker: 'Pitch',
+});
 
 const PITCH_30 =
   'When a capital raise, loan, verification or disclosure deadline arrives, someone has to prove what a site looked like, what changed and how confident we are. GeoContextualize turns one boundary and one window into a reviewer-ready baseline pack — every figure traced to a source, with the gaps stated plainly. And because acceptance is only the first question, the pack lives in an Evidence Room with versions, notes and a change digest. It is not a certification. It is the evidence file that makes the next review faster.';
@@ -54,6 +68,10 @@ const QUESTIONS = [
     a: 'We do not sell a black-box confidence number. Each figure shows its source, date, resolution, method, caveats and what is missing. The manifest pins the boundary, summary and sources so the reading can be reproduced.',
   },
   {
+    q: 'Is the free reading the same as the $2,500 Baseline Pack?',
+    a: 'No. A free Studio reading is a DRAFT: the PDF is stamped DRAFT READING — not a reviewed Baseline Pack, the manifest carries status “draft” and no reviewer link is issued. The $2,500 Baseline Pack is a human-checked final pack with final manifest/PDF, one revision round, a reviewer link and Evidence Room onboarding.',
+  },
+  {
     q: 'What is it not?',
     a: 'Not a certification. Not legal advice. Not a field verification. Not a compliance verdict. Not a replacement for a VVB or consultant. Saying so is part of why the pack can be trusted.',
   },
@@ -69,8 +87,8 @@ const IN_A_BREATH = [
   ['The pack', 'What is here, what changed, how confident, what is missing — source-traced.'],
   ['The room', 'Versions, notes, reviewer link, change digest — the evidence stays answerable.'],
   ['The boundary', 'One site, one window, one price.'],
-  ['The promise', 'Reviewer-ready evidence in days, not weeks.'],
-  ['The limit', 'Evidence, not certification.'],
+  ['The standard', 'Source-traced evidence a reviewer can follow.'],
+  ['The limit', 'Evidence, not certification. If there is no deadline, wait.'],
 ];
 
 const DO_NOT_SAY = [
@@ -84,6 +102,16 @@ const DO_NOT_SAY = [
 export default function PitchPage() {
   return (
     <div className="min-h-screen overflow-x-clip bg-void text-ink">
+      <JsonLd
+        data={[
+          faqJsonLd(QUESTIONS.map((item) => ({ q: item.q, a: item.a }))),
+          breadcrumbJsonLd([
+            { name: 'Home', path: '/' },
+            { name: 'Pitch it without us', path: '/pitch' },
+          ]),
+        ]}
+        id="pitch-jsonld"
+      />
       <SiteHeader />
       <main className="relative z-10">
         <section className="border-b border-rule">
@@ -96,6 +124,7 @@ export default function PitchPage() {
               <p className="lede lg:pb-2">
                 Send this page to a colleague, a lender or a reviewer. It is what we would say if we
                 were in the room — in your voice, without the superlatives, and with the limits left in.
+                The reasoning behind it is in the <Link href="/library" className="link">Library</Link>.
               </p>
             </div>
           </div>
@@ -142,7 +171,7 @@ export default function PitchPage() {
               <div>
                 <p className="label">If they ask</p>
                 <h2 className="display display-md mt-3 text-ink">
-                  Eight questions. <span className="mark">Short answers.</span>
+                  Nine questions. <span className="mark">Short answers.</span>
                 </h2>
               </div>
               <p className="text-[0.9375rem] leading-relaxed text-ink-2 lg:pb-1">
@@ -212,6 +241,9 @@ export default function PitchPage() {
             </div>
           </div>
         </section>
+
+        <UncomfortableQuestions />
+        <NotForBlock />
 
         <section className="band-moss">
           <div className="mx-auto flex max-w-[1360px] flex-col items-start justify-between gap-6 px-5 py-14 sm:flex-row sm:items-end sm:px-8 sm:py-16">

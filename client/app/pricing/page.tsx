@@ -1,23 +1,42 @@
-'use client';
-
-import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Check, Minus } from 'lucide-react';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteFooter } from '@/components/SiteFooter';
+import { JsonLd } from '@/components/JsonLd';
+import { NotForBlock } from '@/components/NotForBlock';
+import { UncomfortableQuestions } from '@/components/UncomfortableQuestions';
+import { EnterpriseEnquiryForm } from '@/components/EnterpriseEnquiryForm';
+import {
+  PLAN_OFFERS_JSON_LD,
+  SERVICE_CATALOG_JSON_LD,
+  breadcrumbJsonLd,
+  faqJsonLd,
+  pageMetadata,
+} from '@/lib/seo';
+
+export const metadata = pageMetadata({
+  title: 'Pricing — Baseline Pack and Evidence Room plans',
+  description:
+    'Transparent pricing: Baseline Pack $2,500 per site one-time, Evidence Room Starter $500/month or $5,000/year, Professional $1,500/month or $15,000/year, Enterprise custom. Free Studio reads are marked DRAFT.',
+  path: '/pricing',
+  ogTitle: 'Pricing',
+  ogDescription: 'Baseline Pack $2,500/site. Evidence Room from $500/month. No hidden tiers.',
+  ogKicker: 'Pricing',
+});
 
 const PACK_INCLUDES = [
   'One boundary and one time window, confirmed before work starts',
-  'Elevation & terrain, land cover, land-cover history, vegetation and rainfall',
+  'Elevation & terrain, land cover, land-cover history, vegetation and rainfall (CHIRPS v3.0 by default)',
   'Field-data enrichment: CSV, GeoJSON, Kobo/ODK/Survey123 exports, ArcGIS/EarthRanger',
-  'Reviewer-ready PDF dossier, CSV, JSON and evidence manifest',
+  'Human-checked final reviewer PDF dossier, CSV, JSON and final evidence manifest',
   'Shareable reviewer link through the Evidence Room',
   'One revision round after the first read',
+  'Evidence Room onboarding for the first site',
 ];
 
 const ROOM_PLANS = [
   {
-    id: 'starter' as const,
+    id: 'starter',
     name: 'Starter',
     monthly: 500,
     annual: 5000,
@@ -29,13 +48,13 @@ const ROOM_PLANS = [
       'Reviewer links, versions and notes',
       'Review queue and change checks',
       'Field-data enrichment and exports',
-      '14-day trial · card billing',
+      '14-day trial · card billing when enabled',
     ],
     cta: 'Request Starter',
     href: '/contact?plan=starter',
   },
   {
-    id: 'professional' as const,
+    id: 'professional',
     name: 'Professional',
     monthly: 1500,
     annual: 15000,
@@ -47,7 +66,7 @@ const ROOM_PLANS = [
       'API access and partner evidence jobs',
       'Team roles: admin, analyst and viewer',
       'Priority onboarding for your first portfolio',
-      '14-day trial · card billing',
+      '14-day trial · card billing when enabled',
     ],
     cta: 'Request Professional',
     href: '/contact?plan=professional',
@@ -71,7 +90,11 @@ const COMPARE = [
 const FAQS = [
   {
     q: 'Can I read an area before I pay?',
-    a: 'Yes. Reading one area is free. You order the Baseline Pack only when the boundary and window are right. The pack is fixed-scope and paid before delivery.',
+    a: 'Yes. Reading one area is free and produces a clearly marked DRAFT reading (PDF/CSV/JSON/manifest with status “draft”, no reviewer link). You order the Baseline Pack only when the boundary and window are right. The pack is fixed-scope and paid before delivery.',
+  },
+  {
+    q: 'What is the difference between a DRAFT reading and the $2,500 Baseline Pack?',
+    a: 'The free Studio reading is self-serve and not human-checked: its PDF is stamped DRAFT READING — not a reviewed Baseline Pack and its manifest carries status “draft”. The $2,500 Baseline Pack is a human-checked, fixed-scope final pack with a final manifest and PDF, one revision round, a reviewer link and Evidence Room onboarding.',
   },
   {
     q: 'Is the Baseline Pack a subscription?',
@@ -83,7 +106,7 @@ const FAQS = [
   },
   {
     q: 'What is the paid pilot?',
-    a: 'The Baseline Pack. One boundary, one window, all five sources, field data, PDF/JSON/CSV/manifest, reviewer link and one revision round — no annual commitment.',
+    a: 'The Baseline Pack. One boundary, one window, all five sources, field data, final PDF/JSON/CSV/manifest, reviewer link and one revision round — no annual commitment.',
   },
   {
     q: 'What happens after the baseline pack is accepted?',
@@ -103,122 +126,46 @@ const FAQS = [
   },
   {
     q: 'Do you offer portfolio pricing or ZAR invoicing?',
-    a: 'Yes. For 10+ active sites or multi-site programmes we scope portfolio terms under Enterprise. ZAR invoicing is available by arrangement on annual and Enterprise agreements. Until self-serve checkout is enabled, plan requests go through the contact form and we set the plan up with you.',
+    a: 'Yes. For 10+ active sites or multi-site programmes we scope portfolio terms under Enterprise. ZAR invoicing is available by arrangement on annual and Enterprise agreements. Self-serve checkout is not configured yet, so plan requests go through the contact form and we set the plan up with you.',
   },
   {
-    q: 'Do you have SSO/SAML?',
-    a: 'Not yet. Today you have role-based access, HttpOnly sessions, versioned sites, exports and a manifest. We will list SSO on this page when it ships — not before.',
+    q: 'Which data sources are included, and under what licence?',
+    a: 'Copernicus DEM GLO-30, Esri 10 m annual land cover, MODIS/Landsat/Sentinel-2 vegetation and CHIRPS v3.0 rainfall (ERA5 outside CHIRPS’s 60°N–60°S domain). Licences, DOIs, attribution and reference periods are on the Sources & licences page and in every manifest and PDF.',
   },
 ];
 
-function EnterpriseForm() {
-  const [email, setEmail] = useState('');
-  const [company, setCompany] = useState('');
-  const [message, setMessage] = useState('');
-  const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
-  const [error, setError] = useState<string | null>(null);
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setState('sending');
-    setError(null);
-    const base = (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, '');
-    try {
-      const response = await fetch(`${base}/v1/leads`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          company: company || undefined,
-          role: 'Enterprise enquiry',
-          use_case: (message || 'Enterprise enquiry — sites, seats and terms').slice(0, 500),
-          source: 'pricing_enterprise',
-        }),
-      });
-      const body = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(body?.detail || 'Could not send that. Try again.');
-      setState('done');
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not send that. Try again.');
-      setState('error');
-    }
-  }
-
-  if (state === 'done') {
-    return (
-      <div className="rounded-2xl border border-signal/30 bg-signal/[0.05] p-5">
-        <p className="label text-signal">Received</p>
-        <p className="mt-2 text-[0.9375rem] leading-relaxed text-ink-2">
-          Thank you. We will reply to {email} with scope, terms and a time to walk through your
-          portfolio.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <form onSubmit={submit} className="rounded-2xl border border-rule bg-surface p-5">
-      <p className="label">Enterprise enquiry</p>
-      <p className="mt-2 text-[0.875rem] leading-relaxed text-ink-2">
-        For lenders, platforms and multi-country portfolios: unlimited sites and seats, annual
-        invoicing and custom terms. Tell us the shape of it and we will reply.
-      </p>
-      <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        <input
-          type="email"
-          required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          placeholder="Work email"
-          aria-label="Work email"
-          className="h-10 rounded-lg border border-rule bg-void px-3 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-signal"
-        />
-        <input
-          type="text"
-          value={company}
-          onChange={(event) => setCompany(event.target.value)}
-          placeholder="Organisation"
-          aria-label="Organisation"
-          className="h-10 rounded-lg border border-rule bg-void px-3 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-signal"
-        />
-        <input
-          type="text"
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          placeholder="Sites, seats, regions or deadline"
-          aria-label="Portfolio shape"
-          className="h-10 rounded-lg border border-rule bg-void px-3 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-signal sm:col-span-2"
-        />
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={state === 'sending'} className="btn btn-primary h-10 px-4 text-[0.8125rem] font-semibold">
-          {state === 'sending' ? 'Sending…' : 'Request a scoping reply'}
-        </button>
-        <span className="text-[0.75rem] text-ink-3">No newsletter. We use this to reply once.</span>
-      </div>
-      {error && <p className="mt-2 text-[0.75rem] text-bare">{error}</p>}
-    </form>
-  );
-}
-
 export default function PricingPage() {
-  const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
-  const [enterpriseOpen, setEnterpriseOpen] = useState(false);
+  const data = [
+    SERVICE_CATALOG_JSON_LD,
+    {
+      '@context': 'https://schema.org',
+      '@type': 'OfferCatalog',
+      name: 'GeoContextualize pricing',
+      url: 'https://geocontextualize.tech/pricing',
+      itemListElement: PLAN_OFFERS_JSON_LD,
+    },
+    faqJsonLd(FAQS),
+    breadcrumbJsonLd([
+      { name: 'Home', path: '/' },
+      { name: 'Pricing', path: '/pricing' },
+    ]),
+  ];
 
   return (
     <div className="min-h-screen overflow-x-clip bg-void text-ink">
+      <JsonLd data={data} id="pricing-jsonld" />
       <SiteHeader />
       <main className="relative z-10">
         <section className="border-b border-rule">
           <div className="mx-auto max-w-[1360px] px-5 pb-12 pt-12 sm:px-8 sm:pb-16 sm:pt-16">
             <p className="label text-signal">Pricing</p>
             <div className="mt-6 grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
-              <h1 className="display display-lg max-w-[12ch] text-ink">
-                Start with the pack. <span className="mark">Keep the room.</span>
+              <h1 className="display display-lg max-w-[14ch] text-ink">
+                What a reviewer asks. <span className="mark">What it costs.</span>
               </h1>
               <p className="lede lg:pb-2">
-                One fixed price for the file you need before the meeting. One simple room for the
-                questions that come after. No hidden tiers and no invented features.
+                One fixed price for the human-checked file you need before the meeting. One simple
+                room for the questions that come after. No hidden tiers and no invented features.
               </p>
             </div>
           </div>
@@ -237,9 +184,9 @@ export default function PricingPage() {
                   </p>
                 </div>
                 <p className="lede mt-4">
-                  The whole point of the product in one file: what is here, what changed, how
-                  confident we are and what is missing. Read the area first; order the pack when the
-                  boundary and window are right.
+                  The whole point of the product in one checked file: what is here, what changed, how
+                  confident we are and what is missing. Read the boundary in the Studio first; the
+                  free output is a DRAFT reading. Order the pack when the boundary and window are right.
                 </p>
                 <div className="mt-7 flex flex-wrap gap-3">
                   <Link href="/app" className="btn btn-primary h-11 px-5 text-sm font-semibold">
@@ -249,15 +196,19 @@ export default function PricingPage() {
                   <Link href="/sample" className="btn btn-ghost h-11 px-5 text-sm font-semibold">
                     See a sample pack
                   </Link>
+                  <Link href="/contact?plan=baseline-pack" className="btn btn-ghost h-11 px-5 text-sm font-semibold">
+                    Order a Baseline Pack
+                  </Link>
                 </div>
                 <p className="mt-4 text-[0.8125rem] leading-relaxed text-ink-3">
-                  One boundary, one window. One revision round included. The paid pilot is the pack —
-                  no annual commitment and no “free pilot” runaround.
+                  One boundary, one window. One revision round included. The paid pilot is the final
+                  pack — no annual commitment and no “free pilot” runaround. Billing checkout is not
+                  configured yet; orders and plan requests are handled through the contact form.
                 </p>
               </div>
 
               <div className="rounded-2xl border border-rule bg-void p-6 sm:p-7">
-                <p className="label">In every pack</p>
+                <p className="label">In every Baseline Pack</p>
                 <ul className="mt-4 space-y-0">
                   {PACK_INCLUDES.map((line) => (
                     <li key={line} className="flex items-start gap-3 border-t border-rule py-3.5 text-[0.875rem] leading-relaxed text-ink-2">
@@ -266,6 +217,12 @@ export default function PricingPage() {
                     </li>
                   ))}
                 </ul>
+                <p className="mt-4 text-[0.75rem] leading-relaxed text-ink-3">
+                  Not included: carbon, biodiversity or soil quantification, legal advice, certification
+                  or independent assurance. Sources and CC-BY-4.0 licences are listed on the{' '}
+                  <Link href="/sources" className="link">Sources &amp; licences</Link> page and in the
+                  final manifest.
+                </p>
               </div>
             </div>
           </div>
@@ -282,30 +239,9 @@ export default function PricingPage() {
                 </h2>
               </div>
               <p className="text-[0.9375rem] leading-relaxed text-ink-2 lg:pb-1">
-                Re-reads, versions, reviewer notes, change digests and a reviewer link. Start from the
-                bundled month; go annual and get two months free.
-              </p>
-            </div>
-
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <div role="group" aria-label="Billing period" className="segmented">
-                {(['monthly', 'annual'] as const).map((period) => (
-                  <button
-                    key={period}
-                    type="button"
-                    aria-pressed={billing === period}
-                    onClick={() => setBilling(period)}
-                    className="segmented-item"
-                  >
-                    {period === 'monthly' ? 'Monthly' : 'Annual · 2 months free'}
-                  </button>
-                ))}
-              </div>
-              <p className="text-[0.75rem] text-ink-3">
-                {billing === 'monthly'
-                  ? 'Billed monthly. Cancel any time.'
-                  : 'Billed once a year — ten times the monthly price.'}
-                {' '}Self-serve checkout is being enabled; plan requests are handled through the contact form until then.
+                Re-reads, versions, reviewer notes, change digests and a reviewer link. Billed monthly
+                or annually; annual is ten times the monthly price (two months free). Self-serve
+                checkout is not configured yet — plan requests go through the contact form.
               </p>
             </div>
 
@@ -321,16 +257,13 @@ export default function PricingPage() {
                   <p className="label mt-5 normal-case tracking-[0.06em]">{plan.limits}</p>
                   <div className="mt-5 border-t border-rule pt-5">
                     <p className="fig text-[2.1rem] leading-none text-ink">
-                      {billing === 'monthly' ? `$${plan.monthly.toLocaleString()}` : `$${plan.annual.toLocaleString()}`}
-                      <span className="font-sans text-[0.8125rem] text-ink-3">
-                        {billing === 'monthly' ? ' / month' : ' / year'}
-                      </span>
+                      ${plan.monthly.toLocaleString()}
+                      <span className="font-sans text-[0.8125rem] text-ink-3"> / month</span>
                     </p>
-                    {billing === 'annual' && (
-                      <p className="mt-1.5 text-[0.75rem] text-ink-3">
-                        Two months free · equivalent to ${plan.monthly.toLocaleString()}/mo billed monthly
-                      </p>
-                    )}
+                    <p className="mt-2 text-[0.875rem] text-ink-2">
+                      or <strong className="text-ink">${plan.annual.toLocaleString()} / year</strong>
+                      <span className="text-ink-3"> · two months free</span>
+                    </p>
                   </div>
                   <ul className="mt-5 flex-1 space-y-2.5 border-t border-rule pt-4">
                     {plan.features.map((line) => (
@@ -371,21 +304,11 @@ export default function PricingPage() {
                     </li>
                   ))}
                 </ul>
-                <button
-                  type="button"
-                  onClick={() => setEnterpriseOpen(true)}
-                  className="btn btn-ghost mt-6 h-10 w-full px-4 text-[0.8125rem] font-semibold"
-                >
+                <Link href="/contact?plan=enterprise" className="btn btn-ghost mt-6 h-10 w-full px-4 text-[0.8125rem] font-semibold">
                   Request enterprise
-                </button>
+                </Link>
               </article>
             </div>
-
-            {enterpriseOpen && (
-              <div className="mt-6 max-w-[760px]">
-                <EnterpriseForm />
-              </div>
-            )}
 
             <div className="mt-10 overflow-x-auto rounded-2xl border border-rule bg-surface">
               <table className="w-full min-w-[720px] border-collapse text-left">
@@ -424,13 +347,21 @@ export default function PricingPage() {
               <div>
                 <p className="label">Not live yet</p>
                 <p className="mt-2">
-                  SSO/SAML. We will list it on this page when it ships — not before. The 14-day trial
-                  gives you 10 sites and 1 seat; reads and exports keep working if it ends.
+                  Self-serve billing checkout and SSO/SAML. We will list each on this page when it
+                  ships — not before. The 14-day trial gives you 10 sites and 1 seat; reads and exports
+                  keep working if it ends.
                 </p>
               </div>
             </div>
+
+            <div className="mt-6 max-w-[760px]">
+              <EnterpriseEnquiryForm />
+            </div>
           </div>
         </section>
+
+        <UncomfortableQuestions />
+        <NotForBlock />
 
         {/* FAQ */}
         <section className="border-b border-rule bg-surface">
@@ -442,7 +373,8 @@ export default function PricingPage() {
               </h2>
               <p className="mt-5 text-[0.9375rem] leading-relaxed text-ink-2">
                 If something is not here, it is not a feature we can promise. Ask us and we will tell
-                you plainly.
+                you plainly. More answers in the <Link href="/faq" className="link">FAQ</Link> and{' '}
+                <Link href="/library" className="link">Library</Link>.
               </p>
             </div>
             <div className="border-t-2 border-line-2">

@@ -1,13 +1,28 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowUpRight, Check, FileText, MapPin, ScanLine, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, Check, FileText, ScanLine, ShieldCheck } from 'lucide-react';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteFooter } from '@/components/SiteFooter';
 import LeadMagnetCard from '@/components/LeadMagnetCard';
+import { NotForBlock } from '@/components/NotForBlock';
+import { UncomfortableQuestions } from '@/components/UncomfortableQuestions';
 import { CountUp, Reveal, SpotlightCard } from '@/components/Motion';
 import { SparkBars, SparkLine, StackedBar } from '@/components/MiniCharts';
+import { GUIDES } from '@/lib/library';
+import { pageMetadata } from '@/lib/seo';
 
-const SOURCES = ['Copernicus DEM', 'Esri 10 m Land Cover', 'MODIS / Landsat / Sentinel-2', 'CHIRPS / ERA5'];
+export const metadata = pageMetadata({
+  title: 'GeoContextualize — reviewer-ready baseline evidence',
+  description:
+    'One boundary and one window become a source-traced baseline pack a reviewer can follow: what is here, what changed, how confident, what is missing — with CHIRPS v3.0 rainfall, field observations and an Evidence Room for the next question.',
+  path: '/',
+  ogTitle: 'The baseline pack your reviewer can follow.',
+  ogDescription: 'Source-traced baseline evidence for conservation and nature finance. Limits stated beside every figure.',
+  ogKicker: 'GeoContextualize',
+  ogVariant: 'home',
+});
+
+const SOURCES = ['Copernicus DEM GLO-30', 'Esri 10 m Land Cover', 'MODIS / Landsat / Sentinel-2', 'CHIRPS v3.0 / ERA5'];
 
 const PACK_QUESTIONS = [
   {
@@ -131,8 +146,9 @@ function HeroMapStage() {
   );
 }
 
-const PROOF_RAIN = [42, 58, 96, 71, 33, 18, 26, 44, 82, 110, 88, 52];
-const PROOF_NDVI = [0.32, 0.35, 0.39, 0.44, 0.41, 0.36, 0.34, 0.37, 0.42, 0.45, 0.40, 0.37];
+// Real O.R. Tambo (Eastern Cape) 2025 values from the saved sample reading.
+const PROOF_RAIN = [83.8, 39.4, 166.4, 117.6, 15.2, 75.8, 19.3, 40.2, 63.1, 48.5, 94.8, 140.6];
+const PROOF_NDVI = [0.7037, 0.7237, 0.7272, 0.6924, 0.6358, 0.5631, 0.6079, 0.6564];
 
 function VisualProofSection() {
   return (
@@ -146,8 +162,8 @@ function VisualProofSection() {
             </h2>
           </div>
           <p className="lede lg:pb-2">
-            The same visual language as the studio: maps, charts, source rows and field observations
-            that a reviewer can read without a tour.
+            Real numbers from the O.R. Tambo reading: maps, charts, source rows and field observations
+            a reviewer can read without a tour.
           </p>
         </div>
 
@@ -182,14 +198,14 @@ function VisualProofSection() {
             <SpotlightCard className="flex h-full flex-col overflow-hidden rounded-[22px] border border-rule bg-surface p-3">
               <div className="rounded-[16px] border border-rule/80 bg-void/60 p-4">
                 <div className="flex items-baseline justify-between gap-2">
-                  <p className="label text-ink-3">Rainfall · monthly</p>
-                  <p className="fig text-[0.6875rem] text-caution">+45.6%</p>
+                  <p className="label text-ink-3">Rainfall · 2025</p>
+                  <p className="fig text-[0.6875rem] text-caution">-9.8% vs normal</p>
                 </div>
                 <div className="mt-3 h-[74px]"><SparkBars values={PROOF_RAIN} height={74} width={240} /></div>
                 <div className="mt-4 border-t border-rule/70 pt-3">
                   <div className="flex items-baseline justify-between gap-2">
-                    <p className="label text-ink-3">NDVI · 2021 → 2026</p>
-                    <p className="fig text-[0.6875rem] text-ink-3">0.53 mean</p>
+                    <p className="label text-ink-3">NDVI · 2025 window</p>
+                    <p className="fig text-[0.6875rem] text-ink-3">0.64 mean</p>
                   </div>
                   <div className="mt-2 h-[56px]"><SparkLine values={PROOF_NDVI} height={56} width={240} /></div>
                 </div>
@@ -198,7 +214,7 @@ function VisualProofSection() {
                 <p className="label text-ink-3">Change over time · 02</p>
                 <p className="serif mt-1 text-[1.35rem] leading-none text-ink">Numbers with a shape.</p>
                 <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-2">
-                  Rainfall and vegetation share a window, a normal and a source note.
+                  905 mm with CHIRPS v3.0 (5.6 km); NDVI 0.64 on MODIS 250 m. Same window, stated normal.
                 </p>
               </div>
             </SpotlightCard>
@@ -215,9 +231,9 @@ function VisualProofSection() {
                   {[
                     ['Elevation', 'High', 'Copernicus DEM'],
                     ['Land cover', 'Medium', 'Esri 10 m, 2023'],
-                    ['History', 'Medium', 'Esri annual, 20 m'],
-                    ['Vegetation', 'Medium', 'Landsat, 20 m'],
-                    ['Rainfall', 'Medium', 'CHIRPS, 5.6 km'],
+                    ['History', 'Medium', 'Esri annual, 10 m'],
+                    ['Vegetation', 'High', 'MODIS 250 m'],
+                    ['Rainfall', 'High', 'CHIRPS v3.0, 5.6 km'],
                   ].map(([label, grade, source]) => (
                     <li key={label} className="flex items-center justify-between gap-2 border-b border-rule/60 py-2 last:border-b-0">
                       <div className="min-w-0">
@@ -244,26 +260,15 @@ function VisualProofSection() {
               <div className="rounded-[16px] border border-rule/80 bg-void/60 p-4">
                 <div className="flex items-center justify-between">
                   <p className="label text-ink-3">Field observations</p>
-                  <span className="fig text-[0.625rem] text-ink-3">4 points</span>
+                  <span className="fig text-[0.625rem] text-ink-3">0 in sample</span>
                 </div>
-                <div className="mt-3 space-y-2">
-                  {[
-                    ['plot-03', 'Trees', '0.62', 'ok'],
-                    ['plot-02', 'Crops', '0.48', 'ok'],
-                    ['plot-04', 'Rangeland', '0.53', 'outside AOI'],
-                  ].map(([id, cover, ndvi, flag]) => (
-                    <div key={id} className="flex items-center gap-2 rounded-lg border border-rule/70 bg-surface px-2.5 py-2">
-                      <MapPin className={`h-3.5 w-3.5 shrink-0 ${flag === 'ok' ? 'text-signal' : 'text-caution'}`} />
-                      <div className="min-w-0 flex-1">
-                        <p className="fig text-[0.6875rem] text-ink">{id}</p>
-                        <p className="truncate text-[0.625rem] text-ink-3">{cover} · NDVI {ndvi}</p>
-                      </div>
-                      <span className={`font-mono text-[0.5625rem] uppercase tracking-[0.06em] ${flag === 'ok' ? 'text-ink-3' : 'text-caution'}`}>{flag}</span>
-                    </div>
-                  ))}
-                </div>
+                <p className="mt-3 text-[0.75rem] leading-relaxed text-ink-2">
+                  None attached in the sample, so ground agreement is untested. When CSVs or GeoJSON
+                  points are attached they join the same record and carry flags where they disagree
+                  with the mapped class.
+                </p>
                 <p className="mt-3 flex items-center gap-1.5 text-[0.6875rem] text-ink-3">
-                  <ScanLine className="h-3.5 w-3.5 text-signal" /> Joined to the same baseline, flagged where they disagree.
+                  <ScanLine className="h-3.5 w-3.5 text-signal" /> Missing evidence is named, not hidden.
                 </p>
               </div>
               <div className="px-2 pb-1 pt-4">
@@ -282,9 +287,9 @@ function VisualProofSection() {
 }
 
 const SAMPLE_TRIO = [
-  { id: 'greater-mara', label: 'Kenya · Greater Mara Ecosystem', title: 'Greater Mara', map: '/samples/greater-mara-dashboard.webp', stat: '80.3% rangeland · 10.1% change · 1,065 mm' },
-  { id: 'eastern-cape', label: 'South Africa · Eastern Cape', title: 'O.R. Tambo', map: '/samples/eastern-cape-dashboard.webp', stat: '52.6% rangeland · 17.7% change · 1,149 mm' },
-  { id: 'xingu', label: 'Brazil · Xingu basin', title: 'Brasil Novo', map: '/samples/xingu-dashboard.webp', stat: '67.8% trees · 7.6% change · 1,465 mm' },
+  { id: 'greater-mara', label: 'Kenya · Greater Mara Ecosystem', title: 'Greater Mara', map: '/samples/greater-mara-dashboard.webp', stat: '8,076 km² · 80.3% rangeland · 10.1% change · 1,003 mm CHIRPS v3.0' },
+  { id: 'eastern-cape', label: 'South Africa · Eastern Cape', title: 'O.R. Tambo', map: '/samples/eastern-cape-dashboard.webp', stat: '12,151 km² · 52.6% rangeland · 17.7% change · 905 mm CHIRPS v3.0' },
+  { id: 'xingu', label: 'Brazil · Xingu basin', title: 'Brasil Novo', map: '/samples/xingu-dashboard.webp', stat: '6,390 km² · 67.8% trees · 7.6% change · 2,208 mm CHIRPS v3.0' },
 ];
 
 function SampleTrioSection() {
@@ -295,7 +300,7 @@ function SampleTrioSection() {
           <div>
             <p className="label text-signal">Sample packs</p>
             <h2 className="display display-md mt-3 max-w-[15ch] text-ink">
-              Three landscapes. <span className="mark">Download the actual files.</span>
+              Take a real reading <span className="mark">apart.</span>
             </h2>
           </div>
           <Link href="/sample" className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">
@@ -583,7 +588,7 @@ export default function HomePage() {
 
             <div className="mt-12 flex flex-col items-start justify-between gap-6 border-t border-[#3C6650] pt-8 sm:flex-row sm:items-end">
               <p className="serif max-w-[24ch] text-[2rem] leading-[1.05] tracking-[-0.02em] text-[#F4F0E6] sm:text-[2.5rem]">
-                The pack is the promise. The room is the <span className="mark">proof.</span>
+                What your reviewer will ask <span className="mark">next.</span>
               </p>
               <div className="flex flex-wrap gap-3">
                 <Link href="/workspace" className="btn btn-paper h-11 px-5 text-sm font-semibold">
@@ -679,13 +684,47 @@ export default function HomePage() {
         {/* --------------------------------------------------------- sample trio */}
         <SampleTrioSection />
 
+        <section className="border-b border-rule bg-void" aria-labelledby="library-home-heading">
+          <div className="mx-auto max-w-[1360px] px-5 py-20 sm:px-8 sm:py-24">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="label text-signal">Free library · no email gate</p>
+                <h2 id="library-home-heading" className="display display-md mt-3 max-w-[16ch] text-ink">
+                  Learn the reviewer&apos;s problem <span className="mark">first.</span>
+                </h2>
+              </div>
+              <Link href="/library" className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">
+                All guides <ArrowUpRight className="h-4 w-4" />
+              </Link>
+            </div>
+            <div className="mt-9 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              {GUIDES.slice(0, 4).map((guide) => (
+                <Link key={guide.slug} href={`/library/${guide.slug}`} className="rounded-2xl border border-rule bg-surface p-5 transition hover:border-line-2">
+                  <p className="label text-ink-3">{guide.category}</p>
+                  <p className="serif mt-2 text-[1.45rem] leading-tight text-ink">{guide.title}</p>
+                  <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-2">{guide.description}</p>
+                </Link>
+              ))}
+            </div>
+            <p className="mt-5 text-[0.8125rem] text-ink-3">
+              Also free and ungated: the <a href="/lead-magnet/reviewer-baseline-checklist.pdf" download className="underline decoration-line-2 underline-offset-2 hover:text-ink">Reviewer&apos;s Baseline Checklist (PDF)</a>,{' '}
+              <Link href="/glossary" className="underline decoration-line-2 underline-offset-2 hover:text-ink">glossary</Link>,{' '}
+              <Link href="/sources" className="underline decoration-line-2 underline-offset-2 hover:text-ink">sources &amp; licences</Link> and{' '}
+              <Link href="/methodology" className="underline decoration-line-2 underline-offset-2 hover:text-ink">methodology</Link>.
+            </p>
+          </div>
+        </section>
+
+        <UncomfortableQuestions />
+        <NotForBlock />
+
         {/* ----------------------------------------------------------- offer + guide */}
         <section className="border-b border-rule">
           <div className="mx-auto grid max-w-[1360px] gap-10 px-5 py-20 sm:px-8 sm:py-24 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
             <div>
               <p className="label">The offer</p>
               <h2 className="display display-md mt-4 max-w-[13ch] text-ink">
-                Start with one pack. <span className="mark">Keep the room.</span>
+                The pack is the first question. <span className="mark">The room is the next one.</span>
               </h2>
               <div className="mt-7 rounded-2xl border border-rule bg-surface p-6">
                 <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -709,6 +748,17 @@ export default function HomePage() {
               </div>
             </div>
             <LeadMagnetCard source="home_hero" />
+          </div>
+        </section>
+
+        <section className="border-b border-rule bg-surface">
+          <div className="mx-auto max-w-[1360px] px-5 py-8 sm:px-8">
+            <p className="text-[0.75rem] leading-relaxed text-ink-3">
+              Rainfall is CHIRPS v3.0 (UCSB Climate Hazards Center, 0.05° daily, via dynamical.org,
+              CC-BY-4.0, doi:10.15780/G2JQ0P), aggregated to monthly totals against a 1991–2020 normal,
+              with preliminary months flagged and ERA5 (0.25° ~27.8 km, CC-BY-4.0) as the explicit
+              fallback. Full terms and attribution: <Link href="/sources" className="underline decoration-line-2 underline-offset-2 hover:text-ink">Sources &amp; licences</Link>.
+            </p>
           </div>
         </section>
       </main>
