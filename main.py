@@ -406,7 +406,7 @@ class GeoJSONRequest(BaseModel):
     # Which precipitation product produced the rainfall measure. It travels with
     # the request so the live preview serves the product the reader chose rather
     # than silently answering with ERA5. Matches SubmitRequest.product.
-    product: str = "rainfall"
+    product: str = "chirps"
     # The land-cover year to read. `None` resolves to the latest published year
     # and the year is echoed in the result, so the reader knows which one.
     landcover_year: Optional[int] = None
@@ -425,7 +425,7 @@ class SubmitRequest(RainfallLookupRequest):
     # was asked for. It travels with the job: a request that chooses CHIRPS and a
     # worker that computes ERA5 would answer a different question from the one
     # queued, and the reader would have no way to tell.
-    product: str = "rainfall"
+    product: str = "chirps"
     # Land-cover year for landcover submissions. `None` resolves to the latest
     # published year at compute time and is stamped on the artefact.
     landcover_year: Optional[int] = None
@@ -712,10 +712,11 @@ def _geometry_area_km2(feature: dict) -> Optional[float]:
     """
     try:
         geom, _reason = _polygon_geometry(feature)
-        area_m2, _perimeter = WGS84_GEOD.geometry_area_perimeter(geom)
+        import evidence
+
+        return evidence.geodesic_area_km2(mapping(geom))
     except Exception:  # noqa: BLE001 - a malformed outline has no area to report
         return None
-    return abs(area_m2) / 1_000_000.0
 
 
 def validate_for_lookup(geojson: dict) -> dict:
@@ -2745,6 +2746,7 @@ async def generate_context(
             "scene_dates": scene_dates,
             "scene_ids": scene_ids,
             "analysis": {
+                "area_km2": round(aoi["geometry_area_km2"], 2) if isinstance(aoi.get("geometry_area_km2"), (int, float)) else None,
                 "bbox_area_km2": round(aoi["bbox_area_km2"], 2),
                 # The box, so a client can ask the boundary service what this
                 # outline sits inside without re-deriving the same geometry. The
@@ -2759,7 +2761,10 @@ async def generate_context(
                 "area_key": area_key,
             },
             "measures": measures if measures else None,
-            "confidence": _confidence(geom, requested, dem, landcover, ndvi_stats, rainfall_context),
+            "confidence": _confidence(
+                geom,
+                list(requested) + (["landcover_history"] if _history_payload else []),
+                dem, landcover, ndvi_stats, rainfall_context, _history_payload),
             "caveats": _caveats(aoi, dem, landcover, ndvi_stats, rainfall_context),
         }
         # Validating here means a change to a producer that breaks the contract
@@ -2832,8 +2837,17 @@ def with_evidence(product_key: str, payload: Optional[dict], *,
         source or (product.source if product else None),
         method,
         note=note,
+        product=(payload.get("product") or (product.key if product else product_key)),
         doi=payload.get("doi") or (product.doi if product else None),
-        license=payload.get("license"),
+        license=(payload.get("license") or payload.get("licence")
+                 or (product.license if product else None)),
+        licence=(payload.get("licence") or payload.get("license")
+                 or (product.license if product else None)),
+        license_url=payload.get("license_url") or (product.license_url if product else None),
+        version=payload.get("version") or (product.version if product else None),
+        attribution=(payload.get("attribution") or payload.get("citation")
+                     or (product.attribution if product else None)),
+        reference_period=payload.get("reference_period") or (product.reference_period if product else None),
         retrieved=payload.get("retrieved"),
     )
     if product is not None:
@@ -2875,9 +2889,18 @@ def _with_rainfall_evidence(result, product: str = "rainfall"):
         return None
     import registry
     result = dict(result)
-    result["product"] = product
+    explicit = (product or "").strip().lower()
+    effective = (result.get("product") or explicit or "rainfall").strip().lower()
+    if effective not in ("rainfall", "chirps"):
+        effective = explicit if explicit in ("rainfall", "chirps") else "rainfall"
+    requested = (result.get("requested_product") or explicit or effective).strip().lower()
+    result["product"] = effective
+    if requested != effective:
+        result["requested_product"] = requested
+    entry = registry.get(effective)
     return with_evidence(
-        product, result, source=((registry.get(product).source if registry.get(product) else None) or result.get("source")),
+        effective, result,
+        source=((entry.source if entry else None) or result.get("source")),
         method="monthly totals against the 1991-2020 normal")
 
 
@@ -2922,6 +2945,19 @@ def _caveats(aoi, dem, landcover, ndvi, rain):
                 "resolve a gully, cut slope or stockpile edge; use it to screen "
                 "and describe, not to certify site stability. Aspect is only "
                 "named where at least 1% of the area is steeper than 2°."
+            )
+    if isinstance(rain, dict):
+        fallback = rain.get("fallback")
+        if isinstance(fallback, dict) and fallback.get("message"):
+            notes.append(f"Rainfall: {fallback['message']}")
+        prelim = rain.get("preliminary_months") or []
+        if prelim:
+            labels = ", ".join(str(m)[:7] for m in prelim[:6])
+            more = "…" if len(prelim) > 6 else ""
+            notes.append(
+                f"Rainfall: {len(prelim)} preliminary CHIRPS v3 month"
+                f"{'s' if len(prelim) != 1 else ''} ({labels}{more}); provisional values "
+                "may be revised when final data replace them."
             )
     if isinstance(rain, dict) and rain.get("status") == "ok":
         series = rain.get("series") or []
@@ -3024,7 +3060,7 @@ async def reading_report(cache_key: str, window_start: Optional[str] = None,
 
     try:
         pdf = await asyncio.to_thread(
-            report.build_pdf, cache_key, window_start, window_end, product,
+            report.build_pdf, cache_key, window_start, window_end, product, draft=True,
         )
     except Exception as exc:  # noqa: BLE001 - surface a useful report failure
         logger.exception("report generation failed: %s", exc)
@@ -3081,6 +3117,7 @@ async def reading_report_from_state(payload: ReportRequest, http_request: Reques
             cache_key=payload.cache_key,
             product=payload.product,
             app_version=payload.app_version,
+            draft=True,
         )
     except Exception as exc:  # noqa: BLE001 - surface a useful report failure
         logger.exception("report generation failed: %s", exc)
@@ -3148,7 +3185,7 @@ class PartnerEvidenceRequest(BaseModel):
     window_start: Optional[str] = None
     window_end: Optional[str] = None
     datasets: Optional[list[str]] = None
-    product: str = "rainfall"
+    product: str = "chirps"
 
 
 class InviteRequest(BaseModel):
@@ -3652,6 +3689,7 @@ async def workspace_project_manifest(project_id: str,
         datasets=row.get("datasets") or [],
         window={"start": row.get("window_start"), "end": row.get("window_end")},
         extra={
+            "status": "final" if (row.get("project_id") and row.get("cache_key")) else "draft",
             "project_id": row["id"],
             "name": row["name"],
             "portfolio": row.get("portfolio"),
@@ -3716,7 +3754,7 @@ async def workspace_attach_reading(project_id: str, payload: AttachReadingReques
                               field_file_name=payload.field_file_name)
     else:
         created = projects.create(ProjectCreate(
-            name=f"{row['name']} · {row.get('portfolio') or 'Portfolio'}",
+            name=row["name"],
             type="custom",
             geojson=row["geojson"],
             bbox_area_km2=(summary.get("analysis") or {}).get("bbox_area_km2"),
@@ -3731,7 +3769,8 @@ async def workspace_attach_reading(project_id: str, payload: AttachReadingReques
     try:
         row = workspace.attach_reading(
             user, project_id, project_ref, payload.cache_key,
-            product=payload.product, summary=summary,
+            product=payload.product or ((summary.get("rainfall") or {}).get("product")),
+            summary=summary,
             field_file_name=payload.field_file_name,
         )
     except PermissionError as exc:
@@ -3849,6 +3888,7 @@ async def project_report(project_id: str, authorization: Optional[str] = Header(
             cache_key=project.cache_key,
             product=product,
             app_version=((snapshot.get("analysis") or {}).get("app_version") or APP_VERSION),
+            draft=False,
         )
     except Exception as exc:  # noqa: BLE001
         logger.exception("project report failed: %s", exc)
@@ -3874,7 +3914,12 @@ def get_project(project_id: str, authorization: Optional[str] = Header(None)) ->
     keep ArcGIS/KoBo/EarthRanger tokens.
     """
     project = _project_for_read(project_id, authorization)
-    return projects.view(project)
+    view = projects.view(project)
+    if isinstance(view.get("snapshot"), dict) and view["snapshot"]:
+        import evidence
+
+        view["snapshot"] = evidence.normalise_summary(view["snapshot"], project.geojson)
+    return view
 
 
 @app.post("/v1/projects/{project_id}/records", response_model=Project)
@@ -4218,17 +4263,18 @@ async def plan_rainfall(
             # Named here too: a preview that prices a CHIRPS job with ERA5's
             # cost tells the reader to wait 24 seconds for three minutes of work,
             # and the preview is what they decide on.
-            product=(payload.product or "rainfall").strip().lower(),
+            product=(payload.product or "chirps").strip().lower(),
         )
         plan["already_computed"] = jobs._product_ready(
             rainfall_hash(area["feature"]["geometry"]),
-            (payload.product or "rainfall").strip().lower(),
+            (payload.product or "chirps").strip().lower(),
             start=window_start or None, end=window_end or None,
         )
         plans.append(plan)
     return {
         "plans": plans,
         "analysis": {
+            "area_km2": round(area["geometry_area_km2"], 2) if isinstance(area.get("geometry_area_km2"), (int, float)) else None,
             "bbox_area_km2": round(area["bbox_area_km2"], 2),
             "synchronous_limit_km2": MAX_SYNC_BBOX_KM2,
             "cache_key": rainfall_hash(area["feature"]["geometry"]),
@@ -4264,7 +4310,7 @@ async def submit_rainfall(
             detail=f"unknown indicator {indicator!r}; choose from {list(jobs.INDICATORS)}",
         )
 
-    product = (payload.product or "rainfall").strip().lower()
+    product = (payload.product or "chirps").strip().lower()
     if indicator == "rainfall":
         import rainfall
 
@@ -4305,7 +4351,7 @@ async def submit_rainfall(
         area["bbox_area_km2"],
         start=window_start or None,
         end=window_end or None,
-        product=(payload.product or "rainfall").strip().lower(),
+        product=(payload.product or "chirps").strip().lower(),
     )
     return {
         "submission": state,
@@ -4314,6 +4360,7 @@ async def submit_rainfall(
         "product": product if indicator == "rainfall" else None,
         "planned": planned,
         "analysis": {
+            "area_km2": round(area["geometry_area_km2"], 2) if isinstance(area.get("geometry_area_km2"), (int, float)) else None,
             "bbox_area_km2": round(area["bbox_area_km2"], 2),
             "compute_seconds_typical": (planned or {}).get("estimated_seconds"),
         },
@@ -4370,7 +4417,7 @@ def _autorun_jobs() -> None:
 
 @app.get("/rainfall/status")
 async def rainfall_status(cache_key: str, indicator: str = "rainfall",
-                       product: str = "rainfall",
+                       product: str = "chirps",
                        window_start: Optional[str] = None,
                        window_end: Optional[str] = None):
     """State of one area's submission, without resending its polygon.
@@ -4388,12 +4435,12 @@ async def rainfall_status(cache_key: str, indicator: str = "rainfall",
         # asking for the rainfall job's state while a vegetation job is running
         # reported the wrong module -- "not_submitted" when no rainfall series
         # existed, and a false "ready" when one did.
-        "submission": jobs.status_for(cache_key, indicator.strip().lower() or "rainfall",
+        "submission": jobs.status_for(cache_key, indicator.strip().lower() or "rainfall", product=product.strip().lower() or "chirps",
                                      start=window_start, end=window_end),
-        "product": product.strip().lower() or "rainfall",
+        "product": product.strip().lower() or "chirps",
         # Present for the product actually asked about. Asking about ERA5 while a
         # CHIRPS job runs reports "computed" off the wrong series.
-        "computed": jobs._product_ready(cache_key, product.strip().lower() or "rainfall",
+        "computed": jobs._product_ready(cache_key, product.strip().lower() or "chirps",
                                        start=window_start, end=window_end),
     }
 

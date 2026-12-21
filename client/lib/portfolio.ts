@@ -71,7 +71,7 @@ function ringAreaKm2(ring: Array<[number, number]>): number {
   return Math.abs(total * 6371.0088 * 6371.0088 / 2);
 }
 
-function geometryAreaKm2(geometry: unknown): number | null {
+export function geometryAreaKm2(geometry: unknown): number | null {
   const shape = geometry as { type?: string; coordinates?: unknown } | null;
   if (!shape?.coordinates) return null;
   if (shape.type === 'Polygon') {
@@ -106,8 +106,9 @@ export function areaOfProject(project: Pick<WorkspaceProject, 'geojson' | 'last_
   }
   const geometryArea = geometryAreaKm2(geojson);
   if (geometryArea != null) return geometryArea;
-  const summaryArea = (project.last_summary?.analysis as { bbox_area_km2?: number } | undefined)?.bbox_area_km2;
-  if (typeof summaryArea === 'number' && Number.isFinite(summaryArea)) return summaryArea;
+  const summary = project.last_summary?.analysis as { area_km2?: number; bbox_area_km2?: number } | undefined;
+  if (typeof summary?.area_km2 === 'number' && Number.isFinite(summary.area_km2)) return summary.area_km2;
+  if (typeof summary?.bbox_area_km2 === 'number' && Number.isFinite(summary.bbox_area_km2)) return summary.bbox_area_km2;
   return null;
 }
 

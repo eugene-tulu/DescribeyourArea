@@ -325,7 +325,19 @@ def _evidence_rows(summary: dict, geometry: dict, confidence: dict, records: lis
         evidence = payload.get("evidence") if isinstance(payload.get("evidence"), dict) else {}
         source = (payload.get("source") or payload.get("source_collection")
                   or evidence.get("source") or source_fallback)
+        doi = payload.get("doi") or evidence.get("doi")
+        licence = (payload.get("licence") or payload.get("license")
+                   or evidence.get("licence") or evidence.get("license"))
+        if doi or licence:
+            source = " · ".join(str(part) for part in (source, doi, licence) if part)
         limit = str(payload.get("warning") or payload.get("caveat") or payload.get("note") or default_limit)
+        if isinstance(payload, dict):
+            prelim = payload.get("preliminary_months") or []
+            if prelim:
+                limit = f"{limit} Includes {len(prelim)} preliminary CHIRPS v3 month{'s' if len(prelim) != 1 else ''} — provisional." .strip()
+            fallback = payload.get("fallback") if isinstance(payload.get("fallback"), dict) else None
+            if fallback and fallback.get("message"):
+                limit = f"{limit} {fallback.get('message')}".strip()
         if reason and reason not in (limit, "Source returned a complete result for the selected window."):
             limit = f"{limit} {reason}".strip()
         window = payload.get("window") or payload.get("requested_window") or {}
@@ -339,7 +351,13 @@ def _evidence_rows(summary: dict, geometry: dict, confidence: dict, records: lis
             status_text, grade, limit,
         ])
 
-    area = (summary.get("analysis") or {}).get("bbox_area_km2")
+    import evidence as _evidence
+
+    analysis = summary.get("analysis") or {}
+    area = analysis.get("area_km2")
+    if not isinstance(area, (int, float)):
+        area = _evidence.geodesic_area_km2(geometry)
+    bbox_area = analysis.get("bbox_area_km2")
     contour = ""
     if isinstance(geometry, dict):
         coords = []
@@ -348,16 +366,18 @@ def _evidence_rows(summary: dict, geometry: dict, confidence: dict, records: lis
         if coords:
             lons = [p[0] for p in coords]; lats = [p[1] for p in coords]
             contour = f"bbox {min(lons):.4f},{min(lats):.4f} → {max(lons):.4f},{max(lats):.4f}"
+            if isinstance(bbox_area, (int, float)):
+                contour += f" · bounding box {_n(bbox_area, 0)} km²"
     rows.append([
         "Boundary", "Customer outline", f"{_n(area, 1)} km²" if isinstance(area, (int, float)) else "—",
         contour or "—", "pinned", _grade(confidence, "Boundary")[0] or "—",
-        _grade(confidence, "Boundary")[1] or "Depends on the outline supplied; no cadastral or legal verification.",
+        _grade(confidence, "Boundary")[1] or "Polygon geodesic area; depends on the outline supplied; no cadastral or legal verification.",
     ])
     add("Elevation & terrain", dem, "Elevation", "30 m terrain smoothing; no ground survey.", "Copernicus DEM GLO-30 · 30 m")
     add("Land cover", landcover, "Land cover", "Annual classification; rangeland and shrub can be confused in dry seasons.", "Esri 10 m Land Cover")
-    add("Land-cover history", history, "", "Class changes can reflect classifier drift; inspect the transition table.", "Esri 10 m annual series")
+    add("Land-cover history", history, "Land-cover history", "Class changes can reflect classifier drift; inspect the transition table.", "Esri 10 m annual series")
     add("Vegetation", ndvi, "Vegetation", "Cloud and composite gaps are flagged; coarse pixels may not represent small parcels.", "MODIS / Landsat / Sentinel-2")
-    add("Rainfall", rain, "Rainfall", "Gridded product; coarser than the boundary. Anomaly is a landscape signal, not a site gauge.", "CHIRPS / ERA5")
+    add("Rainfall", rain, "Rainfall", "Gridded product; coarser than the boundary. Anomaly is a landscape signal, not a site gauge.", "CHIRPS v3.0 / ERA5")
     rows.append([
         "Field observations",
         "Uploaded / connector" if records else "None attached",
@@ -375,8 +395,14 @@ def build_pack_pdf(summary: Optional[dict], *, geometry: Optional[dict] = None,
                    records: Optional[list[dict]] = None, label: Optional[str] = None,
                    file_name: Optional[str] = None, window_start: Optional[str] = None,
                    window_end: Optional[str] = None, cache_key: Optional[str] = None,
-                   product: Optional[str] = None, app_version: Optional[str] = None) -> bytes:
-    """Compose the complete baseline pack from one summary and its field records."""
+                   product: Optional[str] = None, app_version: Optional[str] = None,
+                   draft: bool = False) -> bytes:
+    """Compose the complete baseline pack from one summary and its field records.
+
+    ``draft=True`` marks the free self-serve output: every page carries a DRAFT
+    READING banner and watermark, and the cover says this is not a reviewed
+    Baseline Pack. The paid Baseline Pack is built with ``draft=False``.
+    """
     import evidence
 
     records = [row for row in (records or []) if isinstance(row, dict)]
@@ -445,26 +471,54 @@ def build_pack_pdf(summary: Optional[dict], *, geometry: Optional[dict] = None,
 
     def footer(canvas, doc):
         canvas.saveState()
+        if draft:
+            canvas.saveState()
+            try:
+                canvas.setFillColor(colors.HexColor("#B4AA92"))
+                canvas.setFillAlpha(0.12)
+            except Exception:  # noqa: BLE001 - colour/alpha support varies
+                pass
+            canvas.setFont("Helvetica-Bold", 58)
+            canvas.translate(A4[0] / 2, A4[1] / 2)
+            canvas.rotate(38)
+            canvas.drawCentredString(0, 0, "DRAFT READING")
+            canvas.restoreState()
         canvas.setStrokeColor(RULE)
         canvas.line(18 * mm, 12 * mm, A4[0] - 18 * mm, 12 * mm)
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(MUTED)
         canvas.drawString(18 * mm, 8 * mm,
-                          "GeoContextualize · baseline evidence, not a certification")
+                          "GeoContextualize · DRAFT READING — not a reviewed Baseline Pack" if draft
+                          else "GeoContextualize · baseline evidence, not a certification")
         canvas.drawRightString(A4[0] - 18 * mm, 8 * mm, f"Page {doc.page}")
         canvas.restoreState()
 
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm,
-                            topMargin=16 * mm, bottomMargin=18 * mm,
-                            title=f"Baseline pack · {display_label}", author="GeoContextualize")
+    doc = SimpleDocTemplate(
+        buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm,
+        topMargin=16 * mm, bottomMargin=18 * mm,
+        title=(f"Draft reading - not a reviewed Baseline Pack · {display_label}" if draft
+               else f"Baseline pack · {display_label}"),
+        author="GeoContextualize",
+        subject=("DRAFT READING - not a reviewed Baseline Pack" if draft
+                 else "Human-checked Baseline Pack"),
+    )
     story = [
-        Paragraph("GEOCONTEXTUALIZE / BASELINE PACK", eyebrow),
-        Paragraph("Baseline pack", title),
+        Paragraph("GEOCONTEXTUALIZE / DRAFT READING" if draft else "GEOCONTEXTUALIZE / BASELINE PACK", eyebrow),
+        Paragraph("Draft reading" if draft else "Baseline pack", title),
         Paragraph(f"{_e(display_label)} · {_e(window)}"
                   + (f" · {len(records)} field observation{'s' if len(records) != 1 else ''}" if records else ""), small),
-        Spacer(1, 4 * mm),
     ]
+    if draft:
+        story += [
+            Spacer(1, 2 * mm),
+            Paragraph(
+                "<b>DRAFT READING — not a reviewed Baseline Pack.</b> This is the free self-serve output: "
+                "not human-checked and carries no reviewer link. The $2,500 Baseline Pack is a human-checked, "
+                "fixed-scope final pack with a final manifest and PDF, one revision round and Evidence Room onboarding.",
+                small),
+        ]
+    story += [Spacer(1, 4 * mm)]
 
     # The four questions, in the same order as the web reading.
     story.append(Paragraph("The finding in four questions", heading))
@@ -620,27 +674,61 @@ def build_pack_pdf(summary: Optional[dict], *, geometry: Optional[dict] = None,
         story.append(Paragraph(f"• {_e(line)}", small))
 
     # Provenance.
+    manifest = None
     try:
         manifest = evidence._evidence_manifest(
             geometry, summary,
             datasets=sorted(k for k in ("dem", "landcover", "landcover_history", "ndvi", "rainfall", "chirps", "vegetation_series") if summary.get(k)),
             window={"start": (window_start or "")[:10], "end": (window_end or "")[:10]},
             app_version=app_version or ((summary.get("analysis") or {}).get("app_version")) or "unknown",
+            extra={"status": "draft" if draft else "final"},
         )
         prov = (f"Generated {manifest.get('generated_at')} · app {manifest.get('application_version')}"
                 + (f" · cache {cache_key}" if cache_key else "")
+                + f" · status {manifest.get('status')}"
                 + f" · boundary sha256 {manifest.get('boundary_sha256')}"
                 + f" · summary sha256 {manifest.get('summary_sha256')}")
     except Exception:  # noqa: BLE001 - provenance must not stop the report
         prov = f"Generated {datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}"
     story += [Paragraph("Provenance", heading), Paragraph(_e(prov), cell_small)]
 
+    # Sources and licences: every public dataset named with attribution and terms.
+    story += [Paragraph("Sources & licences", heading)]
+    try:
+        source_blocks = (manifest or {}).get("sources") or {}
+        if source_blocks:
+            for key, block in source_blocks.items():
+                if not isinstance(block, dict):
+                    continue
+                reference = block.get("reference_period")
+                standard = reference.get("standard") if isinstance(reference, dict) else reference
+                line = " · ".join(str(part) for part in (
+                    block.get("source") or key,
+                    f"v{block.get('version')}" if block.get("version") else None,
+                    block.get("licence") or block.get("license"),
+                    block.get("doi"),
+                    standard,
+                ) if part)
+                if block.get("attribution"):
+                    line += f". {block['attribution']}"
+                if block.get("preliminary_months"):
+                    line += f" Preliminary months included: {len(block['preliminary_months'])}."
+                story.append(Paragraph(f"• {_e(line)}", cell_small))
+        else:
+            story.append(Paragraph("No source blocks were recorded in this reading.", cell_small))
+        story.append(Paragraph(
+            "Dataset provenance does not imply endorsement by UCSB, the Climate Hazards Center, "
+            "dynamical.org, Copernicus, ECMWF, Esri or NASA.", cell_small))
+    except Exception:  # noqa: BLE001 - sources must not stop the report
+        story.append(Paragraph("Sources & licences could not be assembled for this reading.", cell_small))
+
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
     return buffer.getvalue()
 
 
 def build_pdf(cache_key: str, window_start: Optional[str] = None,
-              window_end: Optional[str] = None, product: str = "rainfall") -> bytes:
+              window_end: Optional[str] = None, product: str = "rainfall",
+              draft: bool = True) -> bytes:
     """Legacy cached-artefact report. New surfaces call build_pack_pdf directly."""
     import jobs
     import rainfall
@@ -670,4 +758,5 @@ def build_pdf(cache_key: str, window_start: Optional[str] = None,
         window_end=window_end,
         cache_key=cache_key,
         product=product,
+        draft=draft,
     )

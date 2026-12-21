@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, FileJson, FileSpreadsheet, FileText, Link2, Loader2, X } from 'lucide-react';
 import type { GeoJsonObject } from 'geojson';
 import { buildSeriesCsv } from '@/lib/exportCsv';
+import Link from 'next/link';
 import { buildEvidenceManifest } from '@/lib/manifest';
 import {
   buildFindings, formatArea, formatNumber, isOk, landcoverEntries, rainfallTotals,
@@ -165,7 +166,8 @@ export function StudioPackPreview({
         count: records.length,
         observations: records,
       },
-      limits: 'Source-traced baseline evidence. Not a certification, compliance verdict, legal advice or field verification.',
+      status: 'draft',
+      limits: 'DRAFT READING — not a reviewed Baseline Pack. Source-traced baseline and change evidence; not a certification, compliance verdict, legal advice or field verification.',
     };
     downloadBlob(`geocontextualize-${(location || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-reading.json`, JSON.stringify(payload, null, 2), 'application/json');
   }
@@ -182,6 +184,7 @@ export function StudioPackPreview({
       appVersion: summary.analysis?.app_version ?? null,
       observations: records as unknown[],
       fieldFileName,
+      status: 'draft',
     });
     downloadBlob(`geocontextualize-${(location || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-manifest.json`, JSON.stringify(manifest, null, 2), 'application/json');
   }
@@ -212,7 +215,7 @@ export function StudioPackPreview({
         throw new Error(body?.detail || 'The PDF could not be generated. Try again.');
       }
       const blob = await response.blob();
-      downloadBlob(`geocontextualize-${(location || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-pack.pdf`, blob, 'application/pdf');
+      downloadBlob(`geocontextualize-${(location || 'site').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-draft.pdf`, blob, 'application/pdf');
     } catch (caught) {
       setPdfError(caught instanceof Error ? caught.message : 'The PDF could not be generated.');
     } finally {
@@ -258,9 +261,9 @@ export function StudioPackPreview({
       <div className="relative my-auto w-full max-w-[1080px] rounded-[24px] border border-rule bg-void shadow-[0_50px_120px_-40px_rgba(26,33,29,0.65)]">
         <div className="flex items-start justify-between gap-4 border-b border-rule px-5 py-4 sm:px-7 sm:py-5">
           <div>
-            <p className="label text-signal">Pack preview</p>
+            <p className="label text-signal">Draft preview · free self-serve output</p>
             <h2 id="pack-preview-title" className="serif mt-1.5 text-[1.9rem] leading-none tracking-[-0.02em] text-ink">
-              Baseline pack · {location || 'Selected boundary'}
+              DRAFT reading · {location || 'Selected boundary'}
             </h2>
             <p className="fig mt-2 text-[0.75rem] text-ink-3">
               {windowStart} → {windowEnd} · {formatArea(areaKm2)} · {records.length} field observation{records.length === 1 ? '' : 's'}
@@ -274,6 +277,15 @@ export function StudioPackPreview({
           >
             <X className="h-4 w-4" />
           </button>
+        </div>
+
+        <div className="border-b border-caution/30 bg-[var(--stressed-wash)] px-5 py-3 sm:px-7">
+          <p className="text-[0.8125rem] leading-relaxed text-ink-2">
+            <strong className="text-ink">DRAFT READING — not a reviewed Baseline Pack.</strong> These free
+            downloads carry manifest status &ldquo;draft&rdquo;, the PDF is stamped DRAFT and no reviewer link
+            is issued. The $2,500 Baseline Pack is human-checked: final manifest and PDF, one revision
+            round, reviewer link and Evidence Room onboarding.
+          </p>
         </div>
 
         <div className="grid gap-8 p-5 sm:p-7 lg:grid-cols-[1.15fr_0.85fr]">
@@ -304,10 +316,10 @@ export function StudioPackPreview({
                 <p className="label">In the file</p>
                 <ul className="mt-2.5 space-y-1.5 text-[0.8125rem] text-ink-2">
                   {[
-                    'PDF dossier for the room',
-                    'CSV and JSON for the analyst',
-                    'Evidence manifest with hashes and sources',
-                    'Reviewer link through the Evidence Room',
+                    'Draft PDF dossier (stamped DRAFT)',
+                    'Draft CSV and JSON (status: draft)',
+                    'Draft manifest with hashes and sources',
+                    'Paid pack adds human check, final manifest/PDF, one revision round, reviewer link',
                   ].map((line) => (
                     <li key={line} className="flex items-start gap-2">
                       <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-signal" aria-hidden />
@@ -336,8 +348,9 @@ export function StudioPackPreview({
                 $2,500 <span className="font-sans text-[0.8125rem] text-ink-3">/ site</span>
               </p>
               <p className="mt-3 text-[0.8125rem] leading-relaxed text-ink-2">
-                One boundary, one window, all five sources, field-data enrichment, PDF/CSV/JSON/manifest,
-                reviewer link and one revision round.
+                The human-checked final pack: one boundary, one window, all five sources, field-data
+                enrichment, final PDF/CSV/JSON/manifest, reviewer link, one revision round and Evidence
+                Room onboarding.
               </p>
               {orderState === 'done' ? (
                 <div className="mt-4 rounded-xl border border-signal/30 bg-signal/[0.05] p-4">
@@ -391,7 +404,7 @@ export function StudioPackPreview({
             </div>
 
             <div className="rounded-2xl border border-rule bg-surface p-5">
-              <p className="label">Take it with you</p>
+              <p className="label">Draft exports · free, not human-checked</p>
               <div className="mt-3 space-y-2">
                 {pdfReady ? (
                   <button
@@ -401,7 +414,7 @@ export function StudioPackPreview({
                     className="btn btn-ghost h-10 w-full justify-start px-4 text-[0.8125rem] font-semibold"
                   >
                     {pdfBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
-                    {pdfBusy ? 'Building the PDF…' : 'Download PDF dossier'}
+                    {pdfBusy ? 'Building the PDF…' : 'Download draft PDF'}
                   </button>
                 ) : (
                   <button type="button" disabled className="btn btn-ghost h-10 w-full justify-start px-4 text-[0.8125rem] font-semibold">
@@ -416,7 +429,7 @@ export function StudioPackPreview({
                   className="btn btn-ghost h-10 w-full justify-start px-4 text-[0.8125rem] font-semibold"
                 >
                   <FileSpreadsheet className="h-4 w-4" aria-hidden />
-                  Download CSV series
+                  Download draft CSV series
                 </button>
                 <button
                   type="button"
@@ -424,7 +437,7 @@ export function StudioPackPreview({
                   className="btn btn-ghost h-10 w-full justify-start px-4 text-[0.8125rem] font-semibold"
                 >
                   <FileJson className="h-4 w-4" aria-hidden />
-                  Download JSON reading
+                  Download draft JSON reading
                 </button>
                 <button
                   type="button"
@@ -432,12 +445,19 @@ export function StudioPackPreview({
                   className="btn btn-ghost h-10 w-full justify-start px-4 text-[0.8125rem] font-semibold"
                 >
                   <Link2 className="h-4 w-4" aria-hidden />
-                  Download evidence manifest
+                  Download draft manifest
                 </button>
               </div>
               <p className="mt-3 border-t border-rule pt-3 text-[0.6875rem] leading-relaxed text-ink-3">
-                Exports are generated from this reading. A reviewer link with versions and notes is
-                created when you open the Evidence Room.
+                Exports are generated from this reading and carry status &ldquo;draft&rdquo;. A reviewer link
+                with versions and notes is part of the paid Baseline Pack / Evidence Room.
+              </p>
+              <p className="mt-2 text-[0.6875rem] leading-relaxed text-ink-3">
+                <Link href="/library/how-to-review-a-baseline-pack" className="underline decoration-line-2 underline-offset-2">How to read this reading</Link>
+                {' · '}
+                <Link href="/library/what-your-lender-or-verifier-will-ask-next" className="underline decoration-line-2 underline-offset-2">What your reviewer may ask next</Link>
+                {' · '}
+                <Link href="/sources" className="underline decoration-line-2 underline-offset-2">Sources &amp; licences</Link>
               </p>
             </div>
 

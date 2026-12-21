@@ -18,11 +18,17 @@ export interface BoundingBox {
 
 export interface Evidence {
   status?: string | null;
+  product?: string | null;
   source?: string | null;
   method?: string | null;
   note?: string | null;
+  version?: string | null;
   doi?: string | null;
   license?: string | null;
+  licence?: string | null;
+  license_url?: string | null;
+  attribution?: string | null;
+  reference_period?: Record<string, unknown> | null;
   retrieved?: string | null;
 }
 
@@ -140,6 +146,7 @@ export interface RainPointRow {
   normal_mm: number;
   anomaly_mm?: number | null;
   anomaly_pct: number | null;
+  data_status?: 'final' | 'preliminary' | string | null;
 }
 
 export interface RainfallResult {
@@ -147,6 +154,21 @@ export interface RainfallResult {
   evidence?: Evidence;
   source?: string | null;
   product?: string | null;
+  requested_product?: string | null;
+  version?: string | null;
+  doi?: string | null;
+  citation?: string | null;
+  attribution?: string | null;
+  licence?: string | null;
+  license?: string | null;
+  license_url?: string | null;
+  reference_period?: { start?: string; end?: string; standard?: string } | null;
+  preliminary_months?: string[];
+  unreadable_months?: string[];
+  incomplete_months?: Record<string, unknown>;
+  final_through?: string | null;
+  preliminary_through?: string | null;
+  fallback?: { from?: string; to?: string; reason?: string; message?: string } | null;
   resolution_km?: number | null;
   grid_cells?: number | null;
   window?: { start?: string; end?: string } | null;
@@ -192,6 +214,7 @@ export interface Summary {
   country?: string | null;
   admin?: { country?: string | null; admin1?: string | null; admin2?: string | null } | null;
   analysis?: {
+    area_km2?: number;
     bbox_area_km2?: number;
     bbox?: number[];
     datasets?: string[];
@@ -226,6 +249,7 @@ export interface WorkPlan {
 
 export interface OfflineOffer {
   areaKm2: number;
+  bboxAreaKm2?: number | null;
   limitKm2: number;
   plans: WorkPlan[];
   queued: string[];
@@ -333,9 +357,46 @@ export function locationLabel(summary: Summary | null | undefined): string {
 }
 
 export function effectiveAreaKm2(summary: Summary | null | undefined, fallback?: number | null): number | null {
-  const fromSummary = summary?.analysis?.bbox_area_km2;
-  if (typeof fromSummary === 'number' && Number.isFinite(fromSummary)) return fromSummary;
+  const polygon = summary?.analysis?.area_km2;
+  if (typeof polygon === 'number' && Number.isFinite(polygon)) return polygon;
   return typeof fallback === 'number' && Number.isFinite(fallback) ? fallback : null;
+}
+
+/** True polygon geodesic area in km², matching the server's area definition. */
+export function geometryAreaKm2(geometry: unknown): number | null {
+  const ringArea = (ring: Array<[number, number]>): number => {
+    if (!Array.isArray(ring) || ring.length < 3) return 0;
+    let total = 0;
+    for (let i = 0; i < ring.length; i += 1) {
+      const [lon1, lat1] = ring[i];
+      const [lon2, lat2] = ring[(i + 1) % ring.length];
+      total += ((lon2 - lon1) * Math.PI / 180) * (Math.sin(lat1 * Math.PI / 180) + Math.sin(lat2 * Math.PI / 180));
+    }
+    return Math.abs(total * 6371.0088 * 6371.0088 / 2);
+  };
+  const shape = geometry as { type?: string; coordinates?: unknown; geometry?: unknown } | null;
+  if (!shape) return null;
+  if (shape.type === 'Feature') return geometryAreaKm2(shape.geometry);
+  if (shape.type === 'FeatureCollection') {
+    const features = (shape as unknown as { features?: Array<{ geometry?: unknown }> }).features ?? [];
+    const values = features.map((feature) => geometryAreaKm2(feature?.geometry)).filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+    return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
+  }
+  if (!shape.coordinates) return null;
+  if (shape.type === 'Polygon') {
+    const rings = shape.coordinates as Array<Array<[number, number]>>;
+    if (!Array.isArray(rings) || !rings.length) return null;
+    return Math.max(0, rings.slice(1).reduce((area, hole) => area - ringArea(hole), ringArea(rings[0])));
+  }
+  if (shape.type === 'MultiPolygon') {
+    const polygons = shape.coordinates as Array<Array<Array<[number, number]>>>;
+    if (!Array.isArray(polygons)) return null;
+    return polygons.reduce((total, rings) => {
+      if (!Array.isArray(rings) || !rings.length) return total;
+      return total + Math.max(0, rings.slice(1).reduce((area, hole) => area - ringArea(hole), ringArea(rings[0])));
+    }, 0);
+  }
+  return null;
 }
 
 export function isOk(payload: { status?: string; error?: string } | null | undefined): boolean {
@@ -379,9 +440,35 @@ export function deriveConfidence(summary: Summary): { rows: ConfidenceRow[]; ver
   if (rain && isOk(rain)) {
     const months = (rain.series ?? []).length;
     if (months === 0) rows.push({ label: 'Rainfall', grade: 'low', reasons: ['No months are available in this window.'] });
-    else rows.push({ label: 'Rainfall', grade: months >= 10 ? (rain.resolution_km && rain.resolution_km > 15 ? 'medium' : 'high') : 'medium', reasons: [months >= 10 ? `${months} months in the series; ${rain.resolution_km ? `${rain.resolution_km} km grid.` : 'gridded product.'}` : `Only ${months} months are available in this window.`] });
+    else {
+      const reasons: string[] = [];
+      if (months < 10) reasons.push(`Only ${months} months are available in this window.`);
+      const prelim = rain.preliminary_months ?? [];
+      if (prelim.length) reasons.push(`Includes ${prelim.length} preliminary CHIRPS v3 month${prelim.length === 1 ? '' : 's'}: provisional values may be revised.`);
+      if (rain.fallback?.message) reasons.push(rain.fallback.message);
+      if (!reasons.length) reasons.push(`${months} months in the series; ${rain.resolution_km ? `${rain.resolution_km} km grid.` : 'gridded product.'}`);
+      const coarse = Boolean(rain.resolution_km && rain.resolution_km > 15);
+      rows.push({
+        label: 'Rainfall',
+        grade: reasons.length > 1 || months < 10 || prelim.length || rain.fallback || coarse ? 'medium' : 'high',
+        reasons,
+      });
+    }
   } else {
     rows.push({ label: 'Rainfall', grade: 'low', reasons: [rain?.message || rain?.reason || 'No usable rainfall result yet.'] });
+  }
+
+  const history = summary.landcover_history;
+  if (history) {
+    if (!isOk(history)) {
+      rows.push({ label: 'Land-cover history', grade: 'low', reasons: [history.message || history.reason || history.error || 'No usable land-cover history result.'] });
+    } else if (history.change?.status === 'ok') {
+      const reasons = ['Annual 10 m classifications compared cell by cell; change is not a causal attribution.'];
+      if (history.evidence?.note) reasons.push(String(history.evidence.note));
+      rows.push({ label: 'Land-cover history', grade: 'medium', reasons });
+    } else {
+      rows.push({ label: 'Land-cover history', grade: 'medium', reasons: ['Annual maps are present, but the cell-by-cell change table is not in this reading.'] });
+    }
   }
 
   const core = ['Elevation', 'Land cover', 'Vegetation', 'Rainfall'];

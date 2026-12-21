@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import Link from 'next/link';
 import type { GeoJsonObject } from 'geojson';
 import { AlertTriangle, ArrowUpRight } from 'lucide-react';
 import type { EnrichedObservation, Observation } from '@/lib/observations';
@@ -174,7 +175,7 @@ export function StudioReading({
       source: history?.evidence?.source || history?.source || 'Esri 10 m annual series',
       status: history?.status ?? 'not_computed',
       ok: Boolean(change && change.status === 'ok'),
-      confidence: undefined,
+      confidence: confidenceRows.find((row) => row.label === 'Land-cover history'),
       limit: 'Class changes can reflect classifier drift; inspect the transition table.',
     },
     {
@@ -195,11 +196,15 @@ export function StudioReading({
         : rain?.status === 'not_computed'
           ? 'Being prepared for this outline; the series appears when ready'
           : 'Not available in this reading',
-      source: rain?.evidence?.source || rain?.source || (rainProduct === 'chirps' ? 'CHIRPS v2.0 · 5.6 km' : 'ERA5 · 27.8 km'),
+      source: rain?.evidence?.source || rain?.source || (rainProduct === 'chirps' ? 'CHIRPS v3.0 · 5.6 km' : 'ERA5 · 27.8 km'),
       status: rain?.status ?? 'not_requested',
       ok: Boolean(rain && isOk(rain)),
       confidence: confidenceRows.find((row) => row.label === 'Rainfall'),
-      limit: 'Gridded product; coarser than the boundary. Anomaly is a landscape signal, not a site gauge.',
+      limit: [
+        'Gridded product; coarser than the boundary. Anomaly is a landscape signal, not a site gauge.',
+        rain?.preliminary_months?.length ? `${rain.preliminary_months.length} preliminary CHIRPS v3.0 month${rain.preliminary_months.length === 1 ? '' : 's'} — provisional.` : null,
+        rain?.fallback?.message || null,
+      ].filter(Boolean).join(' '),
     },
     {
       name: 'Field observations',
@@ -338,6 +343,21 @@ export function StudioReading({
             </div>
           </div>
         ) : null}
+
+        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[0.8125rem] text-ink-2">
+          <Link href="/library/how-to-review-a-baseline-pack" className="underline decoration-line-2 underline-offset-2 hover:text-ink">
+            How to read this reading
+          </Link>
+          <Link href="/library/what-your-lender-or-verifier-will-ask-next" className="underline decoration-line-2 underline-offset-2 hover:text-ink">
+            What your reviewer may ask next
+          </Link>
+          <Link href="/glossary#confidence-grade" className="underline decoration-line-2 underline-offset-2 hover:text-ink">
+            What does a confidence grade mean?
+          </Link>
+          <Link href="/sources" className="underline decoration-line-2 underline-offset-2 hover:text-ink">
+            Sources &amp; licences
+          </Link>
+        </div>
       </section>
 
       <section>
@@ -407,12 +427,14 @@ export function StudioReading({
 
       <section className="flex flex-col items-start justify-between gap-5 rounded-2xl border border-rule bg-surface px-6 py-6 sm:flex-row sm:items-center">
         <div>
-          <p className="label">Ready for the room?</p>
+          <p className="label">Preview the outputs</p>
           <p className="serif mt-2 text-[1.7rem] leading-[1.05] tracking-[-0.015em] text-ink">
-            Turn this reading into a <span className="mark">reviewer-ready pack.</span>
+            Take the draft apart. <span className="mark">Order the checked pack.</span>
           </p>
           <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-2">
-            PDF, CSV, JSON, manifest and a reviewer link. $2,500 per site, one revision round.
+            Free exports here are a clearly marked DRAFT reading (no reviewer link). The $2,500 Baseline
+            Pack is human-checked: final PDF and manifest, one revision round, reviewer link and Evidence
+            Room onboarding.
           </p>
         </div>
         <button type="button" onClick={onOpenPack} className="btn btn-primary h-11 shrink-0 px-5 text-sm font-semibold">

@@ -16,6 +16,10 @@ import { BASEMAPS, type BasemapId } from '@/lib/basemaps';
 // (the AOI and drawn features) can fail to render depending on the browser.
 if (typeof window !== 'undefined') {
   maplibregl.setWorkerUrl('/maplibre-gl-worker.mjs');
+  // The tile proxy allows 20 concurrent connections per address. MapLibre's
+  // default of 16 plus basemap tiles can exceed that on a large viewport, so
+  // keep the ceiling below it and let the debounce below settle layer toggles.
+  maplibregl.setMaxParallelImageRequests(8);
 }
 
 const TERRAIN_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
@@ -530,8 +534,11 @@ export default function MapComponent({
   const loadedRef = useRef(false);
   const saveRef = useRef(onSaveFeatures);
   const bboxRef = useRef(onBoundingBoxCreated);
+  const layersRef = useRef(tileLayers);
+  const retryTimerRef = useRef<number | null>(null);
   saveRef.current = onSaveFeatures;
   bboxRef.current = onBoundingBoxCreated;
+  layersRef.current = tileLayers;
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -543,6 +550,20 @@ export default function MapComponent({
       maxZoom: 19,
       maxPitch: 85,
       attributionControl: { compact: true },
+    });
+    map.on('error', (event) => {
+      const error = event.error as { status?: number; message?: string; url?: string } | undefined;
+      const status = error?.status;
+      const message = String(error?.message ?? '');
+      if (status !== 429 && !message.includes('429')) return;
+      if (retryTimerRef.current !== null) return;
+      retryTimerRef.current = window.setTimeout(() => {
+        retryTimerRef.current = null;
+        const layers = layersRef.current;
+        if (!layers) return;
+        addRasters(map, []);
+        addRasters(map, layers);
+      }, 1500);
     });
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), 'top-right');
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
@@ -590,6 +611,10 @@ export default function MapComponent({
     mapRef.current = map;
     drawRef.current = draw;
     return () => {
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
       draw.onRemove(map as unknown as Parameters<typeof draw.onRemove>[0]);
       map.remove();
       mapRef.current = null;
@@ -647,7 +672,10 @@ export default function MapComponent({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loadedRef.current) return;
-    addRasters(map, tileLayers);
+    // Cancel the previous toggle's timer and wait for the choice to settle, so
+    // clicking through layers does not launch a tile burst for each one.
+    const timer = window.setTimeout(() => addRasters(map, tileLayers), 260);
+    return () => window.clearTimeout(timer);
   }, [tileLayers]);
 
   useEffect(() => {

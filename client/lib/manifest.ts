@@ -1,3 +1,5 @@
+import { geometryAreaKm2 } from '@/lib/studio';
+
 export const MANIFEST_DATASET_KEYS = [
   'dem',
   'landcover',
@@ -38,12 +40,13 @@ export interface ManifestInput {
   appVersion?: string | null;
   observations?: unknown[];
   fieldFileName?: string | null;
+  status?: 'draft' | 'final';
 }
 
 export async function buildEvidenceManifest(input: ManifestInput) {
   const summary = (input.summary ?? {}) as Record<string, unknown>;
   const meta = summary as {
-    analysis?: { bbox_area_km2?: number; bbox?: number[] };
+    analysis?: { area_km2?: number; bbox_area_km2?: number; bbox?: number[] };
     admin?: { country?: string; admin1?: string; admin2?: string };
     country?: string;
     confidence?: unknown;
@@ -57,20 +60,35 @@ export async function buildEvidenceManifest(input: ManifestInput) {
       ? payload.evidence
       : {}) as Record<string, unknown>;
     sources[key] = {
+      product: payload.product ?? key,
       status: payload.status,
       source: payload.source ?? payload.source_collection ?? evidence.source,
+      version: payload.version ?? evidence.version,
       doi: payload.doi ?? evidence.doi,
       license: payload.license ?? evidence.license,
+      licence: payload.licence ?? payload.license ?? evidence.licence ?? evidence.license,
+      license_url: payload.license_url ?? evidence.license_url,
+      attribution: payload.attribution ?? payload.citation ?? evidence.attribution,
+      reference_period: payload.reference_period ?? evidence.reference_period,
       resolution_m: payload.resolution_m,
       resolution_km: payload.resolution_km,
       window: payload.window ?? payload.requested_window,
       warning: payload.warning,
       caveat: payload.caveat,
+      requested_product: payload.requested_product,
+      preliminary_months: payload.preliminary_months,
+      final_through: payload.final_through,
+      preliminary_through: payload.preliminary_through,
+      unreadable_months: payload.unreadable_months,
+      fallback: payload.fallback,
     };
   }
   const analysis = meta.analysis ?? {};
   const admin = meta.admin ?? {};
-  const areaKm2 = typeof analysis.bbox_area_km2 === 'number' ? analysis.bbox_area_km2 : null;
+  const polygonArea = typeof analysis.area_km2 === 'number'
+    ? analysis.area_km2
+    : geometryAreaKm2(input.geojson);
+  const bboxArea = typeof analysis.bbox_area_km2 === 'number' ? analysis.bbox_area_km2 : null;
   const label = [admin.country ?? meta.country, admin.admin1, admin.admin2].filter(Boolean).join(' · ') || null;
   const observations = input.observations ?? [];
   const fieldObservations = {
@@ -80,6 +98,7 @@ export async function buildEvidenceManifest(input: ManifestInput) {
   };
   return {
     schema: 'geocontext.evidence-manifest.v1',
+    status: input.status ?? 'draft',
     generated_at: new Date().toISOString(),
     application_version: input.appVersion ?? 'unknown',
     cache_key: input.cacheKey ?? null,
@@ -89,7 +108,10 @@ export async function buildEvidenceManifest(input: ManifestInput) {
     summary_sha256: await sha256Hex(canonicalStringify(summary)),
     area: {
       label,
-      bbox_area_km2: areaKm2,
+      area_km2: typeof polygonArea === 'number' ? Math.round(polygonArea * 100) / 100 : null,
+      area_definition: 'true polygon geodesic area (spherical R=6371.0088 km)',
+      bbox_area_km2: typeof bboxArea === 'number' ? Math.round(bboxArea * 100) / 100 : null,
+      bbox_area_label: 'bounding-box area',
       bbox: analysis.bbox ?? null,
       quality: input.quality ?? null,
     },

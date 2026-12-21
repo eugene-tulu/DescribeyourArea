@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { Download, FileText } from 'lucide-react';
@@ -16,7 +17,7 @@ import { BASEMAPS, type BasemapId } from '@/lib/basemaps';
 import { LANDCOVER_COLOURS, LANDCOVER_LABELS, LANDCOVER_NAME_TO_CODE } from '@/lib/landcover';
 import { DEM_FALLBACK, NDVI_FALLBACK, numericRange, rangeQuery } from '@/lib/mapScales';
 import {
-  buildFindings, deriveConfidence, formatArea, formatNumber, normalizeSummary, type Summary,
+  buildFindings, deriveConfidence, formatArea, formatNumber, geometryAreaKm2, normalizeSummary, type Summary,
 } from '@/lib/studio';
 
 interface ProjectRecord {
@@ -62,7 +63,7 @@ interface ProjectSnapshot {
   vegetation_series?: { series?: VegPoint[] } | null;
   confidence?: { rows?: Array<{ label: string; grade: string; reasons?: string[] }>; label?: string; verdict?: string } | null;
   caveats?: string[] | null;
-  analysis?: { bbox_area_km2?: number | null; app_version?: string | null } | null;
+  analysis?: { area_km2?: number | null; bbox_area_km2?: number | null; app_version?: string | null } | null;
 }
 
 type ThematicLayer = 'dem' | 'landcover' | 'ndvi' | 'landcover_history';
@@ -328,6 +329,7 @@ export default function DashboardPage() {
       appVersion: (snapshot.analysis?.app_version as string | undefined) ?? 'unknown',
       observations: rows as unknown[],
       fieldFileName: project.field_file_name ?? null,
+      status: 'final',
     });
     download('evidence-manifest.json', JSON.stringify(manifest, null, 2), 'application/json');
     toast({ title: 'Manifest downloaded', description: 'Source, method and version for every figure.' });
@@ -359,11 +361,14 @@ export default function DashboardPage() {
 
   const caveats = (snapshot.caveats ?? []).filter(Boolean);
   const suspectMonths = snapshot.rainfall?.suspect_months ?? [];
+  const terrain = snapshot.dem?.terrain;
+  const hasTerrain = terrain?.slope_mean_deg != null || terrain?.aspect_dominant != null || terrain?.ruggedness_mean_m != null;
+  const polygonArea = geometryAreaKm2(project.geojson) ?? snapshot.analysis?.area_km2 ?? null;
   const stats = [
-    { label: 'Area', value: formatArea(project.bbox_area_km2 ?? snapshot.analysis?.bbox_area_km2 ?? null), caption: 'outline area' },
+    { label: 'Polygon area', value: formatArea(polygonArea), caption: 'geodesic area of the outline' },
     { label: 'Elevation', value: `${formatNumber(snapshot.dem?.mean, 0)} m`, caption: snapshot.dem?.terrain_type || 'mean elevation' },
-    { label: 'Slope', value: `${formatNumber(snapshot.dem?.terrain?.slope_mean_deg, 1)}°`, caption: `p95 ${formatNumber(snapshot.dem?.terrain?.slope_p95_deg, 1)}°` },
-    { label: 'Aspect / relief', value: snapshot.dem?.terrain?.aspect_dominant || '—', caption: `TRI ${formatNumber(snapshot.dem?.terrain?.ruggedness_mean_m, 1)} m mean` },
+    { label: 'Slope', value: hasTerrain && terrain?.slope_mean_deg != null ? `${formatNumber(terrain.slope_mean_deg, 1)}°` : 'Not in this reading', caption: hasTerrain && terrain?.slope_p95_deg != null ? `p95 ${formatNumber(terrain.slope_p95_deg, 1)}°` : 'This saved DEM artefact has no terrain derivatives' },
+    { label: 'Aspect / relief', value: hasTerrain ? (terrain?.aspect_dominant || 'Not graded') : 'Not in this reading', caption: hasTerrain && terrain?.ruggedness_mean_m != null ? `TRI ${formatNumber(terrain.ruggedness_mean_m, 1)} m mean` : 'Not derived from this saved DEM artefact' },
     { label: 'Land cover', value: snapshot.landcover?.dominant_class ?? '—', caption: snapshot.landcover?.dominant_percentage != null ? `${formatNumber(snapshot.landcover.dominant_percentage, 1)}% dominant` : '—' },
     { label: 'NDVI', value: formatNumber(snapshot.ndvi?.mean, 3), caption: snapshot.ndvi?.sensor?.label || 'mean NDVI' },
     { label: 'Rainfall', value: rain.length ? `${formatNumber(rainTotal, 0)} mm` : '—', caption: rain.length ? `${rain.length} months · ${formatNumber(rainNormal, 0)} mm normal` : 'no months' },
@@ -569,6 +574,14 @@ export default function DashboardPage() {
                   <li className="text-[0.8125rem] leading-relaxed text-ink-2">No material caveats were recorded for this window beyond the source limits above.</li>
                 )}
               </ul>
+              <p className="mt-4 text-[0.75rem] leading-relaxed text-ink-3">
+                Reading this pack as a reviewer?{' '}
+                <Link href="/library/how-to-review-a-baseline-pack" className="underline decoration-line-2 underline-offset-2 hover:text-ink">How to review a baseline pack</Link>
+                {' · '}
+                <Link href="/library/what-a-baseline-can-and-cannot-prove" className="underline decoration-line-2 underline-offset-2 hover:text-ink">What a baseline can and cannot prove</Link>
+                {' · '}
+                <Link href="/sources" className="underline decoration-line-2 underline-offset-2 hover:text-ink">Sources &amp; licences</Link>
+              </p>
             </div>
           </div>
         </section>

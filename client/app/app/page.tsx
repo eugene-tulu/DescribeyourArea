@@ -17,7 +17,7 @@ import { DEM_FALLBACK, NDVI_FALLBACK, numericRange, rangeQuery } from '@/lib/map
 import { enrichObservations, type EnrichedObservation, type Observation } from '@/lib/observations';
 import { BASEMAPS, type BasemapId } from '@/lib/basemaps';
 import {
-  bboxAreaKm2, effectiveAreaKm2, formatArea, formatNumber, geojsonBbox, isOk, normalizeSummary,
+  bboxAreaKm2, effectiveAreaKm2, formatArea, formatNumber, geojsonBbox, geometryAreaKm2, isOk, normalizeSummary,
   landcoverLegend, readApiJson, type BoundingBox, type ClimateVegSeries, type JobState,
   type OfflineOffer, type RainProduct, type RainfallResult, type Summary, type ThematicLayer,
   type WorkPlan,
@@ -148,11 +148,14 @@ export default function StudioPage() {
   const [basemap, setBasemap] = useState<BasemapId>('hybrid');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [workspaceProjectId, setWorkspaceProjectId] = useState<string | null>(null);
+  const [resolvingWorkspace, setResolvingWorkspace] = useState(false);
   const [forgetState, setForgetState] = useState<'idle' | 'working' | 'done' | 'error'>('idle');
 
   const autoSeriesRef = useRef<Set<string>>(new Set());
   const workspaceAttachRef = useRef('');
   const autoReadRef = useRef(false);
+  const autoQueueRef = useRef(false);
+  const restoredReadingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -171,7 +174,10 @@ export default function StudioPage() {
     if (/^\d{4}-\d{2}-\d{2}$/.test(ws) && ws <= initialEnd) initialStart = ws;
     setEndDate(initialEnd);
     if (initialStart) setCustomStart(initialStart);
+    const productParam = params.get('product');
+    if (productParam === 'chirps' || productParam === 'rainfall') setRainProduct(productParam);
     const areaParam = params.get('area');
+    let hadArea = false;
     if (areaParam) {
       try {
         const parsed = JSON.parse(areaParam) as { geometry?: GeoJsonObject } & GeoJsonObject;
@@ -180,15 +186,88 @@ export default function StudioPage() {
         const box = geojsonBbox(geometryObj);
         if (box) {
           setViewBounds([[box[0], box[1]], [box[2], box[3]]]);
-          setAreaKm2(bboxAreaKm2(box));
+          setAreaKm2(geometryAreaKm2(geometryObj) ?? bboxAreaKm2(box));
         }
         if (!paramName) setBoundaryLabel('Evidence Room site');
-        if (projectId) autoReadRef.current = true;
+        hadArea = true;
       } catch {
         /* a malformed shared area falls back to the empty studio */
       }
     }
-  }, []);
+    if (!projectId) return;
+    // A saved site is restored by id, not by embedding its boundary in the URL:
+    // the authenticated workspace record holds the geometry, window, product and
+    // saved reading, so a large outline never appears in the address bar.
+    setResolvingWorkspace(true);
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch(`${backendUrl}/v1/workspace/projects/${projectId}`, { credentials: 'include' });
+        if (!response.ok) {
+          throw new Error(response.status === 401
+            ? 'Sign in to open this saved site from the Evidence Room.'
+            : 'Could not load this saved site.');
+        }
+        const body = await response.json() as {
+          project?: {
+            name?: string; geojson?: GeoJsonObject;
+            window_start?: string | null; window_end?: string | null;
+            product?: string | null; cache_key?: string | null;
+            last_summary?: Summary | null;
+          };
+        };
+        const project = body.project;
+        if (!project) throw new Error('Could not load this saved site.');
+        if (cancelled) return;
+        if (project.geojson) {
+          setUploadedGeojson(project.geojson);
+          const box = geojsonBbox(project.geojson);
+          if (box) setViewBounds([[box[0], box[1]], [box[2], box[3]]]);
+        }
+        if (project.name) setBoundaryLabel(project.name);
+        const savedSummary = project.last_summary ?? null;
+        const savedProduct = (project.product || savedSummary?.rainfall?.product || productParam || 'chirps') as RainProduct;
+        if (savedProduct === 'chirps' || savedProduct === 'rainfall') setRainProduct(savedProduct);
+        const savedStart = (project.window_start || '').slice(0, 10);
+        const savedEnd = (project.window_end || '').slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(savedEnd) && savedEnd <= iso) {
+          setEndDate(savedEnd);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(savedStart) && savedStart <= savedEnd) setCustomStart(savedStart);
+        } else if (/^\d{4}-\d{2}-\d{2}$/.test(savedStart) && savedStart <= initialEnd) {
+          setCustomStart(savedStart);
+        }
+        const polygonArea = geometryAreaKm2(project.geojson)
+          ?? (typeof savedSummary?.analysis?.area_km2 === 'number' ? savedSummary.analysis.area_km2 : null);
+        if (polygonArea != null) setAreaKm2(polygonArea);
+        if (savedSummary && Object.keys(savedSummary).length > 0) {
+          const normalized = normalizeSummary(savedSummary);
+          restoredReadingRef.current = true;
+          setSummary(normalized);
+          setPhase('success');
+          setReadingMode('offline');
+          const key = project.cache_key ?? normalized.analysis?.area_key ?? normalized.rainfall?.cache_key ?? null;
+          setActiveCacheKey(key);
+          const savedVeg = (savedSummary as { vegetation_series?: ClimateVegSeries }).vegetation_series;
+          if (savedVeg && Array.isArray(savedVeg.series) && savedVeg.series.length) setVegetation(savedVeg);
+          // The saved reading is already attached: do not re-attach it on open.
+          workspaceAttachRef.current = `${projectId}:${key ?? ''}:0::0:`;
+        } else {
+          autoReadRef.current = true;
+        }
+      } catch (caught) {
+        if (cancelled) return;
+        if (!hadArea) {
+          setError(caught instanceof Error ? caught.message : 'Could not load this saved site.');
+          setPhase('error');
+        } else {
+          autoReadRef.current = true;
+        }
+      } finally {
+        if (!cancelled) setResolvingWorkspace(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [backendUrl]);
 
   const startDate = endDate ? (customStart || computeStartDate(endDate, lookbackYears, 'years')) : '';
   const windowValid = Boolean(startDate && endDate && today && endDate <= today && startDate <= endDate);
@@ -222,6 +301,7 @@ export default function StudioPage() {
     setActiveLayer('landcover');
     setOverlayVisible(true);
     autoSeriesRef.current = new Set();
+    restoredReadingRef.current = false;
   }, []);
 
   const clearBoundary = useCallback(() => {
@@ -248,7 +328,7 @@ export default function StudioPage() {
       setDrawnFeatures(geojson.type === 'FeatureCollection' ? geojson as FeatureCollection<Geometry> : { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: geojson as Geometry, properties: {} }] });
     }
     setBoundaryLabel(label);
-    setAreaKm2(bboxAreaKm2(bbox));
+    setAreaKm2(geometryAreaKm2(geojson) ?? bboxAreaKm2(bbox));
     if (bbox) setViewBounds([[bbox[0], bbox[1]], [bbox[2], bbox[3]]]);
     setSearchResults([]);
     setSearchError(null);
@@ -258,7 +338,8 @@ export default function StudioPage() {
   const handleBoundingBoxCreated = useCallback((bbox: BoundingBox | null) => {
     setBoundingBox(bbox);
     if (bbox) {
-      setAreaKm2(bboxAreaKm2([bbox.west, bbox.south, bbox.east, bbox.north]));
+      const rectangle = rectangleOf(bbox);
+      setAreaKm2(geometryAreaKm2(rectangle) ?? bboxAreaKm2([bbox.west, bbox.south, bbox.east, bbox.north]));
       setBoundaryLabel('Drawn boundary');
     } else if (!uploadedGeojson && !drawnFeatures?.features.length) {
       setBoundaryLabel('');
@@ -273,7 +354,7 @@ export default function StudioPage() {
     setBoundingBox(null);
     setDrawnFeatures(geojson);
     setBoundaryLabel('Drawn boundary');
-    setAreaKm2(bboxAreaKm2(geojsonBbox(geojson)));
+    setAreaKm2(geometryAreaKm2(geojson) ?? bboxAreaKm2(geojsonBbox(geojson)));
     clearReading();
   }, [clearReading]);
 
@@ -372,7 +453,7 @@ export default function StudioPage() {
     if (summary || offline) clearReading();
   }
 
-  async function loadOfflineOffer(geojson: GeoJsonObject) {
+  async function loadOfflineOffer(geojson: GeoJsonObject): Promise<OfflineOffer | null> {
     try {
       const params = new URLSearchParams({ window_start: startDate, window_end: endDate });
       const response = await fetch(`${backendUrl}/rainfall/plan?${params.toString()}`, {
@@ -380,20 +461,24 @@ export default function StudioPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ geojson, indicator: DATASETS.join(','), product: rainProduct }),
       });
-      if (!response.ok) return;
+      if (!response.ok) return null;
       const body = await readApiJson<{
         plans?: WorkPlan[];
-        analysis?: { bbox_area_km2?: number; synchronous_limit_km2?: number };
+        analysis?: { area_km2?: number; bbox_area_km2?: number; synchronous_limit_km2?: number };
       }>(response);
-      setOffline({
-        areaKm2: body.analysis?.bbox_area_km2 ?? areaKm2 ?? 0,
+      const offer: OfflineOffer = {
+        areaKm2: body.analysis?.area_km2 ?? geometryAreaKm2(geojson) ?? areaKm2 ?? 0,
+        bboxAreaKm2: body.analysis?.bbox_area_km2 ?? null,
         limitKm2: body.analysis?.synchronous_limit_km2 ?? 100,
         plans: body.plans ?? [],
         queued: [],
         refused: [],
-      });
+      };
+      setOffline(offer);
+      return offer;
     } catch {
       /* the 413 error below explains the limit */
+      return null;
     }
   }
 
@@ -542,6 +627,7 @@ export default function StudioPage() {
     if (!hasBoundary || !windowValid || loading) return;
     const geojson = currentGeojson();
     if (!geojson) return;
+    restoredReadingRef.current = false;
     setLoading(true);
     setPhase('reading');
     setError(null);
@@ -573,7 +659,8 @@ export default function StudioPage() {
         const failure = await readApiJson<{ detail?: string }>(response).catch(() => ({ detail: undefined }));
         const detail = String(failure.detail || '');
         if (response.status === 413 && detail.includes('synchronous limit')) {
-          await loadOfflineOffer(geojson);
+          const offer = await loadOfflineOffer(geojson);
+          if (offer && workspaceProjectId) autoQueueRef.current = true;
           setPhase('idle');
           setLoading(false);
           return;
@@ -726,13 +813,22 @@ export default function StudioPage() {
   }
 
   useEffect(() => {
+    if (resolvingWorkspace) return;
     if (!autoReadRef.current) return;
     if (!hasBoundary || !windowValid || loading) return;
     if (phase === 'success' || phase === 'error') return;
     autoReadRef.current = false;
     void handleRead();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasBoundary, windowValid, loading, phase, startDate, endDate, customStart, lookbackYears]);
+  }, [hasBoundary, windowValid, loading, phase, startDate, endDate, customStart, lookbackYears, resolvingWorkspace]);
+
+  useEffect(() => {
+    if (!autoQueueRef.current || !offline || loading || phase !== 'idle') return;
+    if (offline.queued.length > 0) return;
+    autoQueueRef.current = false;
+    void queueOffline();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offline, loading, phase]);
 
   const syncKey = useMemo(() => {
     if (!summary) return null;
@@ -743,6 +839,7 @@ export default function StudioPage() {
 
   useEffect(() => {
     if (phase !== 'success' || !summary) return;
+    if (restoredReadingRef.current) return;
     const key = activeCacheKey ?? syncKey ?? summary.analysis?.area_key ?? null;
     if (!key) return;
     const windowSig = `${startDate}:${endDate}:${rainProduct}`;
@@ -1189,7 +1286,7 @@ export default function StudioPage() {
                   <div className="min-w-0">
                     <p className="label">Boundary selected</p>
                     <p className="mt-1 truncate text-[0.875rem] font-medium text-ink">{boundaryLabel || 'Selected outline'}</p>
-                    <p className="fig mt-1 text-[0.75rem] text-ink-3">{formatArea(areaKm2)} · outline pinned for the reading</p>
+                    <p className="fig mt-1 text-[0.75rem] text-ink-3">{formatArea(areaKm2)} · polygon area, pinned for the reading</p>
                   </div>
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-signal" aria-hidden />
                 </div>
@@ -1263,14 +1360,14 @@ export default function StudioPage() {
               )}
             </div>
 
-            <details className="working mt-4">
+            <details className="working mt-4" open>
               <summary>
-                Rainfall product: {rainProduct === 'chirps' ? 'CHIRPS · 5.6 km' : 'ERA5 · 27.8 km'}
+                Rainfall product: {rainProduct === 'chirps' ? 'CHIRPS v3.0 · 5.6 km' : 'ERA5 · 27.8 km'}
               </summary>
               <div className="mt-1 flex flex-wrap gap-2">
                 {([
-                  ['chirps', 'CHIRPS · 5.6 km', 'Satellite-gauge blend. Finer, fresher; observed class.'],
-                  ['rainfall', 'ERA5 · 27.8 km', 'Global reanalysis. Coarser; modelled record.'],
+                  ['chirps', 'CHIRPS v3.0 · 5.6 km', 'Observed satellite-gauge blend, daily 0.05° aggregated monthly. 1991–2020 normal. Land 60°N–60°S.'],
+                  ['rainfall', 'ERA5 · 27.8 km', 'Modelled reanalysis, 0.25°. 1991–2020 normal. Explicit alternative and automatic fallback outside CHIRPS v3.0.'],
                 ] as const).map(([value, label, note]) => (
                   <button
                     key={value}
@@ -1284,6 +1381,13 @@ export default function StudioPage() {
                   </button>
                 ))}
               </div>
+              <p className="mt-2 text-[0.6875rem] leading-relaxed text-ink-3">
+                {rainProduct === 'chirps' ? (
+                  <>CHIRPS v3.0 data: UCSB Climate Hazards Center, processed by dynamical.org, CC-BY-4.0. Final months 1981–present; preliminary months are flagged. <Link href="/library/why-rainfall-numbers-changed" className="underline decoration-line-2 underline-offset-2">Why rainfall numbers change</Link> · <Link href="/sources" className="underline decoration-line-2 underline-offset-2">Sources &amp; licences</Link></>
+                ) : (
+                  <>ERA5: Copernicus Climate Change Service / ECMWF reanalysis via Earthmover Icechunk, CC-BY-4.0. <Link href="/sources" className="underline decoration-line-2 underline-offset-2">Sources &amp; licences</Link></>
+                )}
+              </p>
             </details>
 
             <div className="mt-5 border-t border-rule pt-5">
@@ -1312,7 +1416,9 @@ export default function StudioPage() {
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-caution" aria-hidden />
                     <div>
                       <p className="text-[0.875rem] font-semibold text-ink">
-                        This boundary is {formatArea(offline.areaKm2)} — larger than the live limit of {formatNumber(offline.limitKm2, 0)} km².
+                        {offline.bboxAreaKm2 != null && Math.abs(offline.bboxAreaKm2 - offline.areaKm2) > 1
+                          ? `This boundary's bounding box is ${formatArea(offline.bboxAreaKm2)} (polygon area ${formatArea(offline.areaKm2)}) — above the live boundary-box limit of ${formatNumber(offline.limitKm2, 0)} km².`
+                          : `This boundary is ${formatArea(offline.areaKm2)} — larger than the live limit of ${formatNumber(offline.limitKm2, 0)} km².`}
                       </p>
                       <p className="mt-1 text-[0.8125rem] leading-relaxed text-ink-2">
                         It can be read in the background at the resolution each source allows. The page
@@ -1365,6 +1471,10 @@ export default function StudioPage() {
               <div role="alert" className="mt-4 rounded-2xl border border-bare/35 bg-[var(--bare-wash)] px-4 py-3.5">
                 <p className="label text-bare">Could not complete the reading</p>
                 <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-ink-2">{error}</p>
+                <p className="mt-1.5 text-[0.75rem] leading-relaxed text-ink-2">
+                  What to try next: check the boundary is a valid polygon, shrink the time window, or{' '}
+                  <Link href="/library/what-a-baseline-can-and-cannot-prove" className="underline decoration-line-2 underline-offset-2">read what a baseline can and cannot prove</Link>. Still stuck? <Link href="/contact" className="underline decoration-line-2 underline-offset-2">Contact us</Link>.
+                </p>
               </div>
             )}
 
@@ -1396,7 +1506,7 @@ export default function StudioPage() {
                 )}
                 <div className="mt-4 flex flex-wrap gap-2">
                   <button type="button" onClick={() => setPreviewOpen(true)} className="btn btn-primary h-10 px-4 text-[0.8125rem] font-semibold">
-                    Preview the pack
+                    Preview draft &amp; pack
                     <ArrowUpRight className="h-4 w-4" />
                   </button>
                   {workspaceProjectId && (

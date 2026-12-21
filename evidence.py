@@ -32,7 +32,7 @@ def _module_ok(payload) -> bool:
     return status == "ok"
 
 
-def _confidence(geom, requested, dem, landcover, ndvi, rain):
+def _confidence(geom, requested, dem, landcover, ndvi, rain, history=None):
     """Server-side confidence rows + verdict, mirroring the client's rules.
 
     Confidence used to exist only in the browser, so API and partner-manifest
@@ -83,10 +83,41 @@ def _confidence(geom, requested, dem, landcover, ndvi, rain):
             (f"Resolution is {landcover.get('resolution_m')} m.",) if coarse else ())
     if "ndvi" in requested:
         add("Vegetation", ndvi, True)
+    if history is not None or "landcover_history" in (requested or ()):
+        if isinstance(history, dict) and history:
+            change = history.get("change") if isinstance(history.get("change"), dict) else {}
+            extra = []
+            if not _module_ok(history):
+                reason = (history.get("warning") or history.get("caveat")
+                          or history.get("message") or "No usable land-cover history result.")
+                rows.append({"label": "Land-cover history", "grade": "low", "reasons": [reason]})
+            elif change and change.get("status") == "ok":
+                if history.get("warning"):
+                    extra.append(history["warning"])
+                extra.append("Annual 10 m classifications compared cell by cell; change is not a causal attribution.")
+                rows.append({"label": "Land-cover history",
+                             "grade": "medium" if extra else "high", "reasons": extra or ["Complete annual comparison."]})
+            else:
+                extra.append("Annual maps are present, but the cell-by-cell change table is not in this reading.")
+                rows.append({"label": "Land-cover history", "grade": "medium", "reasons": extra})
+        elif "landcover_history" in (requested or ()):
+            rows.append({"label": "Land-cover history", "grade": "low",
+                         "reasons": ["Land-cover history was not included in this reading."]})
     if "rainfall" in requested:
         months = len((rain or {}).get("series") or []) if isinstance(rain, dict) else 0
-        add("Rainfall", rain, months >= 10,
-            (f"Only {months} months are available in this window.",) if 0 < months < 10 else ())
+        extra = []
+        if 0 < months < 10:
+            extra.append(f"Only {months} months are available in this window.")
+        prelim = (rain or {}).get("preliminary_months") or [] if isinstance(rain, dict) else []
+        if prelim:
+            extra.append(
+                f"Includes {len(prelim)} preliminary CHIRPS v3 month"
+                f"{'s' if len(prelim) != 1 else ''}: provisional values may be revised."
+            )
+        fallback = (rain or {}).get("fallback") if isinstance(rain, dict) else None
+        if isinstance(fallback, dict) and fallback.get("message"):
+            extra.append(str(fallback.get("message")))
+        add("Rainfall", rain, months >= 10, tuple(extra))
     core_missing = [
         label for label in ("Elevation", "Land cover", "Vegetation", "Rainfall")
         if any(r["label"] == label and r["grade"] == "low" for r in rows)
@@ -143,6 +174,66 @@ def _bbox_area_km2(boundary) -> Optional[float]:
     return round(abs(width * height), 2)
 
 
+def geodesic_area_km2(geometry) -> Optional[float]:
+    """True polygon geodesic area in km², matching client/lib/portfolio.ts.
+
+    Spherical excess with R = 6371.0088 km (the same formula the workspace uses),
+    so every surface reports one number. Hole rings are subtracted; a
+    FeatureCollection sums its features. Bounding-box area is a separate figure
+    used only for read limits and labelled as such.
+    """
+    import math
+
+    geo = geometry
+    if isinstance(geo, dict) and geo.get("type") == "Feature":
+        geo = geo.get("geometry")
+    if not isinstance(geo, dict):
+        return None
+    if geo.get("type") == "FeatureCollection":
+        total = 0.0
+        seen = False
+        for feature in geo.get("features") or []:
+            value = geodesic_area_km2(feature)
+            if value is not None:
+                total += value
+                seen = True
+        return total if seen else None
+
+    def ring_area(ring) -> float:
+        if not isinstance(ring, list) or len(ring) < 3:
+            return 0.0
+        total = 0.0
+        for index in range(len(ring)):
+            first, second = ring[index], ring[(index + 1) % len(ring)]
+            if not (isinstance(first, (list, tuple)) and isinstance(second, (list, tuple))
+                    and len(first) >= 2 and len(second) >= 2):
+                return 0.0
+            lon1, lat1 = float(first[0]), float(first[1])
+            lon2, lat2 = float(second[0]), float(second[1])
+            total += ((lon2 - lon1) * math.pi / 180.0) * (
+                math.sin(lat1 * math.pi / 180.0) + math.sin(lat2 * math.pi / 180.0)
+            )
+        return abs(total * 6371.0088 * 6371.0088 / 2.0)
+
+    kind = geo.get("type")
+    if kind == "Polygon":
+        rings = geo.get("coordinates") or []
+        if not rings:
+            return None
+        return max(0.0, ring_area(rings[0]) - sum(ring_area(hole) for hole in rings[1:]))
+    if kind == "MultiPolygon":
+        total = 0.0
+        for rings in geo.get("coordinates") or []:
+            if rings:
+                total += max(0.0, ring_area(rings[0]) - sum(ring_area(hole) for hole in rings[1:]))
+        return total
+    return None
+
+
+def _round_area(value) -> Optional[float]:
+    return round(float(value), 2) if isinstance(value, (int, float)) else None
+
+
 def normalise_summary(summary, boundary=None):
     """One summary shape whose confidence and caveats match its payloads.
 
@@ -163,6 +254,8 @@ def normalise_summary(summary, boundary=None):
         landcover["source"] = "Esri 10 m Land Cover (Impact Observatory)"
         out["landcover"] = landcover
     requested = ("dem", "landcover", "ndvi", "rainfall")
+    if out.get("landcover_history"):
+        requested = requested + ("landcover_history",)
     try:
         out["confidence"] = _confidence(
             boundary or {},
@@ -171,9 +264,17 @@ def normalise_summary(summary, boundary=None):
             out.get("landcover"),
             out.get("ndvi"),
             rain,
+            out.get("landcover_history"),
         )
     except Exception:  # noqa: BLE001 - confidence must never break a save
         pass
+    if boundary and isinstance(out.get("analysis"), dict):
+        analysis = dict(out["analysis"])
+        if not isinstance(analysis.get("area_km2"), (int, float)):
+            computed = geodesic_area_km2(boundary)
+            if computed is not None:
+                analysis["area_km2"] = _round_area(computed)
+        out["analysis"] = analysis
     caveats = []
     for item in out.get("caveats") or []:
         text = str(item)
@@ -201,17 +302,28 @@ def _evidence_manifest(boundary, summary, *, datasets=None, window=None, extra=N
         if not isinstance(payload, dict) or not payload:
             continue
         evidence = payload.get("evidence") if isinstance(payload.get("evidence"), dict) else {}
-        sources[key] = {
+        source_block = {
+            "product": payload.get("product") or key,
             "status": payload.get("status"),
             "source": payload.get("source") or payload.get("source_collection") or evidence.get("source"),
+            "version": payload.get("version") or evidence.get("version"),
             "doi": payload.get("doi") or evidence.get("doi"),
             "license": payload.get("license") or evidence.get("license"),
+            "licence": payload.get("licence") or payload.get("license") or evidence.get("license"),
+            "license_url": payload.get("license_url") or evidence.get("license_url"),
+            "attribution": payload.get("attribution") or payload.get("citation") or evidence.get("attribution"),
+            "reference_period": payload.get("reference_period") or evidence.get("reference_period"),
             "resolution_m": payload.get("resolution_m"),
             "resolution_km": payload.get("resolution_km"),
             "window": payload.get("window") or payload.get("requested_window"),
             "warning": payload.get("warning"),
             "caveat": payload.get("caveat"),
         }
+        for extra_key in ("requested_product", "preliminary_months", "final_through",
+                          "preliminary_through", "unreadable_months", "fallback", "evidence"):
+            if payload.get(extra_key) is not None:
+                source_block[extra_key] = payload.get(extra_key)
+        sources[key] = source_block
 
     def _hash(value) -> str:
         canonical = json.dumps(value or {}, sort_keys=True, separators=(",", ":"))
@@ -220,14 +332,24 @@ def _evidence_manifest(boundary, summary, *, datasets=None, window=None, extra=N
     analysis = summary.get("analysis") if isinstance(summary.get("analysis"), dict) else {}
     admin = summary.get("admin") if isinstance(summary.get("admin"), dict) else {}
     label_parts = [admin.get("country") or summary.get("country"), admin.get("admin1"), admin.get("admin2")]
+    polygon_area = analysis.get("area_km2")
+    if not isinstance(polygon_area, (int, float)):
+        polygon_area = geodesic_area_km2(boundary)
+    bbox_area = analysis.get("bbox_area_km2")
+    if not isinstance(bbox_area, (int, float)):
+        bbox_area = _bbox_area_km2(boundary)
     area = {
         "label": (extra or {}).get("name") or " · ".join(str(p) for p in label_parts if p) or None,
-        "bbox_area_km2": analysis.get("bbox_area_km2") if isinstance(analysis.get("bbox_area_km2"), (int, float)) else _bbox_area_km2(boundary),
+        "area_km2": _round_area(polygon_area),
+        "area_definition": "true polygon geodesic area (spherical R=6371.0088 km)",
+        "bbox_area_km2": _round_area(bbox_area),
+        "bbox_area_label": "bounding-box area",
         "bbox": analysis.get("bbox") or None,
         "quality": (extra or {}).get("quality"),
     }
     manifest = {
         "schema": "geocontext.evidence-manifest.v1",
+        "status": (extra or {}).get("status") or "draft",
         "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "application_version": app_version,
         "datasets": list(datasets) if datasets else sorted(sources),

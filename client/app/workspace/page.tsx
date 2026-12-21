@@ -146,6 +146,8 @@ export default function WorkspacePage() {
   const [filterTouched, setFilterTouched] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [newKey, setNewKey] = useState<string | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<WorkspaceProject | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
   const input = useRef<HTMLInputElement | null>(null);
   const billingAttempted = useRef(false);
 
@@ -154,7 +156,12 @@ export default function WorkspacePage() {
   // keeps the message attached to the form that produced it.
   const showError = useCallback((message: string) => {
     setError(message);
-    toast({ title: 'That did not go through', description: message, variant: 'destructive' });
+    const upgradePath = /upgrade|limit|api keys are available|professional and enterprise/i.test(message);
+    toast({
+      title: 'That did not go through',
+      description: upgradePath ? `${message} See /pricing for plans or /contact to reach us.` : message,
+      variant: 'destructive',
+    });
   }, [toast]);
 
   const base = useMemo(() => (process.env.NEXT_PUBLIC_BACKEND_URL || '/api').replace(/\/$/, ''), []);
@@ -467,26 +474,33 @@ export default function WorkspacePage() {
   }
 
   function areaHref(project: WorkspaceProject) {
-    const geometry = (project.geojson as { geometry?: unknown; coordinates?: unknown })?.geometry
-      ?? project.geojson;
-    const params = new URLSearchParams({
-      area: JSON.stringify(geometry),
-      workspace_project: project.id,
-      name: project.name,
-    });
+    // A short id, not the full GeoJSON: Studio fetches the saved boundary,
+    // window, product and reading from the authenticated workspace record.
+    const product = project.product
+      ?? ((project.last_summary?.rainfall as { product?: string } | undefined)?.product)
+      ?? 'chirps';
+    const params = new URLSearchParams({ workspace_project: project.id });
+    params.set('product', product === 'rainfall' || product === 'chirps' ? product : 'chirps');
     if (project.window_start) params.set('window_start', project.window_start.slice(0, 10));
     if (project.window_end) params.set('window_end', project.window_end.slice(0, 10));
     return `/app?${params.toString()}`;
   }
 
-  async function removeProject(project: WorkspaceProject) {
-    if (!window.confirm(`Remove ${project.name} and its reviewer link? This cannot be undone.`)) return;
-    const response = await fetch(`${base}/v1/workspace/projects/${project.id}`, {
-      method: 'DELETE', credentials: 'include',
-    });
-    if (!response.ok) { showError('Could not remove the site.'); return; }
-    setProjects((current) => current.filter((row) => row.id !== project.id));
-    toast({ title: 'Site removed', description: `${project.name} was removed from the room.` });
+  async function confirmRemoveProject() {
+    const project = pendingRemove;
+    if (!project) return;
+    setRemoveBusy(true);
+    try {
+      const response = await fetch(`${base}/v1/workspace/projects/${project.id}`, {
+        method: 'DELETE', credentials: 'include',
+      });
+      if (!response.ok) { showError('Could not remove the site.'); return; }
+      setProjects((current) => current.filter((row) => row.id !== project.id));
+      setPendingRemove(null);
+      toast({ title: 'Site removed', description: `${project.name} was removed from the room.` });
+    } finally {
+      setRemoveBusy(false);
+    }
   }
 
   async function copyReviewerLink(project: WorkspaceProject) {
@@ -519,13 +533,15 @@ export default function WorkspacePage() {
         ndvi?: { mean?: number };
       };
       const rain = (summary.rainfall?.series ?? []).reduce((sum, m) => sum + (Number(m?.precip_mm) || 0), 0);
+      const area = projectAreaKm2(row);
       const values = [
-        row.name, row.portfolio, projectAreaKm2(row) ?? '',
+        row.name, row.portfolio,
+        typeof area === 'number' && Number.isFinite(area) ? Math.round(area * 100) / 100 : '',
         summary.landcover?.dominant_class ?? '',
         summary.rainfall?.series?.length ? Math.round(rain) : '',
         summary.ndvi?.mean ?? '',
-        row.last_summary ? 'read' : 'draft', row.review_status ?? 'clear',
-        (row.last_checked_at ?? '').slice(0, 10),
+        isRead(row) ? 'read' : 'draft', row.review_status ?? 'clear',
+        (row.last_checked_at ?? (isRead(row) ? row.updated_at : '')).slice(0, 10),
         row.project_id ? `${window.location.origin}/d/${row.project_id}` : '',
       ].map((v) => {
         const text = v == null ? '' : String(v);
@@ -1067,7 +1083,7 @@ export default function WorkspacePage() {
                       {project.refresh_status === 'running' || project.refresh_status === 'queued' ? 'Checking…' : 'Check now'}
                     </button>
                     <button type="button" onClick={() => void copyReviewerLink(project)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Copy reviewer link</button>
-                    <button type="button" onClick={() => void removeProject(project)} className="btn btn-quiet h-8 px-2 text-[0.75rem] text-caution">Remove site</button>
+                    <button type="button" onClick={() => setPendingRemove(project)} className="btn btn-quiet h-8 px-2 text-[0.75rem] text-caution">Remove site</button>
                     <span className="ml-auto text-[0.6875rem] text-ink-3">{project.watch?.email ?? user.email}</span>
                   </div>
 
@@ -1127,6 +1143,33 @@ export default function WorkspacePage() {
           )}
         </div>
       </main>
+      {pendingRemove && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 px-4" role="presentation" onClick={() => { if (!removeBusy) setPendingRemove(null); }}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="remove-site-title"
+            className="w-full max-w-[440px] rounded-2xl border border-rule bg-surface p-6 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <p className="label text-caution">Remove site</p>
+            <h2 id="remove-site-title" className="serif mt-2 text-[1.6rem] leading-[1.08] tracking-[-0.02em] text-ink">
+              Remove {pendingRemove.name}?
+            </h2>
+            <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-2">
+              This removes the site from the Evidence Room and disables its reviewer link. The saved reading and versions cannot be recovered here.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={() => setPendingRemove(null)} disabled={removeBusy} className="btn btn-ghost h-9 px-4 text-[0.8125rem]">
+                Keep site
+              </button>
+              <button type="button" onClick={() => void confirmRemoveProject()} disabled={removeBusy} className="btn h-9 px-4 text-[0.8125rem] font-semibold text-[#FFFFFF]" style={{ backgroundColor: 'var(--bare)' }}>
+                {removeBusy ? 'Removing…' : 'Remove site'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
