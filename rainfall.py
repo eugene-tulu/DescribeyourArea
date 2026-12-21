@@ -1,4 +1,8 @@
-"""Monthly precipitation and drought anomaly from ERA5 reanalysis.
+"""Monthly precipitation and drought anomaly from CHIRPS v3.0 or ERA5.
+
+CHIRPS v3.0 (UCSB Climate Hazards Center, daily 0.05° via dynamical.org, CC-BY-4.0)
+is the default product for land within 60°N–60°S; ERA5 remains the explicit
+alternative and automatic fallback outside that domain.
 
 ERA5 is read from the Earthmover Icechunk store on AWS Open Data, which is public
 and needs no account or credentials. It is used in preference to the copy on the
@@ -35,7 +39,7 @@ from shapely.geometry import shape
 
 # Bumping this invalidates every cached series, which is the point: a cached value
 # must never outlive the code that produced it.
-RAINFALL_PROCESSING_VERSION = "era5-monthly-2"
+RAINFALL_PROCESSING_VERSION = "rainfall-monthly-3"
 
 # WMO standard normal period, fixed so that "anomaly" means one thing forever.
 CLIMATOLOGY_START = "1991-01-01"
@@ -61,165 +65,6 @@ ERA5_CITATION = (
 )
 ERA5_GRID_DEGREES = 0.25
 ERA5_SOURCE = "ERA5 (Earthmover Icechunk edition)"
-
-
-# --------------------------------------------------------------------------
-# The CHIRPS tensor store
-# --------------------------------------------------------------------------
-#
-# CHIRPS is published as one GeoTIFF per month, which made every job pay for
-# hundreds of independent object opens over the network. The store collapses
-# the whole record into one contiguous, chunked array so a cell-month read is a
-# handful of range reads against chunks that are already adjacent.
-#
-# It lives next to the series cache because they answer different questions: the
-# store holds published pixels, the series cache holds the answers we have
-# already computed from them. A store read that misses still costs one job, not
-# one HTTP request per month.
-#
-#   CHIRPS_STORE_URI=s3://my-bucket/geocontextualize/chirps
-#   RAINFALL_S3_ENDPOINT=https://nyc3.digitaloceanspaces.com
-#   RAINFALL_S3_REGION=nyc3
-#
-# Unset means no store, and every CHIRPS read falls back to the per-month
-# GeoTIFFs. That fallback is the reason the reader is written against a callable
-# rather than against the store directly.
-CHIRPS_STORE_URI_ENV = "CHIRPS_STORE_URI"
-CHIRPS_STORE_VARIABLE = "precip"
-CHIRPS_STORE_GROUP = "chirps/monthly"
-CHIRPS_STORE_BRANCH = "main"
-
-# Chunk shape: (one year of months, 1.6 deg latitude, 1.6 deg longitude).
-#
-# Time is chunked a year at a time because a job always reads the whole 1991-2020
-# climatology plus a recent window, so almost every month is wanted every time;
-# one-year chunks keep the chunk count low without wasting bytes on short reads.
-# This matches the ERA5 store's own layout, which uses a year of time per chunk.
-#
-# Space is chunked small on purpose. The reader's unit is an ERA5 cell, which is
-# 5x5 CHIRPS pixels, so 32x32 holds about six ERA5 cells: an area's cells
-# usually fall inside one chunk instead of dragging a large block in for a few
-# of them.
-CHIRPS_STORE_CHUNKS = (12, 32, 32)
-
-# Bumped when the ingest changes what it writes, on the same principle as
-# RAINFALL_PROCESSING_VERSION: a stored value must never outlive the code that
-# produced it.
-CHIRPS_STORE_BUILD_VERSION = "chirps-store-1"
-
-
-def chirps_store_target() -> Optional[dict]:
-    """Connection details for the CHIRPS store, or None when it is not configured.
-
-    The endpoint is normalised to its regional form because Icechunk adds the
-    bucket to the host itself, and the bucket-qualified spelling DigitalOcean
-    also documents would produce ``<bucket>.<bucket>.fra1.digitaloceanspaces.com``
-    and fail TLS validation.
-    """
-    uri = (os.getenv(CHIRPS_STORE_URI_ENV) or "").strip()
-    if not uri:
-        return None
-    if not uri.startswith("s3://"):
-        raise ValueError(f"{CHIRPS_STORE_URI_ENV} must start with s3://, got {uri!r}")
-    remainder = uri[len("s3://"):].strip("/")
-    if not remainder:
-        raise ValueError(f"{CHIRPS_STORE_URI_ENV} is missing a bucket name")
-    bucket, _, prefix = remainder.partition("/")
-    return {
-        "bucket": bucket,
-        "prefix": prefix.strip("/"),
-        "region": region_hint(),
-        "endpoint": _normalise_endpoint(os.getenv(REMOTE_ENDPOINT_ENV) or None, bucket),
-    }
-
-
-_store_lock = threading.Lock()
-_store_dataset = None
-_store_identity: Optional[tuple] = None
-
-
-def _open_chirps_store(writable: bool = False):
-    """An Icechunk repository handle for the CHIRPS store, or None."""
-    target = chirps_store_target()
-    if target is None:
-        return None
-    import icechunk
-
-    credentials = credentials_for(target["bucket"])
-    storage = icechunk.s3_storage(
-        bucket=target["bucket"],
-        prefix=target["prefix"],
-        region=target["region"],
-        endpoint_url=target["endpoint"],
-        **credentials,
-    )
-    repo = icechunk.Repository.open_or_create(storage=storage)
-    branch = CHIRPS_STORE_BRANCH
-    session = (repo.writable_session(branch) if writable
-               else repo.readonly_session(branch))
-    return repo, session
-
-
-def chirps_store_dataset():
-    """Lazily-opened, cached read view of the store, or None.
-
-    Cached per process because opening a session is several round trips and the
-    reader is called once per cell-month block inside a job. Keyed on the store
-    identity so a re-pointed environment does not reuse the previous repo.
-    """
-    global _store_dataset, _store_identity
-    target = chirps_store_target()
-    if target is None:
-        return None
-    identity = (target["bucket"], target["prefix"], target["region"])
-    if _store_dataset is not None and _store_identity == identity:
-        return _store_dataset
-    with _store_lock:
-        if _store_dataset is not None and _store_identity == identity:
-            return _store_dataset
-        handle = _open_chirps_store(writable=False)
-        if handle is None:
-            return None
-        _repo, session = handle
-        import xarray as xr
-
-        dataset = xr.open_zarr(
-            session.store, group=CHIRPS_STORE_GROUP,
-            consolidated=False, chunks=None,
-        )
-        _store_dataset = dataset
-        _store_identity = identity
-        return _store_dataset
-
-
-def _invalidate_process_caches():
-    """Drop the cached store view.
-
-    The store handle is cached per process because opening a session is several
-    round trips. Anything that changes the store's identity at runtime -- a test
-    repointing the environment, a tool extending the store -- has to call
-    this, or it will keep answering from the previous repository.
-    """
-    global _store_dataset, _store_identity
-    with _store_lock:
-        _store_dataset = None
-        _store_identity = None
-
-
-def chirps_store_refresh(dry_run: bool = False) -> dict:
-    """Extend the CHIRPS store with the months DEA has published since it was
-    last built, from the worker, in the background.
-
-    DEA publishes a new CHIRPS month about every month, so a store built once is
-    always a little behind. This closes that gap automatically instead of by
-    hand: idempotent (no new month is a no-op), and it delegates the raster read
-    and the Icechunk write to ``tools.build_chirps_zarr.extend`` so both live in
-    one place beside the builder. ``dry_run`` reports what it would append
-    without touching the store.
-    """
-    from tools import build_chirps_zarr
-
-    return build_chirps_zarr.extend(dry_run=dry_run)
 
 
 # --------------------------------------------------------------------------
@@ -338,11 +183,12 @@ def _remote_key(name: str) -> str:
     return f"{prefix}/{name}" if prefix else name
 
 
-def series_object(key: str) -> str:
-    return f"series/{key}.json"
+def series_object(key: str, product: str = "rainfall") -> str:
+    suffix = "" if (product or "rainfall") == "rainfall" else f"-{product}"
+    return f"series/{key}{suffix}.json"
 
 
-def publish(key: str) -> bool:
+def publish(key: str, product: str = "rainfall") -> bool:
     """Upload one cached series. Reports whether it reached the store.
 
     Never raises. The series is already written locally by the time this runs, so
@@ -352,11 +198,11 @@ def publish(key: str) -> bool:
     """
     if remote_prefix() is None:
         return False
-    path = cache_path(key)
+    path = cache_path(key, product)
     if not path.exists():
         return False
     try:
-        _s3_client().upload_file(str(path), _bucket(), _remote_key(series_object(key)))
+        _s3_client().upload_file(str(path), _bucket(), _remote_key(series_object(key, product)))
     except Exception:  # noqa: BLE001 - an upload failure is not a compute failure
         return False
     return True
@@ -389,17 +235,24 @@ def forget(key: str) -> dict:
     remote = False
     if remote_prefix() is not None:
         try:
-            _s3_client().delete_object(
-                Bucket=_bucket(), Key=_remote_key(series_object(key))
-            )
-            remote = True
+            client = _s3_client()
+            bucket = _bucket()
+            for remote_product in ("rainfall", "chirps"):
+                try:
+                    client.delete_object(
+                        Bucket=bucket,
+                        Key=_remote_key(series_object(key, remote_product)),
+                    )
+                    remote = True
+                except Exception:  # noqa: BLE001 - one product may not exist
+                    continue
         except Exception:  # noqa: BLE001 - report the local outcome regardless
             remote = False
     return {"local": local or removed_tiles, "remote": remote,
             "remote_configured": remote_prefix() is not None}
 
 
-def fetch(key: str, attempts: int = 2) -> Optional[dict]:
+def fetch(key: str, attempts: int = 2, product: str = "rainfall") -> Optional[dict]:
     """Pull one series from the remote and cache it locally. Returns it, or None.
 
     A genuine miss and a transport failure must be told apart. Swallowing both
@@ -410,7 +263,7 @@ def fetch(key: str, attempts: int = 2) -> Optional[dict]:
     if remote_prefix() is None:
         return None
     client = _s3_client()
-    bucket, object_key = _bucket(), _remote_key(series_object(key))
+    bucket, object_key = _bucket(), _remote_key(series_object(key, product))
 
     payload = None
     for attempt in range(max(1, attempts)):
@@ -429,7 +282,7 @@ def fetch(key: str, attempts: int = 2) -> Optional[dict]:
         return None
     if payload.get("processing_version") != RAINFALL_PROCESSING_VERSION:
         return None
-    write_cache(key, payload)
+    write_cache(key, payload, product)
     return payload
 
 
@@ -458,8 +311,10 @@ def cellset_key(grid: dict, start: str, end: str, product: str = "rainfall") -> 
     """
     canonical = json.dumps({
         "product": (product or "rainfall").strip().lower(),
+        "version": RAINFALL_PROCESSING_VERSION,
         "lon": [round(v, 4) for v in grid["longitudes"]],
         "lat": [round(v, 4) for v in grid["latitudes"]],
+        "mask": _chirps_grid_cache_key(grid),
         "start": start,
         "end": end,
     }, sort_keys=True, separators=(",", ":"))
@@ -494,6 +349,14 @@ def _dataset_handle():
     if _DATASET is None:
         _DATASET = _open_temporal()
     return _DATASET
+
+
+def _invalidate_process_caches() -> None:
+    """Drop cached dataset handles (used by tests and by process resets)."""
+    global _DATASET
+    _DATASET = None
+    with _CHIRPS_LOCK:
+        _CHIRPS_HANDLES.clear()
 
 
 def _grid(dataset, bbox: list[float]) -> dict:
@@ -866,6 +729,50 @@ def reader_for(product_key: str):
     raise ValueError(f"{product_key!r} is not a rainfall source")
 
 
+def _fallback_message(reason: str) -> str:
+    messages = {
+        "outside_domain": "Boundary extends outside CHIRPS v3's 60°N–60°S domain; ERA5 was used instead.",
+        "no_intersecting_chirps_cells": "No CHIRPS v3 land cells intersect this boundary; ERA5 was used instead.",
+        "no_intersecting_chirps_land_cells": "No CHIRPS v3 land cells intersect this boundary; ERA5 was used instead.",
+        "no_chirps_data_for_window": "CHIRPS v3 has no complete month in this window; ERA5 was used instead.",
+        "chirps_source_unavailable": "CHIRPS v3 was unavailable, so ERA5 was used instead.",
+        "chirps_catalog_unavailable": "The CHIRPS v3 catalog was unavailable, so ERA5 was used instead.",
+        "chirps_catalog_missing_asset": "The CHIRPS v3 catalog did not expose a readable store; ERA5 was used instead.",
+        "chirps_catalog_unsupported_asset": "The CHIRPS v3 catalog did not expose a readable store; ERA5 was used instead.",
+    }
+    return messages.get(reason, "CHIRPS v3 could not answer this request, so ERA5 was used instead.")
+
+
+def _product_metadata(product: str) -> dict:
+    if product == "chirps":
+        return {
+            "source": CHIRPS_SOURCE,
+            "version": CHIRPS_VERSION,
+            "doi": CHIRPS_DOI,
+            "citation": CHIRPS_ATTRIBUTION,
+            "attribution": CHIRPS_ATTRIBUTION,
+            "license": CHIRPS_LICENSE,
+            "licence": CHIRPS_LICENSE,
+            "license_url": CHIRPS_LICENSE_URL,
+            "resolution_degrees": CHIRPS_NATIVE_GRID_DEGREES,
+            "resolution_km": round(CHIRPS_NATIVE_GRID_DEGREES * 111.32, 1),
+            "reference_period": dict(CHIRPS_REFERENCE_PERIOD),
+        }
+    return {
+        "source": ERA5_SOURCE,
+        "version": ERA5_VERSION,
+        "doi": ERA5_DOI,
+        "citation": ERA5_CITATION,
+        "attribution": ERA5_ATTRIBUTION,
+        "license": ERA5_LICENSE,
+        "licence": ERA5_LICENSE,
+        "license_url": ERA5_LICENSE_URL,
+        "resolution_degrees": ERA5_GRID_DEGREES,
+        "resolution_km": round(ERA5_GRID_DEGREES * 111.32, 1),
+        "reference_period": dict(ERA5_REFERENCE_PERIOD),
+    }
+
+
 def compute_series(
     geojson_geom: dict,
     *,
@@ -879,13 +786,18 @@ def compute_series(
 
     The expensive path, intended for offline precomputation.
 
-    ``source`` may be a reader callable or the name of a product in the
-    registry. Naming it keeps the choice in one place: the call sites -- a
-    request, a job, the portfolio precompute -- would otherwise each decide
-    which product to read, which is how a request ends up answering a different
-    question from the one a job was queued for.
+    ``source`` may be a reader callable or the name of a product in the registry.
+    CHIRPS v3 is the default product. When CHIRPS cannot answer -- outside 60N-60S,
+    no intersecting land cells, no complete month in the window, or the store is
+    unavailable -- the series is computed from ERA5 instead, labelled
+    ``product: "rainfall"`` with ``requested_product: "chirps"`` and a ``fallback``
+    record explaining why. It never silently returns empty data.
     """
+    import numpy as np
+
+    named = (product or "").strip().lower()
     if isinstance(source, str):
+        named = named or source.strip().lower()
         source = reader_for(source)
     geom = shape(geojson_geom)
     if geom.is_empty or geom.geom_type not in {"Polygon", "MultiPolygon"}:
@@ -894,25 +806,79 @@ def compute_series(
     bbox = [float(minx), float(miny), float(maxx), float(maxy)]
     end = end or datetime.date.today().replace(day=1).isoformat()
 
-    grid = _grid(_dataset_handle(), bbox)
-    if not grid["longitudes"] or not grid["latitudes"]:
-        raise ValueError("study area does not intersect the ERA5 grid")
+    if not named:
+        if source is None or source is chirps_cell_monthly or getattr(source, "__name__", "") == "chirps_cell_monthly":
+            named = "chirps"
+        else:
+            named = "rainfall"
+    requested_product = named
+    if requested_product not in ("chirps", "rainfall"):
+        raise ValueError(
+            f"{product!r} is not a rainfall product; choose 'chirps' or 'rainfall'"
+        )
 
-    # One read over the union of the two windows, then sliced. These used to be two
-    # independent reads of the same cell set, so every month they share -- which
-    # for a typical request is the whole 1991-2020 climatology -- was fetched
-    # twice. The union is also what the cache is keyed on, so this collapses two
-    # cache entries into one and makes a repeat job a single hit.
     window_start = min(start, CLIMATOLOGY_START)
     window_end = max(end, CLIMATOLOGY_END)
-    union_labels, union_matrix, union_coverage = read_cell_monthly(
-        grid, window_start, window_end, source)
+
+    def read_era5(reader=None):
+        era_grid = _grid(_dataset_handle(), bbox)
+        if not era_grid["longitudes"] or not era_grid["latitudes"]:
+            raise ValueError("study area does not intersect the ERA5 grid")
+        labels, matrix, coverage = read_cell_monthly(
+            era_grid, window_start, window_end, reader, product="rainfall"
+        )
+        return era_grid, labels, matrix, coverage
+
+    fallback = None
+    effective_product = requested_product
+    if requested_product == "chirps":
+        reader = source if source is not None else chirps_cell_monthly
+        grid = None
+        union_labels = union_matrix = union_coverage = None
+        if not in_chirps_domain(bbox):
+            fallback = {
+                "from": "chirps", "to": "rainfall", "reason": "outside_domain",
+                "message": _fallback_message("outside_domain"),
+            }
+        else:
+            try:
+                grid = chirps_grid(geojson_geom)
+                union_labels, union_matrix, union_coverage = read_cell_monthly(
+                    grid, window_start, window_end, reader, product="chirps"
+                )
+                recent_positions = [
+                    index for index, month in enumerate(union_labels)
+                    if start[:7] <= month[:7] <= end[:7]
+                ]
+                if (not recent_positions
+                        or not np.isfinite(union_matrix[recent_positions]).any()):
+                    if reader is chirps_cell_monthly:
+                        raise ChirpsUnavailable(
+                            "no_chirps_data_for_window",
+                            "CHIRPS v3 has no readable month in this window.",
+                        )
+                    raise ValueError("no rainfall data available for the requested period")
+            except ChirpsUnavailable as exc:
+                fallback = {
+                    "from": "chirps", "to": "rainfall", "reason": exc.reason,
+                    "message": _fallback_message(exc.reason),
+                }
+                grid = None
+                union_labels = union_matrix = union_coverage = None
+        if fallback is not None:
+            effective_product = "rainfall"
+            grid, union_labels, union_matrix, union_coverage = read_era5()
+            union_coverage = dict(union_coverage)
+            union_coverage["fallback"] = fallback
+    else:
+        grid, union_labels, union_matrix, union_coverage = read_era5(
+            source if callable(source) and source is not chirps_cell_monthly else None
+        )
+
     if not union_labels:
         raise ValueError("no rainfall data available for the requested period")
 
     def window_slice(first: str, last: str):
-        import numpy as np
-
         # Compare year-month on both sides. Comparing the full start date against
         # a "YYYY-MM" key (`first <= label[:7]`) drops the window's first month,
         # because "2024-01-01" sorts after "2024-01" -- a longer string is greater
@@ -934,6 +900,14 @@ def compute_series(
             (label for label in (union_coverage.get("unreadable_months") or [])
              if label in in_window)
         )
+        coverage["preliminary_months"] = sorted(
+            (label for label in (union_coverage.get("preliminary_months") or [])
+             if label in in_window)
+        )
+        incomplete = union_coverage.get("incomplete_months") or {}
+        coverage["incomplete_months"] = {
+            label: detail for label, detail in incomplete.items() if label in in_window
+        }
         coverage["months"] = len(chosen)
         return chosen, rows, coverage
 
@@ -943,97 +917,99 @@ def compute_series(
     if not recent_labels:
         raise ValueError("no rainfall data available for the requested period")
 
-    # Average the cells belonging to this study area. The matrix is
-    # (month, latitude, longitude), so iterating it yields one 2-D block per month.
+    # Average the cells belonging to this study area, weighting by cell area
+    # (cos latitude) and skipping NaN cells. The matrix is (month, lat, lon).
+    lat_weights = np.asarray(
+        [max(0.0, math.cos(math.radians(float(lat)))) for lat in grid["latitudes"]],
+        dtype="float64",
+    )
+
     def area_mean(matrix) -> list[float]:
-        """One mean per month, and NaN where the month could not be read.
-
-        A block of all-NaN pixels averages to NaN, which is the honest answer for
-        a month the archive does not have. It is handled downstream -- dropped
-        from the series, kept out of the climatology -- rather than here, because
-        substituting a number for a missing month is the failure this project is
-        built to avoid.
-        """
-        import math
-
-        return [float(block.mean()) if math.isfinite(block.mean()) else float("nan")
-                for block in matrix]
+        out = []
+        for block in matrix:
+            finite = np.isfinite(block)
+            if not finite.any():
+                out.append(float("nan"))
+                continue
+            weights = lat_weights[:, None] * finite
+            total_weight = float(weights.sum())
+            if total_weight <= 0:
+                out.append(float("nan"))
+                continue
+            out.append(float(np.nansum(block * weights) / total_weight))
+        return out
 
     recent = dict(zip(recent_labels, area_mean(recent_matrix)))
     baseline = dict(zip(base_labels, area_mean(base_matrix)))
 
-    # Months the archive does not have must not enter the normal: one NaN makes
-    # the annual mean NaN, and the plausibility guard then refuses the whole
-    # series for a reason that looks like a units error.
-    baseline = {k: v for k, v in baseline.items() if math.isfinite(v)}
-    climatology = monthly_climatology(baseline, CLIMATOLOGY_START, CLIMATOLOGY_END)
-    unreadable_recent = sum(1 for v in recent.values() if not math.isfinite(v))
-    rows = anomalies(recent, climatology)
-    cells = len(grid["longitudes"]) * len(grid["latitudes"])
+    preliminary_months = list(recent_coverage.get("preliminary_months") or [])
+    prelim_set = set(preliminary_months)
+    baseline_prelim = prelim_set | set(base_coverage.get("preliminary_months") or [])
 
+    # Months the archive does not have must not enter the normal: one NaN makes
+    # the annual mean NaN. Preliminary months are never part of the normal.
+    baseline = {
+        k: v for k, v in baseline.items()
+        if math.isfinite(v) and k not in baseline_prelim
+    }
+    climatology = monthly_climatology(baseline, CLIMATOLOGY_START, CLIMATOLOGY_END)
+    unreadable_recent = sorted(set(
+        [k for k, v in recent.items() if not math.isfinite(v)]
+        + [m for m in (recent_coverage.get("unreadable_months") or [])
+           if start[:7] <= m[:7] <= end[:7]]
+    ))
+    incomplete_recent = {
+        k: v for k, v in (recent_coverage.get("incomplete_months") or {}).items()
+        if start[:7] <= k[:7] <= end[:7]
+    }
+    rows = anomalies(recent, climatology)
+    if not rows:
+        raise ValueError("no rainfall data available for the requested period")
+    if effective_product == "chirps":
+        for row in rows:
+            row["data_status"] = "preliminary" if row["month"] in prelim_set else "final"
+
+    cells = grid.get("cell_count") or (len(grid["longitudes"]) * len(grid["latitudes"]))
     annual_normal = sum(climatology.values()) if climatology else None
     _assert_plausible(annual_normal, cells)
 
-    if product is None:
-        if source is None or isinstance(source, UnionReader):
-            product = "rainfall"
-        elif getattr(source, "__name__", "") == "chirps_cell_monthly":
-            product = "chirps"
-        elif "chirps" in str(source).lower():
-            product = "chirps"
-        else:
-            product = "rainfall"
-    product = (product or "rainfall").strip().lower()
-
-    # The product's own grid. Hard-coding ERA5's had a CHIRPS series reporting
-    # 27.8 km and 0.25 degrees -- a grid it was never read at, printed beside a
-    # value that came from somewhere else.
-    is_chirps = product == "chirps"
-    source_degrees = (CHIRPS_NATIVE_GRID_DEGREES if is_chirps else ERA5_GRID_DEGREES)
-
-    # The product's own provenance, chosen the same way as the grid above
-    # (``source is not None`` means a CHIRPS reader was resolved from the name).
-    # Stamping ERA5's source/DOI/citation on a CHIRPS payload is a correct number
-    # wearing the wrong provenance, which is the failure this project avoids.
-    if is_chirps:
-        product_source, product_doi = CHIRPS_SOURCE, CHIRPS_DOI
-        product_citation, product_license = CHIRPS_CITATION, "CC-BY 4.0"
-    else:
-        product_source, product_doi = ERA5_SOURCE, ERA5_DOI
-        product_citation, product_license = ERA5_CITATION, "CC-BY 4.0"
-
-    return {
+    metadata = _product_metadata(effective_product)
+    payload = {
         "processing_version": RAINFALL_PROCESSING_VERSION,
         "indicator": "monthly_precipitation",
         # A notification has to be able to name the area it is about, and the
         # geometry is deliberately not stored, so the label travels with the series.
         "label": label,
-        "source": product_source,
-        "doi": product_doi,
-        "citation": product_citation,
-        "license": product_license,
+        **metadata,
         "retrieved": datetime.datetime.now(datetime.UTC).date().isoformat(),
         "bbox": bbox,
-        "resolution_degrees": source_degrees,
-        "resolution_km": round(source_degrees * 111.32, 1),
-        "product": product,
+        "product": effective_product,
+        "requested_product": requested_product,
         "grid_cells": cells,
         # Months the archive does not have, excluded rather than filled. A series
         # shorter than the window asked for is otherwise indistinguishable from a
         # series for a shorter period, which is a different claim entirely.
-        "unreadable_months": [k for k, v in recent.items() if not math.isfinite(v)],
+        "unreadable_months": unreadable_recent,
+        "incomplete_months": incomplete_recent,
+        "preliminary_months": preliminary_months,
+        "final_through": union_coverage.get("final_through"),
+        "preliminary_through": union_coverage.get("preliminary_through"),
         "climatology": {
             "start": CLIMATOLOGY_START,
             "end": CLIMATOLOGY_END,
             "standard": "WMO 1991-2020 normal",
             "monthly_mean_mm": {k: round(v, 1) for k, v in climatology.items()},
             "annual_mean_mm": round(annual_normal, 1) if annual_normal else None,
+            "source": "CHIRPS v3.0 final" if effective_product == "chirps" else "ERA5",
         },
         "coverage": {"window": recent_coverage, "climatology": base_coverage},
         "series": rows,
         "summary": describe(rows),
         "window": {"start": start, "end": end},
     }
+    if fallback is not None:
+        payload["fallback"] = fallback
+    return payload
 
 
 def build_and_cache(
@@ -1057,24 +1033,26 @@ def build_and_cache(
     """
     key = geometry_hash(geojson_geom)
     # The product can arrive three ways: named, as a reader callable, or not at
-    # all. A callable carries no name, so it is treated as the default rather
-    # than guessed at -- guessing here wrote one product's series into the
-    # other's slot, which is a wrong answer wearing a correct-looking label.
+    # all. CHIRPS v3 is the default; a callable carries no name, so it is treated
+    # as ERA5 unless it is the CHIRPS reader rather than guessed at.
     named = (product or "").strip().lower()
     if not named and isinstance(source, str):
         named = source.strip().lower()
-    product = named or "rainfall"
+    if not named:
+        named = "chirps" if (source is None or source is chirps_cell_monthly
+                             or getattr(source, "__name__", "") == "chirps_cell_monthly") else "rainfall"
+    product = named
     if product != "rainfall" and not isinstance(source, str) and source is None:
         # The product was named and no reader came with it, so the reader is
-        # looked up from the name. Without this the worker computed ERA5 and
-        # stored it under a CHIRPS key: right product name, wrong raster, and a
-        # reader shown a 0.25 degree value described as 0.05.
+        # looked up from the name.
         source = reader_for(product)
     payload = compute_series(geojson_geom, start=start, source=source, label=label, product=product, **kwargs)
-    payload["product"] = product
+    payload["requested_product"] = payload.get("requested_product") or product
+    if not payload.get("product"):
+        payload["product"] = product
     write_cache(key, payload, product)
     if upload:
-        publish(key)
+        publish(key, product)
     return payload
 
 
@@ -1142,12 +1120,22 @@ def _window_precomputed_payload(payload: dict, window_start: Optional[str],
                          "end": window_end or (payload.get("window") or {}).get("end")}
     clipped["unreadable_months"] = sorted(
         m for m in (payload.get("unreadable_months") or []) if keep(m))
+    clipped["preliminary_months"] = sorted(
+        m for m in (payload.get("preliminary_months") or []) if keep(m))
+    clipped["incomplete_months"] = {
+        m: detail for m, detail in (payload.get("incomplete_months") or {}).items() if keep(m)
+    }
     coverage = dict(payload.get("coverage") or {})
     win_cov = dict(coverage.get("window") or {})
     if win_cov:
         win_cov["months"] = len(windowed)
         win_cov["unreadable_months"] = sorted(
             m for m in (win_cov.get("unreadable_months") or []) if keep(m))
+        win_cov["preliminary_months"] = sorted(
+            m for m in (win_cov.get("preliminary_months") or []) if keep(m))
+        win_cov["incomplete_months"] = {
+            m: detail for m, detail in (win_cov.get("incomplete_months") or {}).items() if keep(m)
+        }
         coverage["window"] = win_cov
         clipped["coverage"] = coverage
     return clipped
@@ -1161,7 +1149,7 @@ def cached_context_by_key(key: str, product: str = "rainfall", *,
     Keeps the same miss contract as :func:`cached_context`, without asking for a
     polygon that can be a megabyte of coordinates.
     """
-    payload = read_cache(key, product) or (fetch(key) if product == "rainfall" else None)
+    payload = read_cache(key, product) or fetch(key, product=product)
     # A stored payload that does not span the requested window must not answer
     # for it: slicing a narrower series with a wider window silently returns
     # the narrower one. Report it as not computed so the caller queues a wider
@@ -1169,7 +1157,7 @@ def cached_context_by_key(key: str, product: str = "rainfall", *,
     if payload is not None and not _window_covers(payload, window_start, window_end):
         payload = None
     if payload is None:
-        source_name = "CHIRPS" if product == "chirps" else "ERA5"
+        source_name = "CHIRPS v3.0" if product == "chirps" else "ERA5"
         return {
             "status": "not_computed",
             "product": product,
@@ -1201,7 +1189,7 @@ def cached_context(geojson_geom: dict, product: str = "rainfall", *,
     key = geometry_hash(geojson_geom)
     # A reader asking for a product must be served that product's cache, not the
     # area's other one.
-    payload = read_cache(key, product) or (fetch(key) if product == "rainfall" else None)
+    payload = read_cache(key, product) or fetch(key, product=product)
     # A stored payload that does not span the requested window must not answer
     # for it: slicing a narrower series with a wider window silently returns
     # the narrower one. Report it as not computed so the caller queues a wider
@@ -1209,7 +1197,7 @@ def cached_context(geojson_geom: dict, product: str = "rainfall", *,
     if payload is not None and not _window_covers(payload, window_start, window_end):
         payload = None
     if payload is None:
-        source_name = "CHIRPS" if product == "chirps" else "ERA5"
+        source_name = "CHIRPS v3.0" if product == "chirps" else "ERA5"
         return {
             "status": "not_computed",
             "product": product,
@@ -1229,44 +1217,63 @@ def cached_context(geojson_geom: dict, product: str = "rainfall", *,
     return _window_precomputed_payload(result, window_start, window_end)
 
 
-# --------------------------------------------------------------- CHIRPS
+# ------------------------------------------------------------ CHIRPS v3.0
 #
-# A second product for the same measure. ERA5 is a 0.25 degree reanalysis: one
-# cell covers about 774 km2 at the latitudes this is served for, so a study area
-# below that is described by a single cell whatever its shape. CHIRPS is a
-# 0.05 degree satellite-and-gauge blend -- 25 times the cells, and about five
-# months fresher, because ERA5's newest complete month trails by roughly two to
-# three. It is a satellite-gauge product rather than a model output, so it earns
-# an "observed" class that ERA5 cannot.
+# CHIRPS version 3.0 is a daily, 0.05 degree (~5.6 km) satellite-and-gauge
+# precipitation product from the UCSB Climate Hazards Center, published as an
+# analysis-ready Icechunk store by dynamical.org from the Climate Hazards Center
+# archive. It is the default rainfall product for land within 60N-60S. ERA5 stays
+# as the explicit alternative and as the automatic fallback outside that domain.
 #
-# Measured against ERA5 over three cells in Kenya for 120 months (my own work,
-# not a claim from the literature): CHIRPS reads drier by nothing at all in the
-# wettest cell, and drier by 16% and 24% in the two drier ones. Month-to-month
-# they agree well -- 92% of months share a sign on their anomaly -- so the
-# seasonal structure holds and the level is where they part company. That is why
-# both are offered rather than one replacing the other: the difference between
-# them is the useful part.
+# Daily rates (kg m-2 s-1, equivalent to mm/s) are aggregated to the monthly
+# totals this product has always served: a month is included only when every
+# calendar day is present and at least one study-area cell is finite, so a
+# missing day or month is reported rather than filled. The 1991-2020 normal is
+# computed from final data only. Preliminary months are used only after the
+# latest final month and are flagged, never silently mixed in.
 
-CHIRPS_BASE_URL = (
-    "https://deafrica-input-datasets.s3.af-south-1.amazonaws.com/"
-    "rainfall_chirps_monthly/chirps-v2.0_{ym}.tif"
-)
+CHIRPS_VERSION = "3.0"
 CHIRPS_NATIVE_GRID_DEGREES = 0.05
-CHIRPS_NODATA = -9999.0
-CHIRPS_LATENCY_DAYS = "30-60"
-
-# CHIRPS provenance, mirroring the ERA5_* block above. compute_series used to
-# stamp every payload with ERA5's source/DOI/citation, so a CHIRPS series carried
-# the reanalysis's provenance under its own grid and "chirps" product -- the right
-# number under the wrong statement of where it came from. These match the
-# registry's RAINFALL_CHIRPS source and DOI so the two do not diverge.
-CHIRPS_SOURCE = "CHIRPS v2.0 (satellite and gauge, 0.05 degrees), via Digital Earth Africa"
-CHIRPS_DOI = "10.1038/sdata.2015.66"
-CHIRPS_CITATION = (
-    "Funk et al. 2015, The climate hazards infrared precipitation with stations, "
-    "Scientific Data 2:150066. https://doi.org/10.1038/sdata.2015.66. Mirrored by "
-    "Digital Earth Africa; served from the Earthmover Icechunk store."
+CHIRPS_DOMAIN_NORTH = 60.0
+CHIRPS_DOMAIN_SOUTH = -60.0
+CHIRPS_DAILY_TO_MM = 86400.0
+CHIRPS_VARIABLE = "precipitation_surface"
+CHIRPS_STAC_FINAL_URL = "https://stac.dynamical.org/ucsb-chc-chirps-analysis-final/collection.json"
+CHIRPS_STAC_PRELIMINARY_URL = "https://stac.dynamical.org/ucsb-chc-chirps-analysis-preliminary/collection.json"
+CHIRPS_SOURCE = "CHIRPS v3.0 (UCSB Climate Hazards Center, 0.05° daily, via dynamical.org)"
+CHIRPS_DOI = "10.15780/G2JQ0P"
+CHIRPS_LICENSE = "CC-BY-4.0"
+CHIRPS_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/"
+CHIRPS_ATTRIBUTION = (
+    "UCSB Climate Hazards Center CHIRPS version 3.0 data processed by dynamical.org "
+    "from the Climate Hazards Center data archive. Funk, C., Peterson, P., Harrison, L. et al. "
+    "The Climate Hazards Center Infrared Precipitation with Stations, Version 3. "
+    "Sci Data 13, 718 (2026), data https://doi.org/10.15780/G2JQ0P."
 )
+CHIRPS_REFERENCE_PERIOD = {
+    "start": CLIMATOLOGY_START,
+    "end": CLIMATOLOGY_END,
+    "standard": "WMO 1991-2020 normal",
+}
+CHIRPS_LATENCY_DAYS = "1-30"
+
+ERA5_VERSION = "ERA5 (Earthmover Icechunk edition, 0.25° hourly reanalysis)"
+ERA5_LICENSE = "CC-BY-4.0"
+ERA5_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/"
+ERA5_ATTRIBUTION = ERA5_CITATION
+ERA5_REFERENCE_PERIOD = {
+    "start": CLIMATOLOGY_START,
+    "end": CLIMATOLOGY_END,
+    "standard": "WMO 1991-2020 normal",
+}
+
+
+class ChirpsUnavailable(RuntimeError):
+    """CHIRPS v3 could not answer, so the caller should fall back to ERA5."""
+
+    def __init__(self, reason: str, message: str = ""):
+        super().__init__(message or reason)
+        self.reason = reason
 
 
 def _month_range(start: str, end: str) -> list[str]:
@@ -1280,327 +1287,363 @@ def _month_range(start: str, end: str) -> list[str]:
     return out
 
 
-def chirps_store_month_bounds() -> Optional[tuple[str, str]]:
-    """The store's first and last month (``YYYY-MM``), or None if unusable."""
-    dataset = chirps_store_dataset()
-    if dataset is None:
-        return None
-    try:
-        times = dataset.time.dt.strftime("%Y-%m").values
-        if times.size == 0:
-            return None
-        return (str(times[0]), str(times[-1]))
-    except Exception:  # noqa: BLE001 - a malformed axis falls back, not crashes
-        return None
+def chirps_collection_url(kind: str = "final") -> str:
+    if kind == "preliminary":
+        return (os.getenv("CHIRPS_STAC_PRELIMINARY_URL") or CHIRPS_STAC_PRELIMINARY_URL).strip()
+    return (os.getenv("CHIRPS_STAC_FINAL_URL") or CHIRPS_STAC_FINAL_URL).strip()
 
 
-def chirps_cell_monthly(grid: dict, start: str, end: str):
-    """Monthly CHIRPS totals per cell, averaged over the ERA5 cell's footprint.
+def _fetch_json(url: str, timeout: float = 25.0) -> dict:
+    import urllib.request
 
-    Prefers the tensor store and fills any remainder from the per-month
-    GeoTIFFs, which stay the authority for a publication-lag tail the store does
-    not yet hold and for a deployment with no store. It used to return the store
-    only when the *whole* window sat inside it, and otherwise fall back to the
-    GeoTIFFs for every month -- so any window that reached the present (always,
-    in practice, because CHIRPS lags) discarded the whole record and paid for
-    hundreds of object opens to rebuild most of what the store already had. Now
-    the store answers the months it holds and the GeoTIFFs answer only the gap.
-
-    CHIRPS is 0.05 deg and an ERA5 cell is 0.25, so one CHIRPS cell covers 1/625
-    of the ERA5 footprint. Averaging the whole footprint rather than reading one
-    central CHIRPS pixel is deliberate: a point sample of a 5 km grid would be a
-    different claim from the ERA5 cell it is being compared with.
-    """
-    import numpy as np
-
-    labels = _month_range(start, end)
-    if not labels:
-        return labels, np.empty((0, 0, 0)), _chirps_coverage(labels, [])
-
-    bounds = chirps_store_month_bounds()
-    store_first, store_last = bounds if bounds else (None, None)
-
-    def in_store(label: str) -> bool:
-        month = label[:7]
-        return ((store_first is None or month >= store_first)
-                and (store_last is None or month <= store_last))
-
-    covered = [label for label in labels if in_store(label)]
-    if bounds is None or not covered:
-        # No store, or none of the window overlaps it: the GeoTIFFs are the whole
-        # answer, exactly as before.
-        return _chirps_cell_monthly_from_geotiffs(grid, start, end)
-
-    # The store answers the months it holds.
-    store_labels, store_matrix, store_cov = _chirps_cell_monthly_from_store(
-        grid, covered[0], covered[-1])
-    if not store_labels or getattr(store_matrix, "ndim", 0) != 3:
-        return _chirps_cell_monthly_from_geotiffs(grid, start, end)
-
-    latitudes = len(grid["latitudes"])
-    longitudes = len(grid["longitudes"])
-    if store_matrix.shape[1:] != (latitudes, longitudes):
-        # A grid mismatch is not something to reconcile silently; read the whole
-        # window from the authority instead of pairing values with the wrong axis.
-        return _chirps_cell_monthly_from_geotiffs(grid, start, end)
-
-    matrix = np.full((len(labels), latitudes, longitudes), np.nan)
-    stored_position = {label: position for position, label in enumerate(store_labels)}
-    for index, label in enumerate(labels):
-        position = stored_position.get(label)
-        if position is not None:
-            matrix[index] = store_matrix[position]
-    unreadable = list(store_cov.get("unreadable_months") or [])
-
-    # Each gap is a run of months the store does not hold. Read every run from the
-    # GeoTIFFs and place it by its own months, so a gap cannot shift a later month
-    # into the wrong row.
-    runs: list[list[str]] = []
-    for index, label in enumerate(labels):
-        if in_store(label):
-            continue
-        if runs and runs[-1][-1] == labels[index - 1]:
-            runs[-1].append(label)
-        else:
-            runs.append([label])
-    for run in runs:
-        run_labels, run_matrix, run_cov = _chirps_cell_monthly_from_geotiffs(
-            grid, run[0], run[-1])
-        run_position = {label: position for position, label in enumerate(run_labels)}
-        for label in run:
-            position = run_position.get(label)
-            if position is not None:
-                matrix[labels.index(label)] = run_matrix[position]
-        unreadable.extend(run_cov.get("unreadable_months") or [])
-
-    return labels, matrix, _chirps_coverage(labels, sorted(set(unreadable)))
-
-
-def _chirps_cell_monthly_from_store(grid: dict, start: str, end: str):
-    """The same cell-month table, read from one contiguous chunked array.
-
-    Returns None when no store is configured or the requested window falls outside
-    what the store holds, so the caller falls back rather than reporting an empty
-    result that looks like absent data.
-    """
-    import numpy as np
-
-    dataset = chirps_store_dataset()
-    if dataset is None:
-        return None
-
-    labels = _month_range(start, end)
-    if not labels:
-        return labels, np.empty((0, 0, 0)), _chirps_coverage(labels, [])
-
-    available = dataset.time.dt.strftime("%Y-%m").values
-    wanted = [label[:7] for label in labels]
-    if wanted[0] < available[0] or wanted[-1] > available[-1]:
-        # The store does not cover this window. Falling back is honest; reading a
-        # short window and calling it the whole series would not be.
-        return None
-
-    longitudes = [float(v) for v in grid["longitudes"]]
-    latitudes = [float(v) for v in grid["latitudes"]]
-    store_lats = np.asarray(dataset.latitude.values, dtype="float64")
-    store_lons = np.asarray(dataset.longitude.values, dtype="float64")
-    store_times = np.asarray(dataset.time.values)
-    signed_lons = [lon - 360.0 if lon > 180.0 else lon for lon in longitudes]
-    half_span = ERA5_GRID_DEGREES / 2
-    if store_lons.size and signed_lons and (
-            max(signed_lons) < float(store_lons.min()) - half_span
-            or min(signed_lons) > float(store_lons.max()) + half_span):
-        return None
-
-    # The cell lookup below is a binary search, so it is only correct on an
-    # ascending latitude axis. The source GeoTIFFs are north-up and the ingest
-    # flips them; a store built before that flip, or by anything else, would
-    # return an empty block for every cell. Refuse rather than report an empty
-    # result that reads as absent rainfall.
-    if store_lats.size > 1 and not np.all(np.diff(store_lats) > 0):
-        print(
-            "chirps store: latitude axis is not ascending; falling back to the "
-            "per-month archive. Rebuild it with tools/build_chirps_zarr.",
-            file=sys.stderr,
-        )
-        return None
-    if store_lons.size > 1 and not np.all(np.diff(store_lons) > 0):
-        print(
-            "chirps store: longitude axis is not ascending; falling back to the "
-            "per-month archive.", file=sys.stderr,
-        )
-        return None
-
-    matrix = np.full((len(labels), len(latitudes), len(longitudes)), np.nan)
-
-    # Index ranges by coordinate search rather than a coordinate slice: floating
-    # point boundaries decide membership in a slice, and an edge cell landing a
-    # rounding error either way would silently change an ERA5 cell's mean.
-    half = ERA5_GRID_DEGREES / 2
-    blocks = []
-    for lat in latitudes:
-        row = np.searchsorted(store_lats, [lat - half, lat + half], side="left")
-        for lon in signed_lons:
-            column = np.searchsorted(store_lons, [lon - half, lon + half],
-                                     side="left")
-            blocks.append((int(row[0]), int(row[1]), int(column[0]),
-                           int(column[1])))
-
-    time_index = {str(value)[:7]: position
-                  for position, value in enumerate(store_times)}
-    start_offset = time_index[wanted[0]]
-
-    # Bounding box of the requested cells, as store indices.
-    row_start = min(b[0] for b in blocks)
-    row_stop = max(b[1] for b in blocks)
-    column_start = min(b[2] for b in blocks)
-    column_stop = max(b[3] for b in blocks)
-
-    # Slice space and time *before* touching values. Materialising a time slice
-    # alone would read 180 full global rasters -- 1.7 GB -- to answer a question
-    # about one 5x5 pixel cell, because the lazily-indexed array only fetches the
-    # chunks a selection actually overlaps. Bounding the box first is the
-    # difference between a few kilobytes and a gigabyte.
-    selected = dataset[CHIRPS_STORE_VARIABLE].isel(
-        time=slice(start_offset, start_offset + len(labels)),
-        latitude=slice(row_start, row_stop),
-        longitude=slice(column_start, column_stop),
+    request = urllib.request.Request(
+        url, headers={"User-Agent": "GeoContextualize/1.0 (+https://geocontextualize.tech)"}
     )
-    window = np.asarray(selected.values, dtype="float64")
-    window_lats = store_lats[row_start:row_stop]
-
-    # Each cell's block is now relative to the window rather than the store.
-    blocks = [(r0 - row_start, r1 - row_start, c0 - column_start, c1 - column_start)
-              for r0, r1, c0, c1 in blocks]
-
-    # cos(latitude) weighting makes the mean an area mean rather than a mean of
-    # equal pixel counts. On a regular lat/lon grid a cell's area is proportional
-    # to cos(latitude), so this is exact, and it costs nothing -- unlike
-    # reprojecting, which would replace published values with derived ones.
-    weights_cache: dict[tuple[int, int], float] = {}
-
-    for month_position, label in enumerate(labels):
-        plane = window[month_position]
-        for cell_index, (r0, r1, c0, c1) in enumerate(blocks):
-            if r1 <= r0 or c1 <= c0:
-                continue
-            block = plane[r0:r1, c0:c1]
-            valid = np.isfinite(block)
-            if not valid.any():
-                continue
-            key = (r0, r1)
-            if key not in weights_cache:
-                weights = np.cos(np.radians(window_lats[r0:r1]))
-                weights_cache[key] = np.broadcast_to(
-                    weights[:, None], block.shape
-                )
-            weight = np.where(valid, weights_cache[key], 0.0)
-            total = weight.sum()
-            if total <= 0:
-                continue
-            row = cell_index // len(longitudes)
-            column = cell_index % len(longitudes)
-            matrix[month_position, row, column] = float(
-                (np.where(valid, block, 0.0) * weight).sum() / total
-            )
-
-    # A month on the axis with no finite value anywhere is a month the archive
-    # does not have. It is reported the same way an unreadable month was, in the
-    # same "YYYY-MM-01" form every reader uses, so the interface keeps saying so
-    # rather than plotting a flat line.
-    unreadable = [label for position, label in enumerate(labels)
-                  if not np.isfinite(matrix[position]).any()]
-    return labels, matrix, _chirps_coverage(labels, unreadable)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
 
 
-def _chirps_cell_monthly_from_geotiffs(grid: dict, start: str, end: str):
-    """The same table, assembled from one GeoTIFF per month."""
-    import numpy as np
-
-    longitudes = [float(v) for v in grid["longitudes"]]
-    latitudes = [float(v) for v in grid["latitudes"]]
-    labels = _month_range(start, end)
-    matrix = np.full((len(labels), len(latitudes), len(longitudes)), np.nan)
-    unreadable: list[str] = []
-
-    # One object per month, so the months are independent and are read together.
-    # Read in sequence this took 17 minutes for a 195-month series -- the ERA5
-    # path reads its whole time series from one asset and finishes in 24 seconds,
-    # and a CHIRPS job silently inherited ERA5's cost estimate, so the interface
-    # promised a minute and delivered a quarter of an hour.
-    def _read_one(label: str):
-        ym = label[:7].replace("-", ".")
-        try:
-            with rio.open(CHIRPS_BASE_URL.format(ym=ym)) as src:
-                return label, _chirps_block(src, latitudes, longitudes), None
-        except Exception as exc:  # noqa: BLE001
-            return label, None, f"{type(exc).__name__}"
-
+def chirps_icechunk_href(kind: str = "final") -> str:
+    """Resolve the Icechunk store href from the STAC collection, never a version path."""
     try:
-        from concurrent.futures import ThreadPoolExecutor
+        collection = _fetch_json(chirps_collection_url(kind))
+    except Exception as exc:  # noqa: BLE001 - network/catalog failures are a fallback reason
+        raise ChirpsUnavailable(
+            "chirps_catalog_unavailable",
+            f"Could not read the CHIRPS v3 {kind} STAC collection: {type(exc).__name__}",
+        ) from exc
+    assets = collection.get("assets") or {}
+    preferred = assets.get("icechunk-https") or {}
+    href = preferred.get("href")
+    if not href:
+        legacy = assets.get("icechunk") or {}
+        href = (((legacy.get("alternate") or {}).get("https") or {}).get("href")
+                or legacy.get("href"))
+    if not href:
+        raise ChirpsUnavailable(
+            "chirps_catalog_missing_asset",
+            f"The CHIRPS v3 {kind} STAC collection has no icechunk-https asset.",
+        )
+    if not str(href).startswith(("http://", "https://")):
+        raise ChirpsUnavailable(
+            "chirps_catalog_unsupported_asset",
+            "The CHIRPS v3 catalog only exposed an asset this reader cannot open anonymously.",
+        )
+    return str(href)
 
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            for label, block, error in pool.map(_read_one, labels):
-                if error is not None:
-                    unreadable.append(label)
-                    print(f"chirps {label[:7]}: {error}", file=sys.stderr)
-                    continue
-                matrix[labels.index(label)] = block
-    except ImportError:
-        for label in labels:
-            got, block, error = _read_one(label)
-            if error is not None:
-                unreadable.append(got)
-            else:
-                matrix[labels.index(got)] = block
 
-    return labels, matrix, _chirps_coverage(labels, unreadable)
+_CHIRPS_LOCK = threading.Lock()
+_CHIRPS_HANDLES: dict[str, Any] = {}
 
 
-def _chirps_coverage(labels, unreadable):
+def _open_chirps_dataset(kind: str = "final"):
+    href = chirps_icechunk_href(kind)
+    with _CHIRPS_LOCK:
+        cached = _CHIRPS_HANDLES.get(href)
+        if cached is not None:
+            return cached
+    try:
+        import icechunk
+        import xarray as xr
+
+        storage = icechunk.http_storage(href)
+        repo = icechunk.Repository.open(storage)
+        session = repo.readonly_session("main")
+        dataset = xr.open_zarr(session.store, consolidated=False)
+    except Exception as exc:  # noqa: BLE001 - store failures trigger the ERA5 fallback
+        raise ChirpsUnavailable(
+            "chirps_source_unavailable",
+            f"Could not open the CHIRPS v3 {kind} store: {type(exc).__name__}",
+        ) from exc
+    with _CHIRPS_LOCK:
+        _CHIRPS_HANDLES[href] = dataset
+    return dataset
+
+
+def in_chirps_domain(bbox: list[float]) -> bool:
+    south = min(bbox[1], bbox[3])
+    north = max(bbox[1], bbox[3])
+    return south >= CHIRPS_DOMAIN_SOUTH and north <= CHIRPS_DOMAIN_NORTH
+
+
+def _chirps_grid_cache_key(grid: dict) -> str:
+    mask = grid.get("intersects")
+    digest = ""
+    if mask is not None:
+        import hashlib as _hashlib
+
+        import numpy as _np
+
+        digest = _hashlib.sha256(_np.asarray(mask, dtype="uint8").tobytes()).hexdigest()[:16]
+    return digest
+
+
+def chirps_grid(geojson_geom: dict) -> dict:
+    """CHIRPS v3 0.05 degree cells intersecting the study polygon.
+
+    The returned grid is rectangular (unique latitudes x unique longitudes) with an
+    ``intersects`` mask so only cells touching the polygon contribute to the area
+    mean. A boundary with no intersecting cells raises ``ChirpsUnavailable`` so
+    the caller falls back to ERA5 rather than returning an empty series.
+    """
+    import numpy as np
+    from shapely import box as shapely_box
+    from shapely import intersects as shapely_intersects
+
+    geom = shape(geojson_geom)
+    if geom.is_empty or geom.geom_type not in {"Polygon", "MultiPolygon"}:
+        raise ValueError("study area must be a non-empty polygon")
+    minx, miny, maxx, maxy = geom.bounds
+    if not in_chirps_domain([minx, miny, maxx, maxy]):
+        raise ChirpsUnavailable(
+            "outside_domain",
+            "Boundary extends outside CHIRPS v3's 60°N–60°S domain.",
+        )
+    step = CHIRPS_NATIVE_GRID_DEGREES
+    half = step / 2.0
+    # The archive's cell centres: latitude 59.975 down to -59.975, longitude
+    # -179.975 to 179.975 (a half-step inside the cell edges).
+    lat_top = CHIRPS_DOMAIN_NORTH - half
+    lon_left = -180.0 + half
+    k0 = max(0, int(math.floor((lat_top - maxy) / step)) - 1)
+    k1 = min(2399, int(math.ceil((lat_top - miny) / step)) + 1)
+    i0 = max(0, int(math.floor((minx - lon_left) / step)) - 1)
+    i1 = min(7199, int(math.ceil((maxx - lon_left) / step)) + 1)
+    lats = [round(lat_top - k * step, 6) for k in range(k0, k1 + 1)]
+    lons = [round(lon_left + i * step, 6) for i in range(i0, i1 + 1)]
+    if not lats or not lons:
+        raise ChirpsUnavailable("no_intersecting_chirps_cells", "No CHIRPS v3 cells intersect this boundary.")
+    lon2d, lat2d = np.meshgrid(np.asarray(lons), np.asarray(lats))
+    cells = shapely_box(lon2d - half, lat2d - half, lon2d + half, lat2d + half)
+    mask = np.asarray(shapely_intersects(cells, geom), dtype=bool)
+    if not mask.any():
+        raise ChirpsUnavailable("no_intersecting_chirps_cells", "No CHIRPS v3 cells intersect this boundary.")
     return {
-        "source": "chirps-v2.0",
-        "months": len(labels),
-        "unreadable_months": unreadable,
+        "latitudes": lats,
+        "longitudes": lons,
+        "intersects": mask.tolist(),
+        "cell_count": int(mask.sum()),
+        "cell_degrees": step,
     }
 
 
-def _chirps_block(src, latitudes, longitudes):
-    """One month, every cell, each averaged over its ERA5 footprint."""
+def _dates_of(dataset) -> "list[str]":
     import numpy as np
 
-    out = np.full((len(latitudes), len(longitudes)), np.nan)
-    for row, lat in enumerate(latitudes):
-        for column, lon in enumerate(longitudes):
-            signed = lon - 360.0 if lon > 180.0 else lon
-            half = ERA5_GRID_DEGREES / 2
-            window = src.window(signed - half, lat - half, signed + half, lat + half)
-            if window.width < 1 or window.height < 1:
-                continue
-            block = src.read(1, window=window, boundless=False)
-            valid = block[(block != CHIRPS_NODATA) & (block < 9000)]
-            if valid.size:
-                out[row, column] = float(valid.mean())
-    return out
+    times = np.asarray(dataset["time"].values, dtype="datetime64[D]")
+    return times.astype(str).tolist()
 
 
+def _complete_months_of(dataset) -> list[str]:
+    """Months for which the dataset holds every calendar day."""
+    import calendar
+
+    days = set(_dates_of(dataset))
+    if not days:
+        return []
+    first, last = min(days)[:7], max(days)[:7]
+    complete = []
+    for label in _month_range(first + "-01", last + "-01"):
+        year, month = int(label[:4]), int(label[5:7])
+        ndays = calendar.monthrange(year, month)[1]
+        if all(f"{year:04d}-{month:02d}-{day:02d}" in days for day in range(1, ndays + 1)):
+            complete.append(label)
+    return complete
 
 
-def chirps_available(year: int) -> bool:
-    """Whether the blend has been published for a month yet.
+def monthly_totals_from_daily(times, values, expected_months: list[str]):
+    """Sum daily mm values into monthly totals, honestly.
 
-    CHIRPS is updated monthly and lags by a few weeks, so the newest month is not
-    always present. Better to say so than to return NaN and let it read as a dry
-    month.
+    ``values`` has shape (day, latitude, longitude). A cell-month is kept only when
+    every calendar day of that month is present in the time axis and finite for
+    that cell; otherwise it is NaN and the month is reported in ``dropped``. No
+    partial month is scaled or filled.
     """
-    try:
-        import datetime as _dt
+    import calendar
 
-        today = _dt.datetime.now(_dt.UTC)
-        latest = f"{year:04d}.{today.month:02d}"
-        if year == today.year:
-            latest = f"{year:04d}.{today.month - 1 or 12:02d}"
-        with rio.open(CHIRPS_BASE_URL.format(ym=latest)):
-            return True
-    except Exception:  # noqa: BLE001
+    import numpy as np
+
+    day_index = {}
+    for position, day in enumerate(np.asarray(times, dtype="datetime64[D]").astype(str)):
+        day_index[str(day)] = position
+    out = np.full((len(expected_months), values.shape[1], values.shape[2]), np.nan, dtype="float32")
+    dropped: dict[str, dict] = {}
+    for row, label in enumerate(expected_months):
+        year, month = int(label[:4]), int(label[5:7])
+        ndays = calendar.monthrange(year, month)[1]
+        positions = []
+        missing_days = []
+        for day in range(1, ndays + 1):
+            key = f"{year:04d}-{month:02d}-{day:02d}"
+            pos = day_index.get(key)
+            if pos is None:
+                missing_days.append(key)
+            else:
+                positions.append(pos)
+        if missing_days:
+            dropped[label] = {
+                "reason": "missing_days",
+                "missing_day_count": len(missing_days),
+                "missing_days": missing_days[:5],
+            }
+            continue
+        block = values[positions]
+        complete_cell = np.isfinite(block).all(axis=0)
+        if not complete_cell.any():
+            reason = "no_finite_cells" if not np.isfinite(block).any() else "partial_daily_coverage"
+            dropped[label] = {"reason": reason}
+            continue
+        total = np.where(complete_cell, np.nansum(block, axis=0), np.nan)
+        out[row] = total.astype("float32")
+    return out, dropped
+
+
+def _select_chirps_daily(dataset, grid: dict, first_label: str, last_label: str):
+    import calendar
+
+    import numpy as np
+
+    last_year, last_month = int(last_label[:4]), int(last_label[5:7])
+    last_day = calendar.monthrange(last_year, last_month)[1]
+    lats = grid["latitudes"]
+    lons = grid["longitudes"]
+    selection = (
+        dataset[CHIRPS_VARIABLE]
+        .sel(
+            latitude=slice(max(lats), min(lats)),
+            longitude=slice(min(lons), max(lons)),
+            time=slice(first_label[:7] + "-01",
+                       f"{last_year:04d}-{last_month:02d}-{last_day:02d}"),
+        )
+        .reindex(latitude=lats, longitude=lons, method="nearest", tolerance=0.001)
+    )
+    values = np.asarray(selection.values, dtype="float32") * CHIRPS_DAILY_TO_MM
+    mask = grid.get("intersects")
+    if mask is not None:
+        mask_array = np.asarray(mask, dtype=bool)
+        if mask_array.shape == values.shape[1:]:
+            values[:, ~mask_array] = np.nan
+    return np.asarray(selection.time.values, dtype="datetime64[D]"), values
+
+
+def _fill_months_from_dataset(dataset, grid: dict, months: list[str], out, labels: list[str],
+                              dropped: dict, kind: str) -> bool:
+    """Read ``months`` from one dataset into ``out``; returns whether any cell was finite."""
+    import numpy as np
+
+    if not months:
         return False
+    first_label, last_label = min(months), max(months)
+    try:
+        times, values = _select_chirps_daily(dataset, grid, first_label, last_label)
+    except ChirpsUnavailable:
+        raise
+    except Exception as exc:  # noqa: BLE001 - a store read failure falls back to ERA5
+        raise ChirpsUnavailable(
+            "chirps_source_unavailable",
+            f"Could not read CHIRPS v3 {kind} data: {type(exc).__name__}",
+        ) from exc
+    if values.ndim != 3 or values.shape[1] != len(grid["latitudes"]) or values.shape[2] != len(grid["longitudes"]):
+        raise ChirpsUnavailable(
+            "chirps_source_unavailable",
+            "The CHIRPS v3 store returned an unexpected grid shape.",
+        )
+    finite = bool(np.isfinite(values).any())
+    block, block_dropped = monthly_totals_from_daily(times, values, months)
+    for label, detail in block_dropped.items():
+        dropped[label] = {"reason": detail.get("reason", "missing_days"), "source": kind, **detail}
+    for offset, label in enumerate(months):
+        if label in labels:
+            out[labels.index(label)] = block[offset]
+    return finite
+
+
+def chirps_cell_monthly(grid: dict, start: str, end: str):
+    """Monthly CHIRPS v3 totals per cell, with final/preliminary provenance.
+
+    Final data answer completed months. Months after the latest complete final
+    month are read from the preliminary product only when that product also has a
+    complete month, and every such month is named in ``preliminary_months``.
+    """
+    import numpy as np
+
+    labels = _month_range(start, end)
+    nlat, nlon = len(grid["latitudes"]), len(grid["longitudes"])
+    matrix = np.full((len(labels), nlat, nlon), np.nan, dtype="float32")
+    if not labels:
+        return labels, matrix, {
+            "source": "chirps-v3.0",
+            "months": 0,
+            "unreadable_months": [],
+            "preliminary_months": [],
+            "incomplete_months": {},
+        }
+
+    final_ds = _open_chirps_dataset("final")
+    final_months = _complete_months_of(final_ds)
+    if not final_months:
+        raise ChirpsUnavailable("chirps_source_unavailable", "CHIRPS v3 final data has no complete month.")
+    latest_final = max(final_months)
+    final_set = set(final_months)
+
+    wanted_final = [label for label in labels if label in final_set]
+    wanted_after_final = [label for label in labels if label > latest_final]
+    prelim_set: set[str] = set()
+    prelim_ds = None
+    prelim_available = False
+    prelim_latest = None
+    if wanted_after_final:
+        try:
+            prelim_ds = _open_chirps_dataset("preliminary")
+            prelim_months = _complete_months_of(prelim_ds)
+            prelim_set = {label for label in wanted_after_final if label in set(prelim_months)}
+            prelim_available = True
+            prelim_latest = max(prelim_months) if prelim_months else None
+        except ChirpsUnavailable:
+            prelim_available = False
+
+    dropped: dict[str, dict] = {}
+    any_finite = False
+    if wanted_final:
+        any_finite = _fill_months_from_dataset(
+            final_ds, grid, wanted_final, matrix, labels, dropped, "final"
+        ) or any_finite
+    if prelim_set and prelim_ds is not None:
+        any_finite = _fill_months_from_dataset(
+            prelim_ds, grid, sorted(prelim_set), matrix, labels, dropped, "preliminary"
+        ) or any_finite
+
+    for label in labels:
+        if label not in final_set and label not in prelim_set:
+            if label > latest_final:
+                dropped.setdefault(label, {
+                    "reason": "preliminary_incomplete_or_unavailable",
+                    "source": "preliminary",
+                })
+            else:
+                dropped.setdefault(label, {"reason": "missing_from_final", "source": "final"})
+        elif label in labels:
+            row = labels.index(label)
+            if not np.isfinite(matrix[row]).any():
+                dropped.setdefault(label, {
+                    "reason": "missing_days" if label not in dropped else dropped[label].get("reason", "missing_days"),
+                    "source": "preliminary" if label in prelim_set else "final",
+                })
+    unreadable = sorted(dropped)
+    if not any_finite:
+        raise ChirpsUnavailable(
+            "no_intersecting_chirps_land_cells",
+            "The boundary intersects CHIRPS v3 cells, but none contains land data in the requested period.",
+        )
+    coverage = {
+        "source": "chirps-v3.0",
+        "months": len(labels),
+        "unreadable_months": unreadable,
+        "preliminary_months": sorted(prelim_set),
+        "final_through": latest_final,
+        "preliminary_through": prelim_latest,
+        "preliminary_available": prelim_available,
+        "incomplete_months": dropped,
+        "monthly_rule": "All calendar days present for a cell; area mean over finite cells; no partial months.",
+    }
+    return labels, matrix, coverage

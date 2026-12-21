@@ -44,7 +44,6 @@ services:
       # the bucket to the host itself, so a bucket-qualified endpoint yields
       # <bucket>.<bucket>.fra1.digitaloceanspaces.com and fails TLS validation.
       # rainfall.py normalises it, but a tool that builds its own client will not.
-      CHIRPS_STORE_URI: ${CHIRPS_STORE_URI:-}
       ANALYSIS_ACQUIRE_SECONDS: ${ANALYSIS_ACQUIRE_SECONDS:-2}
       NDVI_ACQUIRE_SECONDS: ${NDVI_ACQUIRE_SECONDS:-20}
       ANALYSIS_DRAIN_SECONDS: ${ANALYSIS_DRAIN_SECONDS:-20}
@@ -119,7 +118,6 @@ services:
       RAINFALL_S3_REGION: ${RAINFALL_S3_REGION:-nyc3}
       # The worker is where CHIRPS series are actually computed, so this is the
       # service the store matters most to. Regional endpoint only -- see above.
-      CHIRPS_STORE_URI: ${CHIRPS_STORE_URI:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       RAINFALL_ALERT_WEBHOOK: ${RAINFALL_ALERT_WEBHOOK:-}
@@ -139,8 +137,6 @@ services:
       # never fails a sweep), and the cadence is a few times a day. Set to 0 to
       # turn it off -- it is the default-on piece here because a store that stops
       # at its build date sends every recent window to the GeoTIFF fallback.
-      CHIRPS_STORE_AUTO_UPDATE: ${CHIRPS_STORE_AUTO_UPDATE:-1}
-      CHIRPS_STORE_REFRESH_SECONDS: ${CHIRPS_STORE_REFRESH_SECONDS:-21600}
     mem_limit: 768m
     cpus: 0.75
     pids_limit: 128

@@ -16,8 +16,8 @@ pyproj==3.7.2
 # Scientific Computing
 numpy==2.4.6
 
-# Rainfall (ERA5 via the public Earthmover Icechunk store on AWS Open Data, and
-# CHIRPS via our own store in DigitalOcean Spaces).
+# Rainfall (CHIRPS v3.0 via the public dynamical.org Icechunk catalog, and ERA5
+# via the public Earthmover Icechunk store on AWS Open Data).
 # Only the offline precompute and ingest paths need these; the request path reads
 # a cache.
 xarray==2026.4.0

@@ -124,17 +124,26 @@ class RegistryTests(unittest.TestCase):
         self.assertLess(registry.RAINFALL_CHIRPS.meaningful_min_km2,
                         registry.RAINFALL.meaningful_min_km2)
 
-    def test_the_archive_holes_are_stated_on_the_product(self):
+    def test_the_v3_limits_are_stated_on_the_product(self):
         # A caveat a reader never sees is not a caveat.
         caveats = " ".join(registry.RAINFALL_CHIRPS.caveats)
-        self.assertIn("2023-12", caveats)
-        self.assertIn("missing month is not a dry month", caveats.lower()
-                      .replace("a missing", "missing"))
+        self.assertIn("60°N", caveats)
+        self.assertIn("60°S", caveats)
+        self.assertIn("preliminary", caveats.lower())
+        self.assertIn("1991–2020", caveats)
+        self.assertIn("dynamical.org", caveats)
+        self.assertIn("CC-BY-4.0", caveats)
+        self.assertEqual(registry.RAINFALL_CHIRPS.doi, "10.15780/G2JQ0P")
+        self.assertEqual(registry.RAINFALL_CHIRPS.version, "3.0")
+        self.assertEqual(registry.RAINFALL_CHIRPS.reference_period["start"], "1991-01-01")
 
-    def test_the_measured_difference_from_era5_is_stated(self):
-        caveats = " ".join(registry.RAINFALL_CHIRPS.caveats)
-        self.assertIn("92%", caveats)
-        self.assertIn("24%", caveats)
+    def test_the_era5_fallback_role_and_provenance_are_stated(self):
+        caveats = " ".join(registry.RAINFALL.caveats)
+        self.assertIn("fallback", caveats.lower())
+        self.assertIn("CHIRPS", caveats)
+        self.assertTrue(registry.RAINFALL.license_url)
+        self.assertTrue(registry.RAINFALL.attribution)
+        self.assertEqual(registry.RAINFALL.reference_period["end"], "2020-12-31")
 
 
 class GapReportingTests(unittest.TestCase):
@@ -473,7 +482,7 @@ class PlanPricingTests(unittest.TestCase):
         self.assertLess(chirps["resolution_km"], 10.0,
                         "a CHIRPS preview priced at ERA5's resolution is the "
                         "wrong answer twice over")
-        self.assertGreater(chirps["estimated_seconds"], 120)
+        self.assertGreater(chirps["estimated_seconds"], 60)
 
     def test_the_basis_names_the_product_it_was_measured_on(self):
         basis = self._plan("chirps")["estimate_basis"]
@@ -521,7 +530,8 @@ class CacheSlotTests(unittest.TestCase):
         import inspect
 
         source = inspect.getsource(rainfall.build_and_cache)
-        self.assertIn('product = named or "rainfall"', source)
+        self.assertIn('named = "chirps" if (source is None', source)
+        self.assertIn('write_cache(key, payload, product)', source)
 
     def test_the_worker_passes_the_name_rather_than_resolving_it(self):
         import inspect
@@ -555,7 +565,7 @@ class ReportedGridTests(unittest.TestCase):
             chirps = rainfall.build_and_cache(
                 geom, start="2024-01-01", end="2024-03-01",
                 source=stub_reader, product="chirps")
-            era5 = rainfall.build_and_cache(geom, start="2024-01-01", end="2024-03-01")
+            era5 = rainfall.build_and_cache(geom, start="2024-01-01", end="2024-03-01", source=stub_reader, product="rainfall")
             self.assertLess(chirps["resolution_km"], 10.0)
             self.assertLess(chirps["resolution_km"], era5["resolution_km"])
             self.assertEqual(chirps["resolution_degrees"],
@@ -675,7 +685,7 @@ class ReaderResolutionTests(unittest.TestCase):
                     geom, start="2024-01-01", end="2024-03-01", product="chirps")
             finally:
                 rainfall.reader_for = real_reader_for
-            era5 = rainfall.build_and_cache(geom, start="2024-01-01", end="2024-03-01")
+            era5 = rainfall.build_and_cache(geom, start="2024-01-01", end="2024-03-01", source=stub_reader, product="rainfall")
             self.assertEqual(chirps["product"], "chirps")
             self.assertLess(chirps["resolution_km"], 10.0,
                             "a named product fell back to the default reader")
@@ -744,7 +754,7 @@ class CellCacheIdentityTests(unittest.TestCase):
             geom = {"type": "Polygon", "coordinates": [
                 [[37.70, 1.20], [37.80, 1.20], [37.80, 1.30],
                  [37.70, 1.30], [37.70, 1.20]]]}
-            era5 = rainfall.build_and_cache(geom, start="2024-01-01", end="2024-03-01")
+            era5 = rainfall.build_and_cache(geom, start="2024-01-01", end="2024-03-01", source=stub_reader, product="rainfall")
             chirps = rainfall.build_and_cache(
                 geom, start="2024-01-01", end="2024-03-01",
                 source=stub_reader, product="chirps")
@@ -778,7 +788,7 @@ class CellCacheIdentityTests(unittest.TestCase):
             self.assertEqual(chirps["source"], rainfall.CHIRPS_SOURCE)
             self.assertEqual(chirps["doi"], rainfall.CHIRPS_DOI)
             self.assertEqual(chirps["product"], "chirps")
-            era5 = rainfall.build_and_cache(geom, start="2024-01-01", end="2024-03-01")
+            era5 = rainfall.build_and_cache(geom, start="2024-01-01", end="2024-03-01", source=stub_reader, product="rainfall")
             self.assertEqual(era5["source"], rainfall.ERA5_SOURCE)
             self.assertEqual(era5["doi"], rainfall.ERA5_DOI)
         finally:
@@ -871,193 +881,312 @@ class WindowServingTests(unittest.TestCase):
         self.assertEqual(out["climatology"],
                          {"start": "1991-01-01", "end": "2020-12-31"})
 
-    def test_the_chirps_store_serves_the_months_it_holds_and_fills_the_tail(self):
-        # The store used to answer a window only whole: any month outside its
-        # range returned None and the entire series fell back to one GeoTIFF per
-        # month. A window that reaches the present therefore rebuilt most of the
-        # record from scratch. Now the store serves the months it holds and only
-        # the publication-lag tail is read from GeoTIFFs.
-        import numpy as np
-
-        from unittest import mock
-
-        grid = {"latitudes": [0.0], "longitudes": [0.0],
-                "lat_step": 0.25, "lon_step": 0.25}
-
-        store_calls = []
-        geotiff_calls = []
-
-        def from_store(g, start, end):
-            store_calls.append((start, end))
-            labels = rainfall._month_range(start, end)  # 2026-01 .. 2026-08
-            matrix = np.full((len(labels), 1, 1), 50.0)
-            return labels, matrix, rainfall._chirps_coverage(labels, [])
-
-        def from_geotiffs(g, start, end):
-            geotiff_calls.append((start, end))
-            labels = rainfall._month_range(start, end)  # 2026-09 .. 2026-10
-            matrix = np.full((len(labels), 1, 1), 60.0)
-            return labels, matrix, rainfall._chirps_coverage(labels, [])
-
-        with mock.patch.object(rainfall, "chirps_store_month_bounds",
-                               return_value=("1981-01", "2026-08")), \
-             mock.patch.object(rainfall, "_chirps_cell_monthly_from_store",
-                               from_store), \
-             mock.patch.object(rainfall, "_chirps_cell_monthly_from_geotiffs",
-                               from_geotiffs):
-            labels, matrix, coverage = rainfall.chirps_cell_monthly(
-                grid, "2026-01-01", "2026-10-01")
-
-        self.assertEqual(labels, rainfall._month_range("2026-01-01", "2026-10-01"))
-        self.assertEqual(list(np.ravel(matrix)),
-                         [50.0] * 8 + [60.0] * 2)
-        # The store is read for exactly the months it holds, not the whole window
-        # (which reaches past it), and the tail is the only GeoTIFF read.
-        self.assertEqual(store_calls, [("2026-01-01", "2026-08-01")])
-        self.assertEqual(geotiff_calls, [("2026-09-01", "2026-10-01")])
 
 
-class ChirpsStoreRefreshTests(unittest.TestCase):
-    """Background extension of the CHIRPS store is safe by construction.
 
-    Extending the shared DO store is the one worker action other consumers can
-    be affected by, so these pin the things that must never happen: a no-op or a
-    dry-run must not write, and a real extension must append along time (never
-    rebuild/replace) and then drop the stale cached handle.
-    """
 
-    STORE_LAST = "2026-08"
+class ChirpsV3MonthlyAggregationTests(unittest.TestCase):
+    """Daily CHIRPS v3 rates become monthly totals only when the month is whole."""
 
-    def _run(self, *, new_axis, dry_run):
-        from unittest import mock
+    def _times(self, start, end):
+        return np.arange(np.datetime64(start), np.datetime64(end) + np.timedelta64(1, "D"), dtype="datetime64[D]")
 
-        import numpy as np
+    def test_a_complete_month_is_the_sum_of_its_daily_millimetres(self):
+        times = self._times("2026-01-01", "2026-01-31")
+        values = np.full((len(times), 1, 1), 2.0, dtype="float32")  # mm/day
+        out, dropped = rainfall.monthly_totals_from_daily(times, values, ["2026-01-01"])
+        self.assertEqual(dropped, {})
+        self.assertAlmostEqual(float(out[0, 0, 0]), 62.0, places=4)
+
+    def test_a_missing_day_drops_the_month_rather_than_summing_part_of_it(self):
+        times = self._times("2026-01-01", "2026-01-30")  # one day short
+        values = np.full((len(times), 1, 1), 2.0, dtype="float32")
+        out, dropped = rainfall.monthly_totals_from_daily(times, values, ["2026-01-01"])
+        self.assertTrue(np.isnan(out[0, 0, 0]))
+        self.assertEqual(dropped["2026-01-01"]["reason"], "missing_days")
+        self.assertEqual(dropped["2026-01-01"]["missing_day_count"], 1)
+
+    def test_nan_cells_are_skipped_and_a_month_with_no_finite_cell_is_dropped(self):
+        times = self._times("2026-02-01", "2026-02-28")
+        values = np.full((len(times), 1, 2), 1.0, dtype="float32")
+        values[:, :, 1] = np.nan  # ocean cell
+        out, dropped = rainfall.monthly_totals_from_daily(times, values, ["2026-02-01"])
+        self.assertEqual(dropped, {})
+        self.assertAlmostEqual(float(out[0, 0, 0]), 28.0, places=4)
+        self.assertTrue(np.isnan(out[0, 0, 1]))
+        values[:] = np.nan
+        out, dropped = rainfall.monthly_totals_from_daily(times, values, ["2026-02-01"])
+        self.assertIn("2026-02-01", dropped)
+
+    def test_a_reader_value_in_kg_m2_s_is_scaled_to_mm(self):
+        # 0.0001 kg m-2 s-1 over 24 h is 8.64 mm/day; January is 31 * 8.64 mm.
+        times = self._times("2026-01-01", "2026-01-31")
+        values = np.full((len(times), 1, 1), 0.0001, dtype="float32") * rainfall.CHIRPS_DAILY_TO_MM
+        out, dropped = rainfall.monthly_totals_from_daily(times, values, ["2026-01-01"])
+        self.assertEqual(dropped, {})
+        self.assertAlmostEqual(float(out[0, 0, 0]), 267.84, places=1)
+
+
+class ChirpsV3DatasetTests(unittest.TestCase):
+    """Final and preliminary months are never silently mixed."""
+
+    def _dataset(self, start, end, value):
         import xarray as xr
-        import tools.build_chirps_zarr as builder
 
-        year, month = int(self.STORE_LAST[:4]), int(self.STORE_LAST[5:7])
-        # The store's own grid (1600 x 1500), so the appended cube's shape matches
-        # the coordinates it is built with, exactly as in the real store.
-        existing = xr.Dataset(coords={
-            "time": xr.date_range(f"{year:04d}-{month:02d}-01", periods=1, freq="MS"),
-            "latitude": np.zeros(builder.EXPECTED_HEIGHT),
-            "longitude": np.zeros(builder.EXPECTED_WIDTH),
-        })
-        commit = mock.Mock()
-        session = mock.Mock()
-        session.commit = commit
-        session.store = object()
-        appended = {}
+        times = np.arange(np.datetime64(start), np.datetime64(end) + np.timedelta64(1, "D"),
+                          dtype="datetime64[D]")
+        return xr.Dataset(
+            {"precipitation_surface": (("time", "latitude", "longitude"),
+                                       np.full((len(times), 1, 1), value, dtype="float32"))},
+            coords={"time": times, "latitude": [0.025], "longitude": [0.025]},
+        )
 
-        def fake_to_zarr(self_s, store, *, mode, append_dim, **kwargs):
-            appended["mode"] = mode
-            appended["append_dim"] = append_dim
+    GRID = {"latitudes": [0.025], "longitudes": [0.025], "intersects": [[True]],
+            "cell_count": 1, "cell_degrees": 0.05}
 
-        with mock.patch.object(rainfall, "chirps_store_target",
-                               return_value={"bucket": "b", "prefix": "p",
-                                             "region": "x", "endpoint": None}), \
-             mock.patch.object(rainfall, "_open_chirps_store",
-                               return_value=(None, session)), \
-             mock.patch.object(builder, "plan",
-                               return_value=(new_axis, [], [])), \
-             mock.patch.object(builder, "read_month",
-                               return_value=(np.zeros((builder.EXPECTED_HEIGHT,
-                                                       builder.EXPECTED_WIDTH),
-                                                      dtype="float32"), None)), \
-             mock.patch("xarray.open_zarr", return_value=existing), \
-             mock.patch.object(xr.Dataset, "to_zarr", fake_to_zarr), \
-             mock.patch.object(rainfall, "_invalidate_process_caches"):
-            result = rainfall.chirps_store_refresh(dry_run=dry_run)
-        return result, appended, commit
+    def test_months_after_the_latest_final_month_come_from_preliminary_and_are_flagged(self):
+        from unittest import mock
 
-    def test_nothing_new_is_a_noop_that_never_writes(self):
-        # axis past the store holds only months <= the store's last (none).
-        result, appended, commit = self._run(new_axis=[self.STORE_LAST], dry_run=False)
-        self.assertEqual(result["status"], "current")
-        self.assertNotIn("commit_snapshot", appended)
-        self.assertNotIn("append_dim", appended)
-        commit.assert_not_called()
+        final = self._dataset("2026-01-01", "2026-01-31", 0.0001)
+        prelim = self._dataset("2026-01-01", "2026-03-31", 0.0002)
 
-    def test_a_dry_run_reports_without_writing(self):
-        result, appended, commit = self._run(
-            new_axis=["2026-09", "2026-10"], dry_run=True)
-        self.assertEqual(result["status"], "would_extend")
-        self.assertEqual(result["would_add"], 2)
-        self.assertNotIn("append_dim", appended)
-        commit.assert_not_called()
+        def open_ds(kind):
+            return final if kind == "final" else prelim
 
-    def test_a_real_extension_appends_along_time(self):
-        result, appended, commit = self._run(
-            new_axis=["2026-09", "2026-10"], dry_run=False)
-        self.assertEqual(result["status"], "extended")
-        self.assertEqual(result["added"], 2)
-        self.assertEqual(appended["mode"], "a")
-        self.assertEqual(appended["append_dim"], "time")
-        commit.assert_called_once()
+        with mock.patch.object(rainfall, "_open_chirps_dataset", side_effect=open_ds):
+            labels, matrix, coverage = rainfall.chirps_cell_monthly(
+                self.GRID, "2026-01-01", "2026-03-01")
 
-class DropStaleChirpsTests(unittest.TestCase):
-    """Dropping the series computed before the provenance fix, keeping the rest.
+        self.assertEqual(labels, ["2026-01-01", "2026-02-01", "2026-03-01"])
+        self.assertEqual(coverage["preliminary_months"], ["2026-02-01", "2026-03-01"])
+        self.assertEqual(coverage["final_through"], "2026-01-01")
+        self.assertEqual(coverage["unreadable_months"], [])
+        self.assertAlmostEqual(float(matrix[0, 0, 0]), 267.84, places=1)   # final January
+        self.assertAlmostEqual(float(matrix[1, 0, 0]), 483.84, places=1)   # preliminary February
+        self.assertAlmostEqual(float(matrix[2, 0, 0]), 535.68, places=1)   # preliminary March
 
-    A CHIRPS payload stamped with ERA5's source is the stale kind: it is dropped
-    along with its job record, so the area reads as not-computed and recomputes
-    cleanly. A payload with the real CHIRPS source is kept untouched.
-    """
+    def test_an_incomplete_preliminary_month_is_not_used_as_a_monthly_total(self):
+        from unittest import mock
 
+        final = self._dataset("2026-01-01", "2026-01-31", 0.0001)
+        prelim = self._dataset("2026-02-01", "2026-02-10", 0.0002)  # only 10 of 28 days
+
+        def open_ds(kind):
+            return final if kind == "final" else prelim
+
+        with mock.patch.object(rainfall, "_open_chirps_dataset", side_effect=open_ds):
+            labels, matrix, coverage = rainfall.chirps_cell_monthly(
+                self.GRID, "2026-01-01", "2026-02-01")
+
+        self.assertEqual(labels, ["2026-01-01", "2026-02-01"])
+        self.assertEqual(coverage["preliminary_months"], [])
+        self.assertIn("2026-02-01", coverage["unreadable_months"])
+        self.assertTrue(np.isfinite(matrix[0, 0, 0]))
+        self.assertTrue(np.isnan(matrix[1, 0, 0]))
+
+    def test_a_missing_daily_span_in_final_is_reported_not_filled(self):
+        from unittest import mock
+
+        # February is absent from the final dataset entirely.
+        final = self._dataset("2026-01-01", "2026-01-31", 0.0001)
+
+        with mock.patch.object(rainfall, "_open_chirps_dataset", return_value=final):
+            labels, matrix, coverage = rainfall.chirps_cell_monthly(
+                self.GRID, "2026-01-01", "2026-02-01")
+
+        self.assertEqual(labels, ["2026-01-01", "2026-02-01"])
+        self.assertIn("2026-02-01", coverage["unreadable_months"])
+        self.assertIn("2026-02-01", coverage["incomplete_months"])
+        self.assertTrue(np.isnan(matrix[1, 0, 0]))
+
+
+class ChirpsV3NormalTests(unittest.TestCase):
+    """The 1991-2020 normal is computed from final data only and flags prelim rows."""
+
+    def test_preliminary_months_never_enter_the_normal_and_are_marked_in_rows(self):
+        import os
+        import tempfile
+
+        previous = os.environ.get("RAINFALL_CACHE_DIR")
+        tmp = tempfile.TemporaryDirectory()
+        os.environ["RAINFALL_CACHE_DIR"] = tmp.name
+        self.addCleanup(lambda: os.environ.__setitem__("RAINFALL_CACHE_DIR", previous)
+                        if previous else os.environ.pop("RAINFALL_CACHE_DIR", None))
+        self.addCleanup(tmp.cleanup)
+
+        def reader(grid, start, end):
+            months = rainfall._month_range(start, end)
+            block = np.full((len(months), len(grid["latitudes"]), len(grid["longitudes"])), 100.0)
+            if "2010-01-01" in months:
+                block[months.index("2010-01-01")] = 500.0  # would move the normal if included
+            prelim = [m for m in ("2010-01-01", "2024-02-01") if m in months]
+            return months, block, {
+                "source": "stub", "months": len(months), "unreadable_months": [],
+                "preliminary_months": prelim,
+            }
+
+        geom = {"type": "Polygon", "coordinates": [
+            [[37.70, 1.20], [37.80, 1.20], [37.80, 1.30],
+             [37.70, 1.30], [37.70, 1.20]]]}
+        payload = rainfall.build_and_cache(
+            geom, start="2024-01-01", end="2024-03-01", source=reader, product="chirps")
+
+        self.assertEqual(payload["preliminary_months"], ["2024-02-01"])
+        self.assertAlmostEqual(payload["climatology"]["monthly_mean_mm"]["01"], 100.0, places=2)
+        self.assertEqual(payload["climatology"]["start"], "1991-01-01")
+        self.assertEqual(payload["climatology"]["end"], "2020-12-31")
+        self.assertIn("CHIRPS v3.0", payload["climatology"]["source"])
+        by_month = {row["month"]: row for row in payload["series"]}
+        self.assertEqual(by_month["2024-02-01"]["data_status"], "preliminary")
+        self.assertEqual(by_month["2024-01-01"]["data_status"], "final")
+
+
+class ChirpsV3FallbackTests(unittest.TestCase):
+    """Outside-domain or unavailable CHIRPS falls back to ERA5, never empty."""
+
+    def _fake_era5_read(self, grid, start, end, source, product=None):
+        self.assertEqual(product, "rainfall")
+        labels = rainfall._month_range(start, end)
+        shape = (len(labels), len(grid["latitudes"]), len(grid["longitudes"]))
+        return labels, np.full(shape, 100.0), {
+            "source": "era5", "months": len(labels), "unreadable_months": [],
+            "months_dropped": [],
+        }
+
+    def _run(self, geom, patch_target, exc):
+        from unittest import mock
+
+        grid = {"longitudes": [10.0], "latitudes": [70.0]}
+        with mock.patch.object(rainfall, "_grid", return_value=grid), \
+             mock.patch.object(rainfall, "_dataset_handle", return_value=object()), \
+             mock.patch.object(rainfall, "read_cell_monthly", side_effect=self._fake_era5_read):
+            if patch_target == "grid":
+                with mock.patch.object(rainfall, "chirps_grid", side_effect=exc):
+                    return rainfall.compute_series(geom, start="2024-01-01", end="2024-03-01",
+                                                   product="chirps")
+            with mock.patch.object(rainfall, "read_cell_monthly",
+                                   side_effect=[exc, self._fake_era5_read(None, None, None, None)[0]]):
+                pass
+        return rainfall.compute_series(geom, start="2024-01-01", end="2024-03-01", product="chirps")
+
+    def test_a_boundary_outside_60n_60s_falls_back_to_era5_with_reason(self):
+        geom = {"type": "Polygon", "coordinates": [
+            [[10.0, 70.0], [10.1, 70.0], [10.1, 70.1], [10.0, 70.1], [10.0, 70.0]]]}
+        payload = self._run(geom, "grid", rainfall.ChirpsUnavailable("outside_domain"))
+        self.assertEqual(payload["product"], "rainfall")
+        self.assertEqual(payload["requested_product"], "chirps")
+        self.assertEqual(payload["fallback"]["reason"], "outside_domain")
+        self.assertIn("ERA5", payload["fallback"]["message"])
+        self.assertEqual(payload["source"], rainfall.ERA5_SOURCE)
+        self.assertEqual(payload["doi"], rainfall.ERA5_DOI)
+        self.assertTrue(payload["series"])
+        self.assertEqual(payload["window"], {"start": "2024-01-01", "end": "2024-03-01"})
+        self.assertEqual(payload["climatology"]["start"], "1991-01-01")
+        self.assertEqual(payload["climatology"]["end"], "2020-12-31")
+
+    def test_no_intersecting_chirps_cells_falls_back_to_era5(self):
+        geom = {"type": "Polygon", "coordinates": [
+            [[10.0, 0.0], [10.1, 0.0], [10.1, 0.1], [10.0, 0.1], [10.0, 0.0]]]}
+        payload = self._run(geom, "grid", rainfall.ChirpsUnavailable("no_intersecting_chirps_cells"))
+        self.assertEqual(payload["product"], "rainfall")
+        self.assertEqual(payload["fallback"]["reason"], "no_intersecting_chirps_cells")
+        self.assertEqual(payload["requested_product"], "chirps")
+
+    def test_chirps_unavailable_during_read_falls_back_to_era5(self):
+        from unittest import mock
+
+        geom = {"type": "Polygon", "coordinates": [
+            [[10.0, 0.0], [10.1, 0.0], [10.1, 0.1], [10.0, 0.1], [10.0, 0.0]]]}
+        grid = {"longitudes": [10.0], "latitudes": [70.0]}
+        with mock.patch.object(rainfall, "_grid", return_value=grid), \
+             mock.patch.object(rainfall, "_dataset_handle", return_value=object()), \
+             mock.patch.object(rainfall, "read_cell_monthly",
+                               side_effect=[rainfall.ChirpsUnavailable("chirps_source_unavailable"),
+                                            self._fake_era5_read(grid, "1991-01-01", "2024-03-01", None, "rainfall")]):
+            payload = rainfall.compute_series(geom, start="2024-01-01", end="2024-03-01",
+                                               product="chirps")
+        self.assertEqual(payload["product"], "rainfall")
+        self.assertEqual(payload["fallback"]["reason"], "chirps_source_unavailable")
+
+    def test_main_caveats_state_preliminary_months_and_fallback(self):
+        import main
+
+        payload = {
+            "product": "chirps",
+            "status": "ok",
+            "window": {"start": "2024-01-01", "end": "2024-03-01"},
+            "series": [{"month": "2024-01-01"}],
+            "preliminary_months": ["2024-02-01"],
+            "fallback": {"message": "Boundary extends outside CHIRPS v3's 60°N–60°S domain; ERA5 was used instead."},
+        }
+        lines = " ".join(main._caveats({"feature": {}}, {}, {}, {}, payload))
+        self.assertIn("preliminary", lines.lower())
+        self.assertIn("ERA5 was used instead", lines)
+
+
+class ChirpsV3CacheAndProvenanceTests(unittest.TestCase):
     def setUp(self):
         import os
         import tempfile
 
-        self._tmp = tempfile.TemporaryDirectory()
         self.previous = os.environ.get("RAINFALL_CACHE_DIR")
-        os.environ["RAINFALL_CACHE_DIR"] = self._tmp.name
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["RAINFALL_CACHE_DIR"] = self.tmp.name
+        self.addCleanup(lambda: os.environ.__setitem__("RAINFALL_CACHE_DIR", self.previous)
+                        if self.previous else os.environ.pop("RAINFALL_CACHE_DIR", None))
+        self.addCleanup(self.tmp.cleanup)
 
-    def tearDown(self):
-        import os
+    def test_old_chirps_v2_or_era5_cache_version_never_serves_as_v3(self):
+        self.assertNotIn(rainfall.RAINFALL_PROCESSING_VERSION, ("era5-monthly-2", "chirps-store-1"))
+        for old_version in ("era5-monthly-2", "chirps-store-1", "chirps-monthly-1"):
+            key = ("a" if old_version.startswith("era5") else "b") * 32
+            rainfall.cache_path(key, "chirps").write_text(json.dumps({
+                "product": "chirps", "processing_version": old_version,
+                "series": [{"month": "2024-01-01", "precip_mm": 1.0}],
+            }))
+            self.assertIsNone(rainfall.read_cache(key, "chirps"),
+                              "an old processing version must not be served as CHIRPS v3.0")
 
-        if self.previous is None:
-            os.environ.pop("RAINFALL_CACHE_DIR", None)
-        else:
-            os.environ["RAINFALL_CACHE_DIR"] = self.previous
-        self._tmp.cleanup()
+    def test_chirps_payload_carries_full_provenance_and_licence(self):
+        geom = {"type": "Polygon", "coordinates": [
+            [[37.70, 1.20], [37.80, 1.20], [37.80, 1.30],
+             [37.70, 1.30], [37.70, 1.20]]]}
+        payload = rainfall.build_and_cache(
+            geom, start="2024-01-01", end="2024-03-01", source=stub_reader, product="chirps")
+        self.assertEqual(payload["product"], "chirps")
+        self.assertEqual(payload["version"], "3.0")
+        self.assertEqual(payload["licence"], "CC-BY-4.0")
+        self.assertEqual(payload["license_url"], "https://creativecommons.org/licenses/by/4.0/")
+        self.assertEqual(payload["doi"], "10.15780/G2JQ0P")
+        self.assertIn("UCSB Climate Hazards Center CHIRPS version 3.0 data processed by dynamical.org",
+                      payload["attribution"])
+        self.assertEqual(payload["reference_period"]["start"], "1991-01-01")
+        self.assertEqual(payload["reference_period"]["end"], "2020-12-31")
+        self.assertAlmostEqual(payload["resolution_km"], 5.6, delta=0.1)
 
-    def _write_chirps(self, key, source):
-        import jobs
+    def test_era5_payload_carries_full_provenance_and_licence(self):
+        geom = {"type": "Polygon", "coordinates": [
+            [[37.70, 1.20], [37.80, 1.20], [37.80, 1.30],
+             [37.70, 1.30], [37.70, 1.20]]]}
+        payload = rainfall.build_and_cache(
+            geom, start="2024-01-01", end="2024-03-01", source=stub_reader, product="rainfall")
+        self.assertEqual(payload["product"], "rainfall")
+        self.assertEqual(payload["licence"], "CC-BY-4.0")
+        self.assertTrue(payload["license_url"])
+        self.assertIn("ERA5", payload["attribution"])
+        self.assertEqual(payload["doi"], rainfall.ERA5_DOI)
+        self.assertEqual(payload["reference_period"]["start"], "1991-01-01")
+        self.assertGreater(payload["resolution_km"], 20.0)
 
-        rainfall.write_cache(key, {
-            "product": "chirps",
-            "source": source,
-            "processing_version": rainfall.RAINFALL_PROCESSING_VERSION,
-            "series": [{"month": "2024-01-01", "precip_mm": 1.0}],
-        }, product="chirps")
-        jobs.write_job({"cache_key": key, "indicator": "rainfall",
-                        "product": "chirps", "state": jobs.READY})
-
-    def _run(self, argv):
-        from tools import drop_stale_chirps
-
-        return drop_stale_chirps.main(argv)
-
-    def test_a_dry_run_reports_without_deleting(self):
-        import jobs
-
-        stale = "a" * 32
-        self._write_chirps(stale, rainfall.ERA5_SOURCE)
-        self.assertEqual(self._run([]), 0)
-        self.assertIsNotNone(rainfall.read_cache(stale, "chirps"))
-        self.assertIsNotNone(jobs.read_job(stale, "rainfall"))
-
-    def test_apply_drops_the_stale_series_and_keeps_the_current_one(self):
-        import jobs
-
-        stale = "a" * 32
-        current = "b" * 32
-        self._write_chirps(stale, rainfall.ERA5_SOURCE)
-        self._write_chirps(current, rainfall.CHIRPS_SOURCE)
-        self.assertEqual(self._run(["--apply"]), 0)
-        # The stale series is gone and its job record dropped, so the area reads
-        # as not-computed and a resubmit will recompute it cleanly.
-        self.assertIsNone(rainfall.read_cache(stale, "chirps"))
-        self.assertIsNone(jobs.read_job(stale, "rainfall"))
-        # The current series is untouched.
-        self.assertIsNotNone(rainfall.read_cache(current, "chirps"))
-        self.assertIsNotNone(jobs.read_job(current, "rainfall"))
+    def test_chirps_grid_works_in_the_western_hemisphere_and_enforces_domain(self):
+        brazil = {"type": "Polygon", "coordinates": [
+            [[-52.0, -3.5], [-51.9, -3.5], [-51.9, -3.4], [-52.0, -3.4], [-52.0, -3.5]]]}
+        grid = rainfall.chirps_grid(brazil)
+        self.assertTrue(grid["cell_count"] > 0)
+        self.assertTrue(all(lon < 0 for lon in grid["longitudes"]))
+        self.assertTrue(all(lat < 0 for lat in grid["latitudes"]))
+        north = {"type": "Polygon", "coordinates": [
+            [[10.0, 70.0], [10.1, 70.0], [10.1, 70.1], [10.0, 70.1], [10.0, 70.0]]]}
+        with self.assertRaises(rainfall.ChirpsUnavailable) as caught:
+            rainfall.chirps_grid(north)
+        self.assertEqual(caught.exception.reason, "outside_domain")

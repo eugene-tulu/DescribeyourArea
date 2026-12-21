@@ -56,12 +56,19 @@ class ModuleEvidence(BaseModel):
     """How a figure came to exist, attached to the figure itself."""
 
     status: EvidenceStatus
+    product: Optional[str] = None
     source: Optional[str] = None
     method: Optional[str] = None
     note: Optional[str] = None
+    version: Optional[str] = None
     doi: Optional[str] = None
     license: Optional[str] = None
+    licence: Optional[str] = None
+    license_url: Optional[str] = None
+    attribution: Optional[str] = None
+    reference_period: Optional[Dict[str, Any]] = None
     retrieved: Optional[str] = None
+    caveats: Optional[List[str]] = None
 
 
 class DemResult(BaseModel):
@@ -155,10 +162,12 @@ class RainfallMonth(BaseModel):
     anomaly_mm: Optional[float] = None
     anomaly_pct: Optional[float] = None
     suspect: Optional[str] = None
+    data_status: Optional[str] = None
 
 
 class RainfallClimatology(BaseModel):
     standard: Optional[str] = None
+    source: Optional[str] = None
     start: Optional[str] = None
     end: Optional[str] = None
     annual_mean_mm: Optional[float] = None
@@ -179,7 +188,26 @@ class RainfallResult(BaseModel):
     summary: Optional[Dict[str, Any]] = None
     suspect_months: List[str] = Field(default_factory=list)
     product: Optional[str] = None
+    requested_product: Optional[str] = None
     source: Optional[str] = None
+    version: Optional[str] = None
+    doi: Optional[str] = None
+    citation: Optional[str] = None
+    attribution: Optional[str] = None
+    license: Optional[str] = None
+    licence: Optional[str] = None
+    license_url: Optional[str] = None
+    reference_period: Optional[Dict[str, Any]] = None
+    retrieved: Optional[str] = None
+    resolution_degrees: Optional[float] = None
+    bbox: Optional[List[float]] = None
+    unreadable_months: List[str] = Field(default_factory=list)
+    incomplete_months: Dict[str, Any] = Field(default_factory=dict)
+    preliminary_months: List[str] = Field(default_factory=list)
+    final_through: Optional[str] = None
+    preliminary_through: Optional[str] = None
+    fallback: Optional[Dict[str, Any]] = None
+    coverage: Optional[Dict[str, Any]] = None
     # Set when the request path queued the offline series because this read
     # could only return not_computed. Declared so the queueing is visible to
     # the caller instead of being stripped by this model.
@@ -188,6 +216,9 @@ class RainfallResult(BaseModel):
 
 
 class AnalysisMetadata(BaseModel):
+    # True polygon geodesic area: the one area figure used for display and
+    # evidence everywhere. bbox_area_km2 is the rectangle used only for read limits.
+    area_km2: Optional[float] = None
     bbox_area_km2: Optional[float] = None
     # The box itself, so a client can ask a boundary service what this outline
     # sits inside without measuring it a second time. Declared here because the

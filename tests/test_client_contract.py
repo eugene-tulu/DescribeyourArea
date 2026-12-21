@@ -238,11 +238,16 @@ class StudioContractTests(unittest.TestCase):
 
     def test_workspace_links_restore_area_and_window(self):
         workspace = (CLIENT_ROOT / "app" / "workspace" / "page.tsx").read_text(encoding="utf-8")
-        for param in ("params.set('window_start'", "params.set('window_end'", "name: project.name"):
+        for param in ("params.set('window_start'", "params.set('window_end'", "workspace_project: project.id", "params.set('product'"):
             self.assertIn(param, workspace)
-        self.assertIn("autoReadRef.current = true", self.page)
+        self.assertNotIn("area: JSON.stringify", workspace,
+                         "a saved site must be restored by id, not by embedding its outline in the URL")
+        self.assertIn("/v1/workspace/projects/${projectId}", self.page)
+        self.assertIn("restoredReadingRef.current = true", self.page)
+        self.assertIn("autoQueueRef.current = true", self.page)
         self.assertIn("customStart", self.page)
-        self.assertIn("auto-read", "auto-read" if "autoReadRef" in self.page else "")
+        self.assertIn("geometryAreaKm2", self.page)
+        self.assertIn("autoReadRef.current = true", self.page)
 
     def test_reviewer_page_is_read_only_and_carries_findings_and_limits(self):
         reviewer = (CLIENT_ROOT / "app" / "d" / "[id]" / "page.tsx").read_text(encoding="utf-8")
@@ -367,10 +372,16 @@ class ProductSurfaceTests(unittest.TestCase):
         pricing = (CLIENT_ROOT / "app" / "pricing" / "page.tsx").read_text(encoding="utf-8")
         for value in ("$2,500", "monthly: 500", "annual: 5000", "monthly: 1500", "annual: 15000", "two months free", "14-day trial"):
             self.assertIn(value, pricing)
-        self.assertIn("$${plan.monthly.toLocaleString()}", pricing)
-        self.assertIn("$${plan.annual.toLocaleString()}", pricing)
+        self.assertIn("plan.monthly.toLocaleString()", pricing)
+        self.assertIn("plan.annual.toLocaleString()", pricing)
         self.assertIn("Not live yet", pricing)
         self.assertIn("SSO/SAML", pricing)
+        self.assertIn("DRAFT", pricing)
+        self.assertIn("/contact?plan=", pricing)
+        self.assertIn("NotForBlock", pricing)
+        self.assertIn("UncomfortableQuestions", pricing)
+        self.assertIn("pageMetadata", pricing)
+        self.assertIn("faqJsonLd", pricing)
         for contradiction in ("Unlimited insights", "verifier-approved", "guaranteed"):
             self.assertNotIn(contradiction, pricing)
 
@@ -441,3 +452,230 @@ class TemporalScopeBackendTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnsellAndEducationTests(unittest.TestCase):
+    @requires_client
+    def test_checklist_is_ungated_with_optional_email_only(self):
+        card = (CLIENT_ROOT / "components" / "LeadMagnetCard.tsx").read_text(encoding="utf-8")
+        self.assertIn("No email required", card)
+        self.assertIn("Optional: send me new guides", card)
+        self.assertIn("Download the checklist (PDF)", card)
+        self.assertIn("/lead-magnet/reviewer-baseline-checklist.pdf", card)
+        # The download must be outside the optional-email state branch.
+        self.assertLess(card.index("Download the checklist (PDF)"), card.index("state === 'done'"))
+        self.assertTrue((CLIENT_ROOT / "public" / "lead-magnet" / "reviewer-baseline-checklist.pdf").exists())
+
+    @requires_client
+    def test_library_has_the_required_free_guides_and_no_email_gate(self):
+        library = (CLIENT_ROOT / "lib" / "library.ts").read_text(encoding="utf-8")
+        required = [
+            "reviewers-baseline-checklist",
+            "how-to-review-a-baseline-pack",
+            "what-your-lender-or-verifier-will-ask-next",
+            "what-a-baseline-can-and-cannot-prove",
+            "how-to-read-a-land-cover-change-table",
+            "why-rainfall-numbers-changed",
+            "field-data-that-strengthens-a-baseline",
+            "how-to-choose-a-geospatial-evidence-vendor",
+            "after-acceptance-keeping-evidence-answerable",
+        ]
+        for slug in required:
+            self.assertIn(f"slug: '{slug}'", library)
+        self.assertIn("What this means for your reviewer", (CLIENT_ROOT / "app" / "library" / "[slug]" / "page.tsx").read_text(encoding="utf-8"))
+        hub = (CLIENT_ROOT / "app" / "library" / "page.tsx").read_text(encoding="utf-8")
+        self.assertIn("Free and ungated", hub)
+        self.assertIn("Reviewer", hub)
+        self.assertIn("Metadata", (CLIENT_ROOT / "app" / "library" / "[slug]" / "page.tsx").read_text(encoding="utf-8"))
+        self.assertIn("Article", (CLIENT_ROOT / "app" / "library" / "[slug]" / "page.tsx").read_text(encoding="utf-8"))
+        self.assertIn("BreadcrumbList", (CLIENT_ROOT / "lib" / "seo.ts").read_text(encoding="utf-8"))
+
+    @requires_client
+    def test_landing_removes_sales_forward_lines_and_adds_teaching_blocks(self):
+        page = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
+        for removed in (
+            "The pack is the promise.",
+            "Start with one pack.",
+            "Three landscapes. <span className=\"mark\">Download the actual files.",
+        ):
+            self.assertNotIn(removed, page)
+        self.assertIn("UncomfortableQuestions", page)
+        self.assertIn("NotForBlock", page)
+        self.assertIn("Take a real reading", page)
+        self.assertIn("The pack is the first question", page)
+        self.assertIn("What your reviewer will ask", page)
+        self.assertIn("/library", page)
+        self.assertIn("1,003 mm", page)
+        self.assertIn("905 mm", page)
+        self.assertIn("2,208 mm", page)
+        self.assertIn("8,076 km", page)
+        not_for = (CLIENT_ROOT / "components" / "NotForBlock.tsx").read_text(encoding="utf-8")
+        self.assertIn("Who this is not for", not_for)
+        for line in ("certification", "carbon, biodiversity or soil quantification", "generic map or weather-catalog viewer"):
+            self.assertIn(line, not_for)
+        uncomfortable = (CLIENT_ROOT / "components" / "UncomfortableQuestions.tsx").read_text(encoding="utf-8")
+        for line in (
+            "A 20–28 km weather grid cannot tell you the rainfall on your 500-hectare reserve.",
+            "A baseline pack does not prove impact, additionality or carbon/biodiversity value.",
+            "We are not a VVB, a certification body or a legal opinion.",
+            "A confidence grade is not a probability of approval.",
+            "We can only read what your boundary, window and field data let us see.",
+        ):
+            self.assertIn(line, uncomfortable)
+
+    @requires_client
+    def test_pitch_and_docs_carry_the_same_worldview_and_qualification(self):
+        pitch = (CLIENT_ROOT / "app" / "pitch" / "page.tsx").read_text(encoding="utf-8")
+        self.assertIn("NotForBlock", pitch)
+        self.assertIn("UncomfortableQuestions", pitch)
+        self.assertIn("pageMetadata", pitch)
+        self.assertIn("faqJsonLd", pitch)
+        pitch_doc = (REPO_ROOT / "docs" / "PITCH_IN_ABSENCE.md").read_text(encoding="utf-8")
+        sales = (REPO_ROOT / "docs" / "SALES_PACK.md").read_text(encoding="utf-8")
+        for doc in (pitch_doc, sales):
+            self.assertIn("Who this is not for", doc)
+            self.assertIn("The uncomfortable questions", doc)
+
+    @requires_client
+    def test_draft_reading_is_distinct_from_the_paid_baseline_pack(self):
+        preview = (CLIENT_ROOT / "components" / "StudioPackPreview.tsx").read_text(encoding="utf-8")
+        self.assertIn("DRAFT READING — not a reviewed Baseline Pack", preview)
+        self.assertIn("status: 'draft'", preview)
+        self.assertIn("Draft exports", preview)
+        self.assertIn("human-checked", preview)
+        reading = (CLIENT_ROOT / "components" / "StudioReading.tsx").read_text(encoding="utf-8")
+        self.assertIn("clearly marked DRAFT reading", reading)
+        self.assertIn("Land-cover history", reading)
+        self.assertIn("CHIRPS v3.0", reading)
+        self.assertIn("How to read this reading", reading)
+        self.assertIn("What your reviewer may ask next", reading)
+        self.assertIn("confidenceRows.find((row) => row.label === 'Land-cover history')", reading)
+        report = (REPO_ROOT / "report.py").read_text(encoding="utf-8")
+        self.assertIn("DRAFT READING — not a reviewed Baseline Pack", report)
+        self.assertIn("Sources & licences", report)
+        manifest = (CLIENT_ROOT / "lib" / "manifest.ts").read_text(encoding="utf-8")
+        self.assertIn("status: input.status ?? 'draft'", manifest)
+        self.assertIn("area_definition", manifest)
+
+    @requires_client
+    def test_reviewer_and_workspace_trust_fixes(self):
+        reviewer = (CLIENT_ROOT / "app" / "d" / "[id]" / "page.tsx").read_text(encoding="utf-8")
+        self.assertIn("Not in this reading", reviewer)
+        self.assertIn("Polygon area", reviewer)
+        self.assertIn("geometryAreaKm2", reviewer)
+        self.assertIn("status: 'final'", reviewer)
+        workspace = (CLIENT_ROOT / "app" / "workspace" / "page.tsx").read_text(encoding="utf-8")
+        self.assertNotIn("window.confirm", workspace)
+        self.assertIn('role="dialog"', workspace)
+        self.assertIn("Math.round(area * 100) / 100", workspace)
+        self.assertIn("last_checked_at", workspace)
+        self.assertIn("/pricing", workspace)
+        self.assertIn("isRead(row) ? 'read' : 'draft'", workspace)
+        map_component = (CLIENT_ROOT / "components" / "MapComponent.tsx").read_text(encoding="utf-8")
+        self.assertIn("setMaxParallelImageRequests", map_component)
+        self.assertIn("status !== 429", map_component)
+        self.assertIn("window.setTimeout(() => addRasters(map, tileLayers), 260)", map_component)
+        manifest = (CLIENT_ROOT / "lib" / "manifest.ts").read_text(encoding="utf-8")
+        self.assertIn("area_km2", manifest)
+        self.assertIn("preliminary_months", manifest)
+        self.assertIn("attribution", manifest)
+
+
+class SeoAndDiscoverabilityTests(unittest.TestCase):
+    @requires_client
+    def test_metadata_base_canonical_and_og_on_public_pages(self):
+        layout = (CLIENT_ROOT / "app" / "layout.tsx").read_text(encoding="utf-8")
+        self.assertIn("metadataBase: new URL(SITE_URL)", layout)
+        self.assertIn("ORGANIZATION_JSON_LD", layout)
+        self.assertIn("WEBSITE_JSON_LD", layout)
+        self.assertIn("SOFTWARE_APPLICATION_JSON_LD", layout)
+        seo = (CLIENT_ROOT / "lib" / "seo.ts").read_text(encoding="utf-8")
+        for needle in ("https://geocontextualize.tech", "alternates: { canonical }", "openGraph", "twitter", "FAQPage", "BreadcrumbList", "WebApplication", "BusinessApplication"):
+            self.assertIn(needle, seo)
+        for rel in ("page.tsx", "sample/page.tsx", "pricing/page.tsx", "pitch/page.tsx", "about/page.tsx", "contact/page.tsx", "privacy/page.tsx", "terms/page.tsx", "faq/page.tsx", "glossary/page.tsx", "methodology/page.tsx", "sources/page.tsx", "library/page.tsx"):
+            text = (CLIENT_ROOT / "app" / rel).read_text(encoding="utf-8")
+            self.assertIn("pageMetadata", text, f"{rel} must define unique metadata")
+        guide = (CLIENT_ROOT / "app" / "library" / "[slug]" / "page.tsx").read_text(encoding="utf-8")
+        self.assertIn("generateMetadata", guide)
+        self.assertIn("generateStaticParams", guide)
+
+    @requires_client
+    def test_private_routes_are_noindexed_and_public_routes_are_not(self):
+        for rel in ("app/layout.tsx", "workspace/layout.tsx", "d/[id]/layout.tsx"):
+            text = (CLIENT_ROOT / "app" / rel).read_text(encoding="utf-8")
+            self.assertIn("index: false, follow: false", text, rel)
+        config = (CLIENT_ROOT / "next.config.ts").read_text(encoding="utf-8")
+        self.assertIn('value: "noindex, nofollow"', config)
+        for route in ('"/app"', '"/workspace"', '"/d/:path*"'):
+            self.assertIn(route, config)
+        robots = (CLIENT_ROOT / "app" / "robots.ts").read_text(encoding="utf-8")
+        for crawler in ("Googlebot", "Bingbot", "OAI-SearchBot", "GPTBot", "ClaudeBot", "PerplexityBot", "Applebot"):
+            self.assertIn(crawler, robots)
+        for disallowed in ("'/app'", "'/workspace'", "'/d/'", "'/api/'"):
+            self.assertIn(disallowed, robots)
+        self.assertIn("sitemap", robots)
+
+    @requires_client
+    def test_sitemap_lists_public_pages_and_excludes_utility_routes(self):
+        sitemap = (CLIENT_ROOT / "app" / "sitemap.ts").read_text(encoding="utf-8")
+        for route in ("'/'", "'/sample'", "'/pricing'", "'/pitch'", "'/library'", "'/about'", "'/contact'", "'/privacy'", "'/terms'"):
+            self.assertIn(route, sitemap)
+        self.assertIn("GUIDES.map", sitemap)
+        for excluded in ("'/app'", "'/workspace'", "'/d/'", "'/api/'"):
+            self.assertNotIn(excluded, sitemap)
+
+    @requires_client
+    def test_og_image_route_generates_1200x630_and_llms_files_exist(self):
+        og = (CLIENT_ROOT / "app" / "og" / "route.tsx").read_text(encoding="utf-8")
+        self.assertIn("ImageResponse", og)
+        self.assertIn("width: 1200, height: 630", og)
+        self.assertIn("GEOCONTEXTUALIZE".lower() if False else "GeoContextualize", og)
+        llms = (CLIENT_ROOT / "public" / "llms.txt").read_text(encoding="utf-8")
+        for needle in ("# GeoContextualize", "Who it is for", "What it is not", "Baseline Pack", "$2,500", "CHIRPS v3.0", "10.15780/G2JQ0P", "https://geocontextualize.tech/library", "Preferred citation"):
+            self.assertIn(needle, llms)
+        self.assertTrue((CLIENT_ROOT / "public" / "llms-full.txt").exists())
+
+    @requires_client
+    def test_structured_data_prices_match_the_pricing_page(self):
+        seo = (CLIENT_ROOT / "lib" / "seo.ts").read_text(encoding="utf-8")
+        pricing = (CLIENT_ROOT / "app" / "pricing" / "page.tsx").read_text(encoding="utf-8")
+        for price in ("2500", "500", "5000", "1500", "15000"):
+            self.assertIn(f"price: '{price}'", seo)
+        for plan in ("Baseline Pack", "Evidence Room Starter", "Evidence Room Professional", "Evidence Room Enterprise"):
+            self.assertIn(plan, seo)
+        for price_text in ("$2,500", "monthly: 500", "annual: 5000", "monthly: 1500", "annual: 15000", "Custom"):
+            self.assertIn(price_text, pricing)
+        self.assertIn("PLAN_OFFERS_JSON_LD", pricing)
+        self.assertIn("faqJsonLd(FAQS)", pricing)
+
+    @requires_client
+    def test_entity_pages_and_server_rendered_content_exist(self):
+        about = (CLIENT_ROOT / "app" / "about" / "page.tsx").read_text(encoding="utf-8")
+        self.assertIn("What GeoContextualize is", about) if "What GeoContextualize is" in about else self.assertIn("GeoContextualize is a web product", about)
+        self.assertIn("DescribeyourArea", about)
+        self.assertIn("contact form", about)
+        glossary = (CLIENT_ROOT / "lib" / "library.ts").read_text(encoding="utf-8")
+        for term in ("Reviewer-ready baseline pack", "Evidence Room", "Evidence manifest", "Confidence grade", "Baseline window", "Land-cover change", "Reference period", "Final vs preliminary", "Field observation", "What it is not"):
+            self.assertIn(term, glossary)
+        faq_page = (CLIENT_ROOT / "app" / "faq" / "page.tsx").read_text(encoding="utf-8")
+        self.assertIn("faqJsonLd", faq_page)
+        sample = (CLIENT_ROOT / "app" / "sample" / "page.tsx").read_text(encoding="utf-8")
+        self.assertIn("The three readings at a glance", sample)
+        self.assertIn("Rainfall provenance in these readings", sample)
+        self.assertIn("CHIRPS v3.0", sample)
+        self.assertIn("SAMPLES.map", sample)
+        self.assertIn("Sources &amp; licences", sample)
+        sources = (CLIENT_ROOT / "app" / "sources" / "page.tsx").read_text(encoding="utf-8")
+        self.assertIn("UCSB Climate Hazards Center CHIRPS version 3.0 data processed by dynamical.org", sources)
+        self.assertIn("No endorsement", sources)
+        self.assertIn("CC-BY-4.0", sources)
+        methodology = (CLIENT_ROOT / "app" / "methodology" / "page.tsx").read_text(encoding="utf-8")
+        self.assertIn("true polygon geodesic area", methodology)
+        self.assertIn("1991–2020", methodology)
+        self.assertIn("60°N–60°S", methodology)
+        self.assertIn("DRAFT reading versus the paid Baseline Pack", methodology)
+        footer = (CLIENT_ROOT / "components" / "SiteFooter.tsx").read_text(encoding="utf-8")
+        self.assertIn("'/library'", footer)
+        self.assertIn("'/sources'", footer)
+        self.assertIn("'/glossary'", footer)
+

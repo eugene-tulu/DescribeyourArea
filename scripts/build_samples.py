@@ -25,8 +25,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 OUT = ROOT / "client" / "public" / "samples"
 import evidence  # noqa: E402
+import rainfall  # noqa: E402
 
-DATE = "2026-12-19"
+DATE = datetime.date.today().isoformat()
 META = [
     {
         "id": "greater-mara", "key": "mara", "tab": "Greater Mara · Kenya",
@@ -215,19 +216,26 @@ def build_series_csv(reading, meta):
     months = sorted({str(row.get("month") or "")[:7] for row in rseries} | {str(row.get("month") or "")[:7] for row in veg_series})
     rmap = {str(row.get("month") or "")[:7]: row for row in rseries}
     vmap = {str(row.get("month") or "")[:7]: row for row in veg_series}
-    cols = ["area_id", "month", "rainfall_mm", "rainfall_normal_mm", "rainfall_anomaly_mm", "rainfall_anomaly_pct",
-            "rainfall_product", "rainfall_source", "rainfall_resolution_km", "ndvi", "ndvi_normal", "ndvi_anomaly",
-            "ndvi_anomaly_pct", "ndvi_source", "ndvi_resolution_km", "rainfall_doi", "ndvi_doi", "window_start", "window_end", "generated_at"]
+    cols = ["area_id", "area_km2", "month", "rainfall_mm", "rainfall_normal_mm", "rainfall_anomaly_mm", "rainfall_anomaly_pct",
+            "rainfall_product", "rainfall_source", "rainfall_version", "rainfall_resolution_km", "rainfall_licence",
+            "rainfall_license_url", "rainfall_attribution", "rainfall_doi", "rainfall_reference_period",
+            "rainfall_data_status", "rainfall_preliminary", "ndvi", "ndvi_normal", "ndvi_anomaly",
+            "ndvi_anomaly_pct", "ndvi_source", "ndvi_resolution_km", "ndvi_doi", "window_start", "window_end", "generated_at"]
     path = OUT / f"{meta['id']}-series.csv"
     with path.open("w", newline="") as fh:
         w = csv.writer(fh); w.writerow(cols)
         for month in months:
             r = rmap.get(month) or {}; v = vmap.get(month) or {}
+            reference = rain.get("reference_period") or {}
+            ref_text = reference.get("standard") or f"{reference.get('start', '')}–{reference.get('end', '')}".strip("–")
             w.writerow([
-                meta["cache_key"], month, r.get("precip_mm", ""), r.get("normal_mm", ""), r.get("anomaly_mm", ""), r.get("anomaly_pct", ""),
-                rain.get("product"), rain.get("source"), rain.get("resolution_km"),
+                meta["cache_key"], summary.get("analysis", {}).get("area_km2", ""), month,
+                r.get("precip_mm", ""), r.get("normal_mm", ""), r.get("anomaly_mm", ""), r.get("anomaly_pct", ""),
+                rain.get("product"), rain.get("source"), rain.get("version"), rain.get("resolution_km"),
+                rain.get("licence") or rain.get("license"), rain.get("license_url"), rain.get("attribution"),
+                rain.get("doi"), ref_text, r.get("data_status", ""), month in (rain.get("preliminary_months") or []),
                 v.get("value", ""), v.get("normal", ""), v.get("anomaly", ""), v.get("anomaly_pct", ""),
-                ndvi_source(summary), 0.25, "", "", reading["site"]["window"]["start"], reading["site"]["window"]["end"], DATE,
+                ndvi_source(summary), 0.25, "", reading["site"]["window"]["start"], reading["site"]["window"]["end"], DATE,
             ])
     return len(months)
 
@@ -236,16 +244,87 @@ def ndvi_source(summary):
     return ((summary.get("ndvi") or {}).get("sensor") or {}).get("label") or "MODIS MOD13Q1"
 
 
+def refresh_rainfall(reading, meta):
+    """Recompute the rainfall series with CHIRPS v3.0 and refresh provenance."""
+    summary = reading["summary"]
+    geom = reading["site"]["boundary"]
+    window = reading["site"].get("window") or {}
+    start = window.get("start") or "2025-01-01"
+    end = window.get("end") or "2025-12-31"
+    payload = rainfall.build_and_cache(
+        geom, start=start, end=end, product="chirps", upload=False,
+        label=meta["location"],
+    )
+    import main
+
+    payload = main._with_rainfall_evidence(payload, "chirps")
+    payload["window"] = {"start": start, "end": end}
+    summary["rainfall"] = payload
+    caveats = [c for c in (summary.get("caveats") or []) if not str(c).startswith("Rainfall")]
+    fresh = main._caveats({"feature": {}}, {}, {}, {}, payload)
+    for line in fresh:
+        if line not in caveats:
+            caveats.append(line)
+    summary["caveats"] = caveats
+    polygon_area = evidence.geodesic_area_km2(geom)
+    if polygon_area is not None:
+        summary.setdefault("analysis", {})["area_km2"] = round(polygon_area, 2)
+        reading["site"]["area_km2"] = round(polygon_area, 2)
+    reading["generated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    reading["summary"] = evidence.normalise_summary(summary, geom)
+    return reading
+
+
+def build_pack_outputs(reading, meta):
+    import report
+
+    summary = reading["summary"]
+    geom = reading["site"]["boundary"]
+    window = reading["site"].get("window") or {}
+    rain = summary.get("rainfall") or {}
+    app_version = ((summary.get("analysis") or {}).get("app_version") or "unknown")
+    manifest = evidence._evidence_manifest(
+        geom, summary,
+        datasets=sorted(k for k in ("dem", "landcover", "landcover_history", "ndvi", "rainfall", "vegetation_series") if summary.get(k)),
+        window={"start": (window.get("start") or "")[:10], "end": (window.get("end") or "")[:10]},
+        app_version=app_version,
+        extra={"status": "final", "name": meta["displayTitle"]},
+    )
+    (OUT / f"{meta['id']}-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    pdf = report.build_pack_pdf(
+        summary, geometry=geom, records=[], label=meta["displayTitle"],
+        file_name=None, window_start=window.get("start"), window_end=window.get("end"),
+        cache_key=meta["cache_key"], product=(rain.get("product") or "chirps"),
+        app_version=app_version, draft=False,
+    )
+    (OUT / f"{meta['id']}-pack.pdf").write_bytes(pdf)
+    return manifest
+
+
 def main():
+    refresh = "--refresh-rainfall" in sys.argv
     slides = []
     for meta in META:
         reading_path = OUT / f"{meta['id']}-reading.json"
         if not reading_path.exists():
             print("missing", reading_path); continue
         reading = json.loads(reading_path.read_text())
+        if refresh:
+            print("refreshing CHIRPS v3.0 for", meta["id"], flush=True)
+            reading = refresh_rainfall(reading, meta)
+            reading_path.write_text(json.dumps(reading, indent=2) + "\n")
+        else:
+            boundary = reading["site"].get("boundary")
+            polygon_area = evidence.geodesic_area_km2(boundary)
+            if polygon_area is not None:
+                reading["site"]["area_km2"] = round(polygon_area, 2)
+                reading["summary"].setdefault("analysis", {})["area_km2"] = round(polygon_area, 2)
+            reading["summary"] = evidence.normalise_summary(reading["summary"], boundary)
+            reading_path.write_text(json.dumps(reading, indent=2) + "\n")
+        build_pack_outputs(reading, meta)
         summary = reading["summary"]
         conf = summary.get("confidence") or {}
-        area = summary.get("analysis", {}).get("bbox_area_km2")
+        area = summary.get("analysis", {}).get("area_km2")
         dem = summary.get("dem") or {}; lc = summary.get("landcover") or {}; hist = summary.get("landcover_history") or {}
         ch = hist.get("change") or {}; ndvi = summary.get("ndvi") or {}
         rain, rseries, rtotal, rnormal, ranom = rain_info(summary)
@@ -254,18 +333,22 @@ def main():
         other = ", ".join(f"{n(v, 1)}% {k.lower()}" for k, v in entries[1:3])
         res_note = "resolved at 250 m" if (lc.get("resolution_m") or 0) > 30 else "Esri 10 m"
         figures = [
-            {"label": "Area", "value": f"{n(area, 0)} km²", "note": "Boundary · equal-area bbox"},
+            {"label": "Area", "value": f"{n(area, 0)} km²", "note": "Boundary · polygon geodesic area"},
             {"label": "Elevation", "value": f"{n(dem.get('mean'), 0)} m", "note": f"Mean · {n(dem.get('min'), 0)}–{n(dem.get('max'), 0)} m · Copernicus DEM"},
             {"label": "Land cover", "value": f"{n(top[1], 1)}% {top[0].lower()}", "note": f"{other or '—'} · {lc.get('year')} · {res_note}"},
             {"label": "Land-cover change", "value": f"{n(ch.get('changed_pct'), 1)}%", "note": f"Changed {ch.get('from_year')}–{ch.get('to_year')} · ≈{n(ch.get('changed_area_km2'), 0)} km²"},
             {"label": "Vegetation", "value": f"NDVI {n(ndvi.get('mean'), 2)}", "note": f"Mean of {ndvi.get('scene_count', '—')} scenes · {ndvi_source(summary)} · {ndvi.get('resolution_m', 250)} m"},
-            {"label": "Rainfall", "value": f"{n(rtotal, 0)} mm", "note": f"{len(rseries)} months · {ranom:+.1f}% vs normal · {(rain.get('source') or rain.get('product') or '—')}"},
+            {"label": "Rainfall", "value": f"{n(rtotal, 0)} mm", "note": f"{len(rseries)} months · {ranom:+.1f}% vs normal · {(rain.get('product') or '').upper()} v{rain.get('version') or '—'} · {rain.get('resolution_km') or '—'} km"},
         ]
         manifest = json.loads((OUT / f"{meta['id']}-manifest.json").read_text())
-        excerpt = {k: manifest[k] for k in ("schema", "application_version", "window", "datasets", "area", "boundary_sha256", "summary_sha256", "field_observations", "confidence") if k in manifest}
+        excerpt = {k: manifest[k] for k in ("schema", "status", "application_version", "window", "datasets", "area", "sources", "boundary_sha256", "summary_sha256", "field_observations", "confidence") if k in manifest}
         caveats = summary.get("caveats") or []
         whats = ["No field observations attached; ground agreement is untested."]
-        whats += [c for c in caveats if c.startswith(("Elevation:", "Rainfall", "Terrain:"))][:2]
+        whats += [c for c in caveats if c.startswith(("Elevation:", "Rainfall", "Terrain:"))][:3]
+        prelim = rain.get("preliminary_months") or []
+        if prelim:
+            whats.append(f"{len(prelim)} preliminary CHIRPS v3.0 month(s) are included and may be revised.")
+        whats.append("CHIRPS v3.0 data: UCSB Climate Hazards Center, processed by dynamical.org, CC-BY-4.0.")
         whats += ["Soil, species/biodiversity value, carbon stocks and additionality are out of scope."]
         top_line = findings(summary, meta)[0]["body"].split(". ")[0] + "."
         if len(top_line) > 180:

@@ -1,23 +1,28 @@
 {
   "schema": "geocontext.evidence-manifest.v1",
-  "generated_at": "2026-12-19T15:54:59+00:00",
+  "status": "final",
+  "generated_at": "2026-12-21T07:16:39+00:00",
   "application_version": "1.23.0",
   "datasets": [
     "dem",
     "landcover",
     "landcover_history",
     "ndvi",
-    "rainfall"
+    "rainfall",
+    "vegetation_series"
   ],
   "window": {
     "start": "2025-01-01",
     "end": "2025-12-31"
   },
   "boundary_sha256": "7c5ff1d1883a53ccd4d574e8c3d4880b14b00bc36f7acbd8112bf3c3e5bf8f78",
-  "summary_sha256": "8702edf2b4d95beb09ac8922d626f5f7dfa90351bf63752b93ee554b0b1c7f54",
+  "summary_sha256": "0a7a05d9bedb4f2e0c983f656dedba760a377cc853b2fc2a73796f7119a015e9",
   "area": {
-    "label": null,
+    "label": "O.R. Tambo baseline pack",
+    "area_km2": 12150.98,
+    "area_definition": "true polygon geodesic area (spherical R=6371.0088 km)",
     "bbox_area_km2": 23611.49,
+    "bbox_area_label": "bounding-box area",
     "bbox": [
       28.302029998000023,
       -32.05934999799996,
@@ -28,21 +33,39 @@
   },
   "sources": {
     "dem": {
+      "product": "dem",
       "status": "ok",
       "source": "Copernicus DEM GLO-30 (30 m, TanDEM-X)",
+      "version": null,
       "doi": "10.5270/ESA-copdem-glo",
       "license": null,
+      "licence": null,
+      "license_url": null,
+      "attribution": null,
+      "reference_period": null,
       "resolution_m": null,
       "resolution_km": null,
       "window": null,
       "warning": null,
-      "caveat": null
+      "caveat": null,
+      "evidence": {
+        "status": "observed",
+        "source": "Copernicus DEM GLO-30 (30 m, TanDEM-X)",
+        "note": "An observed product, not a field measurement of this polygon.",
+        "doi": "10.5270/ESA-copdem-glo"
+      }
     },
     "landcover": {
+      "product": "landcover",
       "status": "ok",
       "source": "io-lulc-annual-v02",
+      "version": null,
       "doi": "10.5061/DZYR-JMP",
       "license": null,
+      "licence": null,
+      "license_url": null,
+      "attribution": null,
+      "reference_period": null,
       "resolution_m": 250.0,
       "resolution_km": null,
       "window": {
@@ -50,13 +73,25 @@
         "start": "2023-01-01"
       },
       "warning": null,
-      "caveat": null
+      "caveat": null,
+      "evidence": {
+        "status": "observed",
+        "source": "Esri 10 m Land Cover (Impact Observatory, Sentinel-2)",
+        "note": "An annual classification, so it reflects the year, not a scene.",
+        "doi": "10.5061/DZYR-JMP"
+      }
     },
     "landcover_history": {
+      "product": "landcover_history",
       "status": "ok",
       "source": "Esri 10 m Land Cover (Impact Observatory, Sentinel-2)",
+      "version": null,
       "doi": "10.5061/DZYR-JMP",
       "license": null,
+      "licence": null,
+      "license_url": null,
+      "attribution": null,
+      "reference_period": null,
       "resolution_m": 250,
       "resolution_km": null,
       "window": {
@@ -64,13 +99,32 @@
         "start": "2017-01-01"
       },
       "warning": null,
-      "caveat": null
+      "caveat": null,
+      "evidence": {
+        "status": "observed",
+        "source": "Esri 10 m Land Cover (Impact Observatory, Sentinel-2)",
+        "method": null,
+        "note": "Per-year classifications, so the timeseries is a list of annual maps.",
+        "doi": "10.5061/DZYR-JMP",
+        "license": null,
+        "retrieved": null,
+        "caveats": [
+          "Per-year classifications, so the timeseries is a list of annual maps.",
+          "A 10-year request reads 10 years of 10 m tiles; cost is per-year, not per-request."
+        ]
+      }
     },
     "ndvi": {
+      "product": "ndvi",
       "status": "ok",
       "source": "Landsat C2 L2, Sentinel-2 L2A or MODIS MOD13Q1, chosen per area",
+      "version": null,
       "doi": null,
       "license": null,
+      "licence": null,
+      "license_url": null,
+      "attribution": null,
+      "reference_period": null,
       "resolution_m": 250,
       "resolution_km": null,
       "window": {
@@ -78,27 +132,78 @@
         "start": "2025-01-01"
       },
       "warning": null,
-      "caveat": null
+      "caveat": null,
+      "evidence": {
+        "status": "derived",
+        "source": "Landsat C2 L2, Sentinel-2 L2A or MODIS MOD13Q1, chosen per area",
+        "note": "An index derived from a surface-reflectance product, not a direct measurement of vegetation."
+      }
     },
     "rainfall": {
+      "product": "chirps",
       "status": "ok",
-      "source": "ERA5 (Earthmover Icechunk edition)",
-      "doi": "10.24381/cds.adbb2d47",
-      "license": "CC-BY 4.0",
+      "source": "CHIRPS v3.0 (UCSB Climate Hazards Center, 0.05\u00b0 daily, via dynamical.org)",
+      "version": "3.0",
+      "doi": "10.15780/G2JQ0P",
+      "license": "CC-BY-4.0",
+      "licence": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "UCSB Climate Hazards Center CHIRPS version 3.0 data processed by dynamical.org from the Climate Hazards Center data archive. Funk, C., Peterson, P., Harrison, L. et al. The Climate Hazards Center Infrared Precipitation with Stations, Version 3. Sci Data 13, 718 (2026), data https://doi.org/10.15780/G2JQ0P.",
+      "reference_period": {
+        "start": "1991-01-01",
+        "end": "2020-12-31",
+        "standard": "WMO 1991-2020 normal"
+      },
       "resolution_m": null,
-      "resolution_km": 27.8,
+      "resolution_km": 5.6,
       "window": {
         "start": "2025-01-01",
         "end": "2025-12-31"
       },
       "warning": null,
-      "caveat": null
+      "caveat": null,
+      "requested_product": "chirps",
+      "preliminary_months": [],
+      "final_through": "2026-11-01",
+      "unreadable_months": [],
+      "evidence": {
+        "status": "observed",
+        "source": "CHIRPS v3.0 (UCSB Climate Hazards Center, 0.05\u00b0 daily, via dynamical.org)",
+        "method": "monthly totals against the 1991-2020 normal",
+        "note": "A daily 0.05\u00b0 (~5.6 km) satellite-and-gauge blend aggregated to monthly totals; an observed product, not a gauge at this site.",
+        "product": "chirps",
+        "doi": "10.15780/G2JQ0P",
+        "license": "CC-BY-4.0",
+        "licence": "CC-BY-4.0",
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "version": "3.0",
+        "attribution": "UCSB Climate Hazards Center CHIRPS version 3.0 data processed by dynamical.org from the Climate Hazards Center data archive. Funk, C., Peterson, P., Harrison, L. et al. The Climate Hazards Center Infrared Precipitation with Stations, Version 3. Sci Data 13, 718 (2026), data https://doi.org/10.15780/G2JQ0P.",
+        "reference_period": {
+          "start": "1991-01-01",
+          "end": "2020-12-31",
+          "standard": "WMO 1991-2020 normal"
+        },
+        "retrieved": "2026-12-21",
+        "caveats": [
+          "A daily 0.05\u00b0 (~5.6 km) satellite-and-gauge blend aggregated to monthly totals; an observed product, not a gauge at this site.",
+          "Land only between 60\u00b0N and 60\u00b0S. A boundary outside that domain falls back to ERA5 and says so.",
+          "Final data begin in 1981 and are published monthly; preliminary months (2025\u2013present) are used only after the latest complete final month and are flagged. Provisional values may be revised.",
+          "The 1991\u20132020 normal is computed from CHIRPS v3.0 final data only. A missing day or month is reported, never filled or partial-summed.",
+          "Attribution: UCSB Climate Hazards Center CHIRPS version 3.0 data processed by dynamical.org, CC-BY-4.0, data doi:10.15780/G2JQ0P."
+        ]
+      }
     },
     "vegetation_series": {
+      "product": "vegetation_series",
       "status": "ok",
       "source": "MODIS MOD13Q1 (250 m, 16-day) via Planetary Computer",
+      "version": null,
       "doi": "10.5067/MODIS/MOD13Q1.061",
       "license": null,
+      "licence": null,
+      "license_url": null,
+      "attribution": null,
+      "reference_period": null,
       "resolution_m": null,
       "resolution_km": 0.232,
       "window": {
@@ -106,7 +211,21 @@
         "start": "2025-01-01"
       },
       "warning": null,
-      "caveat": "Co-variation with rainfall is not attribution. Vegetation responds to rainfall with a lag that varies by season, and in semi-arid rangeland water is not always the limiting factor."
+      "caveat": "Co-variation with rainfall is not attribution. Vegetation responds to rainfall with a lag that varies by season, and in semi-arid rangeland water is not always the limiting factor.",
+      "evidence": {
+        "caveats": [
+          "An index derived from a surface-reflectance product, not a direct measurement of vegetation.",
+          "Co-variation with rainfall is not attribution. Vegetation responds to rainfall with a lag that varies by season, and in semi-arid rangeland water is not always the limiting factor.",
+          "MOD13Q1 begins in 2000-02, so the normal is formed from the years that exist rather than labelled 1991-2020."
+        ],
+        "doi": "10.5067/MODIS/MOD13Q1.061",
+        "license": null,
+        "method": null,
+        "note": "An index derived from a surface-reflectance product, not a direct measurement of vegetation.",
+        "retrieved": null,
+        "source": "MODIS MOD13Q1 (250 m label, 231.7 m grid), 16-day",
+        "status": "derived"
+      }
     }
   },
   "confidence": {
@@ -140,6 +259,13 @@
         ]
       },
       {
+        "label": "Land-cover history",
+        "grade": "medium",
+        "reasons": [
+          "Annual 10 m classifications compared cell by cell; change is not a causal attribution."
+        ]
+      },
+      {
         "label": "Rainfall",
         "grade": "high",
         "reasons": [
@@ -150,9 +276,5 @@
     "verdict": "defensible_with_caveats",
     "label": "Defensible with caveats"
   },
-  "cache_key": "7c5ff1d1883a53ccd4d574e8c3d4880b",
-  "field_observations": {
-    "count": 0,
-    "file_name": null
-  }
+  "name": "O.R. Tambo baseline pack"
 }

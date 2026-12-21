@@ -262,7 +262,7 @@ class RealEra5Tests(unittest.TestCase):
             self.skipTest("ERA5 Icechunk store is unreachable")
 
     def test_a_built_series_is_physically_plausible(self):
-        payload = rainfall.compute_series(self.AOI, start="2015-01-01", end="2024-12-31")
+        payload = rainfall.compute_series(self.AOI, start="2015-01-01", end="2024-12-31", product="rainfall")
         normal = payload["climatology"]["annual_mean_mm"]
         # Semi-arid East African rangeland: hundreds of mm, not millimetres.
         self.assertGreater(normal, 200.0)
@@ -278,7 +278,7 @@ class RealEra5Tests(unittest.TestCase):
         This is the shape that proves the monthly aggregation is right: a unit or
         averaging error destroys it.
         """
-        payload = rainfall.compute_series(self.AOI, start="2015-01-01", end="2024-12-31")
+        payload = rainfall.compute_series(self.AOI, start="2015-01-01", end="2024-12-31", product="rainfall")
         normals = payload["climatology"]["monthly_mean_mm"]
         long_rains = sum(normals[m] for m in ("03", "04", "05"))
         short_rains = sum(normals[m] for m in ("10", "11", "12"))
@@ -287,7 +287,7 @@ class RealEra5Tests(unittest.TestCase):
         self.assertGreater(short_rains, dry_mid)
 
     def test_provenance_is_complete(self):
-        payload = rainfall.compute_series(self.AOI, start="2020-01-01", end="2024-12-31")
+        payload = rainfall.compute_series(self.AOI, start="2020-01-01", end="2024-12-31", product="rainfall")
         for key in ("source", "doi", "citation", "license", "retrieved",
                     "resolution_km", "grid_cells", "processing_version"):
             self.assertTrue(payload.get(key), f"missing provenance: {key}")
@@ -295,7 +295,7 @@ class RealEra5Tests(unittest.TestCase):
         self.assertIn("climatology", payload)
 
     def test_coverage_is_reported_honestly(self):
-        payload = rainfall.compute_series(self.AOI, start="2020-01-01", end="2024-12-31")
+        payload = rainfall.compute_series(self.AOI, start="2020-01-01", end="2024-12-31", product="rainfall")
         window = payload["coverage"]["window"]
         self.assertIn("months_dropped", window)
         self.assertLessEqual(window["valid_hours"], window["expected_hours"])
@@ -535,7 +535,7 @@ class UploadPathTests(unittest.TestCase):
 
     def test_upload_true_actually_uploads(self):
         self._patch_compute()
-        rainfall.build_and_cache(self.AOI, start="2020-01-01", upload=True)
+        rainfall.build_and_cache(self.AOI, start="2020-01-01", product="rainfall", upload=True)
         self.assertEqual(len(self.client.uploads), 1)
         bucket, key = self.client.uploads[0]
         self.assertEqual(bucket, "bucket")
@@ -543,10 +543,10 @@ class UploadPathTests(unittest.TestCase):
 
     def test_upload_false_writes_only_locally(self):
         self._patch_compute()
-        rainfall.build_and_cache(self.AOI, start="2020-01-01", upload=False)
+        rainfall.build_and_cache(self.AOI, start="2020-01-01", product="rainfall", upload=False)
         self.assertEqual(self.client.uploads, [])
         self.assertIsNotNone(
-            rainfall.read_cache(rainfall.geometry_hash(self.AOI))
+            rainfall.read_cache(rainfall.geometry_hash(self.AOI), "rainfall")
         )
 
     def test_the_flag_is_not_named_publish(self):

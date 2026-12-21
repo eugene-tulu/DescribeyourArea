@@ -156,7 +156,8 @@ def pending_count() -> int:
 
 def status_for(key: str, indicator: str = "rainfall",
                start: Optional[str] = None, end: Optional[str] = None,
-               year: Optional[int] = None) -> dict:
+               year: Optional[int] = None,
+               product: Optional[str] = None) -> dict:
     """What a caller should be told about one study area.
 
     The cache is authoritative: if a series exists, the area is ready whatever the
@@ -164,15 +165,16 @@ def status_for(key: str, indicator: str = "rainfall",
     record. But "exists" is not "covers the requested window": a 1-year series
     must not answer for a 5-year caller, so the window is part of the check.
     """
-    if indicator == "rainfall" and _product_ready(key, _job_product(key), start, end):
-        return {"state": READY, "cache_key": key, "source": "cache"}
+    requested = (product or _job_product(key) or "chirps").strip().lower()
+    if indicator == "rainfall" and _product_ready(key, requested, start, end):
+        return {"state": READY, "cache_key": key, "source": "cache", "product": requested}
     if indicator != "rainfall" and _artefact_ready(key, indicator, start, end, year):
         return {"state": READY, "cache_key": key, "indicator": indicator,
                 "source": "artefact"}
     job = read_job(key, indicator)
     if job is None:
         return {"state": "not_submitted", "cache_key": key, "indicator": indicator}
-    if job.get("state") == READY and indicator == "rainfall" and rainfall.read_cache(key) is None:
+    if job.get("state") == READY and indicator == "rainfall" and rainfall.read_cache(key, requested) is None:
         # The record says ready but the series is gone, for instance after a
         # deletion. Report what is true rather than what was recorded.
         return {"state": "not_submitted", "cache_key": key}
@@ -180,7 +182,7 @@ def status_for(key: str, indicator: str = "rainfall",
     # not be reported ready for them -- it is the old window's answer, not
     # this one's. Report not_submitted so a wider read is queued.
     if job.get("state") == READY:
-        if indicator == "rainfall" and not _product_ready(key, _job_product(key), start, end):
+        if indicator == "rainfall" and not _product_ready(key, requested, start, end):
             return {"state": "not_submitted", "cache_key": key,
                     "reason": "stored window does not cover the requested window"}
         if indicator != "rainfall" and not _artefact_ready(key, indicator, start, end, year):
@@ -248,12 +250,17 @@ def _product_ready(key: str, product: Optional[str],
     and the reader is then handed a reanalysis while its evidence label claims a
     satellite-gauge blend.
     """
-    payload = rainfall.read_cache(key, product or "rainfall")
+    requested = (product or "chirps").strip().lower()
+    payload = rainfall.read_cache(key, requested)
     if not payload:
         return False
     stored = payload.get("product")
-    if stored is not None and (product or "rainfall") != stored:
-        return False
+    if stored is not None and requested != stored:
+        # A CHIRPS request that fell back to ERA5 is stored in the chirps slot
+        # with product="rainfall" and requested_product="chirps". It answers the
+        # queued request; a plain ERA5 request must not read a CHIRPS series.
+        if not (stored == "rainfall" and payload.get("requested_product") == requested):
+            return False
     # A stored series that does not span the requested window must not answer
     # for it: a 1-year series served for a 5-year window silently returns the
     # 1-year one under the 5-year label. Report not ready so a wider read is
@@ -393,7 +400,7 @@ def submit(
     if indicator not in INDICATORS:
         raise ValueError(f"unknown indicator {indicator!r}; choose from {INDICATORS}")
     key = rainfall.geometry_hash(geojson_geom)
-    product = (product or "rainfall").strip().lower()
+    product = (product or "chirps").strip().lower()
     # The field is named submitted_by_prefix and the docs promise a prefix. It
     # used to hold the full client address, which is a household identifier
     # under GDPR and Kenya's DPA. Truncate at the boundary, not at the label.
@@ -405,7 +412,8 @@ def submit(
     # window is not "already done" for them -- it is the 1-year answer to a
     # 5-year question. Treat it as not ready so the current window is queued
     # and computed over the union with the stored one in the worker.
-    current = status_for(key, indicator=indicator, start=start, end=end, year=year)
+    current = status_for(key, indicator=indicator, start=start, end=end, year=year,
+                         product=product if indicator == "rainfall" else None)
     # A pending/running record must be returned so we do not queue a second
     # window. But a *ready* record whose coverage does not span this window
     # must fall through and queue the wider read.
@@ -454,7 +462,8 @@ def submit(
     # nothing had been submitted. Every non-rainfall indicator was affected, which
     # is the whole multi-module reading room, and it also stopped the backend's
     # autorun from firing for them because it gates on state == pending.
-    return status_for(key, indicator, start=start, end=end, year=year)
+    return status_for(key, indicator, start=start, end=end, year=year,
+                      product=product if indicator == "rainfall" else None)
 
 
 def claim_next(*, retry_failed: bool = False) -> Optional[dict]:
@@ -563,7 +572,7 @@ async def _compute_job(
     if indicator == "rainfall" and _product_ready(
         key, _job_product(key), job.get("start"), job.get("end")
     ):
-        complete(key, rainfall.read_cache(key, _job_product(key) or 'rainfall'), indicator)
+        complete(key, rainfall.read_cache(key, _job_product(key) or 'chirps'), indicator)
         counts.update(processed=1, skipped=1)
         return counts
     # A non-rainfall indicator is already done when its own artefact covers
@@ -585,7 +594,7 @@ async def _compute_job(
             # Which product was asked for. A job that chose CHIRPS and got
             # ERA5 would answer a different question from the one queued, and
             # nothing downstream would notice because both are "rainfall".
-            product = (job.get("product") or "rainfall").strip().lower()
+            product = (job.get("product") or "chirps").strip().lower()
             if product == "rainfall":
                 union_source = source or rainfall.UnionReader(rainfall.union_grid([geometry]))
             else:
@@ -667,7 +676,7 @@ async def _compute_job(
             # A series computed but not uploaded is still ready locally; saying
             # so keeps a store outage from failing work that succeeded.
             record["published"] = (
-                rainfall.publish(key) if published_upload(publish) else False
+                rainfall.publish(key, product) if published_upload(publish) else False
             )
             write_job(record)
         counts.update(processed=1, ready=1)

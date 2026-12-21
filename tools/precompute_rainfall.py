@@ -86,6 +86,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--force", action="store_true",
                         help="recompute even when a valid cached entry exists")
     parser.add_argument("--only", default=None, help="process only areas whose name matches")
+    parser.add_argument("--product", choices=("chirps", "rainfall"), default="chirps",
+                        help="rainfall product (default: CHIRPS v3.0)")
     parser.add_argument("--publish", action="store_true",
                         help="upload each freshly built series to RAINFALL_CACHE_S3_URI")
     args = parser.parse_args(argv)
@@ -109,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     usable = [(n, f.get("geometry")) for n, f, _props in areas
               if (f.get("geometry") or {}).get("type") in {"Polygon", "MultiPolygon"}]
     source = None
-    if usable and not args.dry_run:
+    if usable and not args.dry_run and args.product == "rainfall":
         # One read for the union of every area's cells instead of one per area.
         union = rainfall.union_grid([g for _n, g in usable])
         print(f"union grid: {len(union['longitudes'])} x {len(union['latitudes'])} cells")
@@ -126,7 +128,7 @@ def main(argv: list[str] | None = None) -> int:
         key = rainfall.geometry_hash(geom)
         if properties.get("geometry_repaired"):
             print(f"  {name:24s} note   {properties['geometry_repaired']}")
-        existing = rainfall.read_cache(key)
+        existing = rainfall.read_cache(key, args.product)
         if existing and not args.force:
             print(f"  {name:24s} cached   {len(existing.get('series', []))} months"
                   f"  cells={existing.get('grid_cells')}")
@@ -139,13 +141,14 @@ def main(argv: list[str] | None = None) -> int:
         start = time.perf_counter()
         try:
             payload = rainfall.build_and_cache(
-                geom, start=args.start, end=args.end, source=source, upload=args.publish, label=name)
+                geom, start=args.start, end=args.end, source=source,
+                product=args.product, upload=args.publish, label=name)
         except Exception as exc:  # noqa: BLE001 - one bad area must not stop the run
             print(f"  {name:24s} FAIL    {type(exc).__name__}: {str(exc)[:90]}")
             failed += 1
             continue
         elapsed = time.perf_counter() - start
-        dropped = len(payload["coverage"]["window"]["months_dropped"])
+        dropped = len(payload["coverage"]["window"].get("months_dropped", []))
         suspect = len(payload["summary"].get("suspect_months", []))
         uploaded = "  published" if args.publish else ""
         print(f"  {name:24s} built    {len(payload['series']):4d} months  "

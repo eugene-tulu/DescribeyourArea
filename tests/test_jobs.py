@@ -134,7 +134,7 @@ class JobQueueTests(unittest.TestCase):
             "series": rows,
             "window": {"start": "2010-01-01", "end": "2026-12-31"},
         })
-        state = jobs.submit(GEOM)
+        state = jobs.submit(GEOM, product="rainfall")
         self.assertEqual(state["state"], jobs.READY)
         self.assertEqual(jobs.pending_count(), 0)
 
@@ -151,13 +151,13 @@ class JobQueueTests(unittest.TestCase):
             "window": {"start": "2025-01-01", "end": "2025-12-31"},
         })
         # same window is ready (purpose: guard the no-recompute path)
-        same = jobs.submit(GEOM, start="2025-01-01", end="2025-12-31")
+        same = jobs.submit(GEOM, start="2025-01-01", end="2025-12-31", product="rainfall")
         self.assertEqual(same["state"], jobs.READY)
         # Status before any new submit must not report ready for the wider window
-        stale = jobs.status_for(key, start="2021-01-01", end="2025-12-31")
+        stale = jobs.status_for(key, start="2021-01-01", end="2025-12-31", product="rainfall")
         self.assertEqual(stale["state"], "not_submitted")
         # wider window queues
-        wider = jobs.submit(GEOM, start="2021-01-01", end="2025-12-31")
+        wider = jobs.submit(GEOM, start="2021-01-01", end="2025-12-31", product="rainfall")
         self.assertEqual(wider["state"], jobs.PENDING,
                          "a 1-year series must not answer for a 5-year window")
         self.assertEqual(jobs.pending_count(), 1)
@@ -365,7 +365,7 @@ class PublishResilienceTests(unittest.TestCase):
         self.assertEqual(outcome["ready"], 1, "a store outage must not fail a completed job")
         self.assertEqual(outcome["failed"], 0)
         key = rainfall.geometry_hash(geom)
-        self.assertIsNotNone(rainfall.read_cache(key), "the series is still usable locally")
+        self.assertIsNotNone(rainfall.read_cache(key, "chirps"), "the series is still usable locally")
         self.assertFalse(jobs.read_job(key)["published"], "and the job records that it was not uploaded")
 
     def test_modules_of_one_boundary_are_computed_overlapped(self):

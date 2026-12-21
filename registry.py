@@ -102,6 +102,10 @@ class Product:
     source: str = ""
     doi: Optional[str] = None
     license: str = "CC-BY-4.0"
+    license_url: Optional[str] = None
+    version: Optional[str] = None
+    attribution: Optional[str] = None
+    reference_period: Optional[dict] = None
     caveats: tuple[str, ...] = field(default_factory=tuple)
     fails_with: tuple[tuple[str, str], ...] = field(default_factory=tuple)
     """Conditions and the reason given, so a refusal is never a bare failure."""
@@ -135,9 +139,15 @@ class Product:
             "evidence": self.evidence,
             "cost": list(self.costs()),
             "seconds_per_month": self.seconds_per_month,
+            "product": self.key,
             "source": self.source,
+            "version": self.version,
             "doi": self.doi,
             "license": self.license,
+            "licence": self.license,
+            "license_url": self.license_url,
+            "attribution": self.attribution,
+            "reference_period": self.reference_period,
             "caveats": list(self.caveats),
         }
 
@@ -307,8 +317,18 @@ RAINFALL = Product(
     cost=COMPUTED,
     # 24 s for 195 months, one asset read for the whole series.
     seconds_per_month=0.12,
-    source="ERA5 monthly precipitation, 0.25 degrees",
+    source="ERA5 reanalysis, 0.25° (~27.8 km), Earthmover Icechunk edition",
+    version="ERA5 (Earthmover Icechunk edition, 0.25° hourly reanalysis)",
     doi="10.24381/cds.adbb2d47",
+    license="CC-BY-4.0",
+    license_url="https://creativecommons.org/licenses/by/4.0/",
+    attribution=(
+        "ERA5 hourly data on single levels from 1940 to present, Copernicus Climate "
+        "Change Service Climate Data Store. https://doi.org/10.24381/cds.adbb2d47. "
+        "Analysis-ready edition: Earthmover Icechunk ERA5, CC-BY 4.0, "
+        "https://registry.opendata.aws/earthmover-era5/"
+    ),
+    reference_period={"start": "1991-01-01", "end": "2020-12-31", "standard": "WMO 1991-2020 normal"},
     caveats=(
         "A reanalysis: modelled output that assimilates observations, not a "
         "gauge reading. Treat a value near a threshold as uncertain.",
@@ -317,6 +337,8 @@ RAINFALL = Product(
         "which then says the same thing about a 10 km2 paddock and a 600 km2 "
         "landscape. The cell count travels with every result for that reason.",
         "Assignment is nearest-cell, not an area-weighted integral.",
+        "ERA5 is the explicit alternative and the automatic fallback where CHIRPS "
+        "v3.0 is unavailable or the boundary lies outside its 60°N–60°S domain.",
     ),
     fails_with=(
         ("not_computed", "No series has been processed for this boundary yet. "
@@ -364,40 +386,50 @@ VEGETATION_SERIES = Product(
 # both, and the difference between them is the useful part.
 RAINFALL_CHIRPS = Product(
     key="chirps",
-    label="Rainfall (CHIRPS)",
+    label="Rainfall (CHIRPS v3.0)",
     measure="precipitation_total",
     units="mm",
     native_grid_degrees=0.05,
-    # 0.05 deg is about 31 km2 at this latitude, so unlike ERA5 the measure is
-    # about a small area rather than about a cell that happens to contain one.
+    # 0.05 deg is ~5.6 km, about 31 km2 at these latitudes, so unlike ERA5 the
+    # measure is about a small area rather than a cell that contains one.
     meaningful_min_km2=1.0,
     meaningful_max_km2=None,
-    latency_days="30-60",
+    latency_days="1-30",
     evidence=OBSERVED,
     cost=(COMPUTED,),
-    # 3.4 s a month with eight concurrent reads, each month a separate object.
-    # Refitted from a cold end-to-end job on the droplet: 681 s for 202 months. The
-    # first figure, 1.04, came from a warm cell cache left by my own earlier read
-    # and was 3x optimistic -- an estimate that understates the wait is the one
+    # Measured locally: a 10-year daily read for one CHIRPS grid cell took 17.8 s
+    # (~0.15 s/month); a 3-degree block and the preliminary read push the planning
+    # average to ~0.5 s/month. An estimate that understates the wait is the one
     # kind a reader cannot forgive.
-    seconds_per_month=3.4,
-    source="CHIRPS v2.0 (satellite and gauge, 0.05 degrees), via Digital Earth Africa",
-    doi="10.1038/sdata.2015.66",
+    seconds_per_month=0.5,
+    source="CHIRPS v3.0 (UCSB Climate Hazards Center, 0.05° daily, via dynamical.org)",
+    version="3.0",
+    doi="10.15780/G2JQ0P",
+    license="CC-BY-4.0",
+    license_url="https://creativecommons.org/licenses/by/4.0/",
+    attribution=(
+        "UCSB Climate Hazards Center CHIRPS version 3.0 data processed by dynamical.org "
+        "from the Climate Hazards Center data archive. Funk, C., Peterson, P., Harrison, L. et al. "
+        "The Climate Hazards Center Infrared Precipitation with Stations, Version 3. "
+        "Sci Data 13, 718 (2026), data https://doi.org/10.15780/G2JQ0P."
+    ),
+    reference_period={"start": "1991-01-01", "end": "2020-12-31", "standard": "WMO 1991-2020 normal"},
     caveats=(
-        "A satellite-and-gauge blend rather than a reanalysis, so it earns an "
-        "observed class where ERA5 is modelled.",
-        "0.05 degrees, against ERA5's 0.25. A small study area is described by "
-        "one CHIRPS cell rather than by a cell covering about 774 km2.",
-        "The published archive has holes -- 2023-12, 2024-07 and 2024-08 are "
-        "absent -- so months that could not be read are listed rather than "
-        "omitted. A missing month is not a dry month.",
-        "Measured against ERA5 over three Kenyan cells across 120 months, "
-        "CHIRPS reads 0%, 16% and 24% higher, the difference growing as the land "
-        "gets drier, while 92% of months agree on the sign of the anomaly. The "
-        "two are complementary, not interchangeable.",
+        "A daily 0.05° (~5.6 km) satellite-and-gauge blend aggregated to monthly "
+        "totals; an observed product, not a gauge at this site.",
+        "Land only between 60°N and 60°S. A boundary outside that domain falls "
+        "back to ERA5 and says so.",
+        "Final data begin in 1981 and are published monthly; preliminary months "
+        "(2025–present) are used only after the latest complete final month and "
+        "are flagged. Provisional values may be revised.",
+        "The 1991–2020 normal is computed from CHIRPS v3.0 final data only. A "
+        "missing day or month is reported, never filled or partial-summed.",
+        "Attribution: UCSB Climate Hazards Center CHIRPS version 3.0 data processed "
+        "by dynamical.org, CC-BY-4.0, data doi:10.15780/G2JQ0P.",
     ),
     fails_with=(
-        ("not_computed", "No CHIRPS series has been processed for this boundary yet."),
+        ("not_computed", "No CHIRPS v3.0 series has been processed for this boundary yet."),
+        ("outside_domain", "Boundary extends outside CHIRPS v3.0's 60°N–60°S domain; ERA5 is used instead."),
     ),
 )
 

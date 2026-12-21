@@ -1,13 +1,13 @@
 {
   "schema": "geocontext.baseline-reading.v1",
-  "generated_at": "2026-12-19T15:37:30.591201+00:00",
+  "generated_at": "2026-12-21T07:16:39.251045+00:00",
   "site": {
     "label": "O.R. Tambo, Eastern Cape, South Africa",
     "window": {
       "start": "2025-01-01",
       "end": "2025-12-31"
     },
-    "area_km2": 23611.49,
+    "area_km2": 12150.98,
     "boundary": {
       "type": "Polygon",
       "coordinates": [
@@ -6205,162 +6205,260 @@
       }
     },
     "rainfall": {
-      "status": "ok",
-      "cache_key": "7c5ff1d1883a53ccd4d574e8c3d4880b",
-      "grid_cells": 48,
-      "resolution_km": 27.8,
-      "window": {
-        "start": "2025-01-01",
-        "end": "2025-12-31"
-      },
-      "climatology": {
-        "standard": "WMO 1991-2020 normal",
+      "processing_version": "rainfall-monthly-3",
+      "indicator": "monthly_precipitation",
+      "label": "O.R. Tambo, Eastern Cape, South Africa",
+      "source": "CHIRPS v3.0 (UCSB Climate Hazards Center, 0.05\u00b0 daily, via dynamical.org)",
+      "version": "3.0",
+      "doi": "10.15780/G2JQ0P",
+      "citation": "UCSB Climate Hazards Center CHIRPS version 3.0 data processed by dynamical.org from the Climate Hazards Center data archive. Funk, C., Peterson, P., Harrison, L. et al. The Climate Hazards Center Infrared Precipitation with Stations, Version 3. Sci Data 13, 718 (2026), data https://doi.org/10.15780/G2JQ0P.",
+      "attribution": "UCSB Climate Hazards Center CHIRPS version 3.0 data processed by dynamical.org from the Climate Hazards Center data archive. Funk, C., Peterson, P., Harrison, L. et al. The Climate Hazards Center Infrared Precipitation with Stations, Version 3. Sci Data 13, 718 (2026), data https://doi.org/10.15780/G2JQ0P.",
+      "license": "CC-BY-4.0",
+      "licence": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "resolution_degrees": 0.05,
+      "resolution_km": 5.6,
+      "reference_period": {
         "start": "1991-01-01",
         "end": "2020-12-31",
-        "annual_mean_mm": 1065.4,
+        "standard": "WMO 1991-2020 normal"
+      },
+      "retrieved": "2026-12-21",
+      "bbox": [
+        28.302029998000023,
+        -32.05934999799996,
+        30.04764,
+        -30.77166959899995
+      ],
+      "product": "chirps",
+      "requested_product": "chirps",
+      "grid_cells": 546,
+      "unreadable_months": [],
+      "incomplete_months": {},
+      "preliminary_months": [],
+      "final_through": "2026-11-01",
+      "preliminary_through": null,
+      "climatology": {
+        "start": "1991-01-01",
+        "end": "2020-12-31",
+        "standard": "WMO 1991-2020 normal",
         "monthly_mean_mm": {
-          "01": 147.3,
-          "02": 125.9,
-          "03": 121.9,
-          "04": 85.1,
-          "05": 36.9,
-          "06": 32.6,
-          "07": 31.4,
-          "08": 42.5,
-          "09": 66.8,
-          "10": 102.9,
-          "11": 129.4,
-          "12": 142.6
+          "01": 139.3,
+          "02": 128.1,
+          "03": 122.6,
+          "04": 62.9,
+          "05": 30.5,
+          "06": 25.1,
+          "07": 29.5,
+          "08": 31.7,
+          "09": 57.1,
+          "10": 104.8,
+          "11": 130.2,
+          "12": 141.5
+        },
+        "annual_mean_mm": 1003.3,
+        "source": "CHIRPS v3.0 final"
+      },
+      "coverage": {
+        "window": {
+          "source": "chirps-v3.0",
+          "months": 12,
+          "unreadable_months": [],
+          "preliminary_months": [],
+          "final_through": "2026-11-01",
+          "preliminary_through": null,
+          "preliminary_available": false,
+          "incomplete_months": {},
+          "monthly_rule": "All calendar days present for a cell; area mean over finite cells; no partial months."
+        },
+        "climatology": {
+          "source": "chirps-v3.0",
+          "months": 360,
+          "unreadable_months": [],
+          "preliminary_months": [],
+          "final_through": "2026-11-01",
+          "preliminary_through": null,
+          "preliminary_available": false,
+          "incomplete_months": {},
+          "monthly_rule": "All calendar days present for a cell; area mean over finite cells; no partial months."
         }
       },
       "series": [
         {
-          "month": "2025-02",
-          "precip_mm": 204.0,
-          "normal_mm": 125.9,
-          "anomaly_mm": 78.1,
-          "anomaly_pct": 62.0
+          "month": "2025-01-01",
+          "precip_mm": 83.8,
+          "normal_mm": 139.3,
+          "anomaly_mm": -55.5,
+          "anomaly_pct": -39.8,
+          "data_status": "final"
         },
         {
-          "month": "2025-03",
-          "precip_mm": 177.8,
-          "normal_mm": 121.9,
-          "anomaly_mm": 55.9,
-          "anomaly_pct": 45.9
+          "month": "2025-02-01",
+          "precip_mm": 39.4,
+          "normal_mm": 128.1,
+          "anomaly_mm": -88.7,
+          "anomaly_pct": -69.2,
+          "data_status": "final"
         },
         {
-          "month": "2025-04",
-          "precip_mm": 180.2,
-          "normal_mm": 85.1,
-          "anomaly_mm": 95.0,
-          "anomaly_pct": 111.6
+          "month": "2025-03-01",
+          "precip_mm": 166.4,
+          "normal_mm": 122.6,
+          "anomaly_mm": 43.8,
+          "anomaly_pct": 35.7,
+          "data_status": "final"
         },
         {
-          "month": "2025-05",
-          "precip_mm": 20.5,
-          "normal_mm": 36.9,
-          "anomaly_mm": -16.3,
-          "anomaly_pct": -44.2
+          "month": "2025-04-01",
+          "precip_mm": 117.6,
+          "normal_mm": 62.9,
+          "anomaly_mm": 54.7,
+          "anomaly_pct": 86.9,
+          "data_status": "final"
         },
         {
-          "month": "2025-06",
-          "precip_mm": 112.2,
-          "normal_mm": 32.6,
-          "anomaly_mm": 79.6,
-          "anomaly_pct": 243.9
+          "month": "2025-05-01",
+          "precip_mm": 15.2,
+          "normal_mm": 30.5,
+          "anomaly_mm": -15.3,
+          "anomaly_pct": -50.2,
+          "data_status": "final"
         },
         {
-          "month": "2025-07",
-          "precip_mm": 44.7,
-          "normal_mm": 31.4,
-          "anomaly_mm": 13.2,
-          "anomaly_pct": 42.1
+          "month": "2025-06-01",
+          "precip_mm": 75.8,
+          "normal_mm": 25.1,
+          "anomaly_mm": 50.7,
+          "anomaly_pct": 202.1,
+          "data_status": "final"
         },
         {
-          "month": "2025-08",
-          "precip_mm": 23.8,
-          "normal_mm": 42.5,
-          "anomaly_mm": -18.6,
-          "anomaly_pct": -43.9
+          "month": "2025-07-01",
+          "precip_mm": 19.3,
+          "normal_mm": 29.5,
+          "anomaly_mm": -10.2,
+          "anomaly_pct": -34.6,
+          "data_status": "final"
         },
         {
-          "month": "2025-09",
-          "precip_mm": 58.9,
-          "normal_mm": 66.8,
-          "anomaly_mm": -7.8,
-          "anomaly_pct": -11.7
+          "month": "2025-08-01",
+          "precip_mm": 40.2,
+          "normal_mm": 31.7,
+          "anomaly_mm": 8.4,
+          "anomaly_pct": 26.5,
+          "data_status": "final"
         },
         {
-          "month": "2025-10",
-          "precip_mm": 68.6,
-          "normal_mm": 102.9,
-          "anomaly_mm": -34.2,
-          "anomaly_pct": -33.3
+          "month": "2025-09-01",
+          "precip_mm": 63.1,
+          "normal_mm": 57.1,
+          "anomaly_mm": 6.1,
+          "anomaly_pct": 10.6,
+          "data_status": "final"
         },
         {
-          "month": "2025-11",
-          "precip_mm": 120.7,
-          "normal_mm": 129.4,
-          "anomaly_mm": -8.8,
-          "anomaly_pct": -6.8
+          "month": "2025-10-01",
+          "precip_mm": 48.5,
+          "normal_mm": 104.8,
+          "anomaly_mm": -56.3,
+          "anomaly_pct": -53.7,
+          "data_status": "final"
         },
         {
-          "month": "2025-12",
-          "precip_mm": 137.1,
-          "normal_mm": 142.6,
-          "anomaly_mm": -5.5,
-          "anomaly_pct": -3.9
+          "month": "2025-11-01",
+          "precip_mm": 94.8,
+          "normal_mm": 130.2,
+          "anomaly_mm": -35.4,
+          "anomaly_pct": -27.2,
+          "data_status": "final"
+        },
+        {
+          "month": "2025-12-01",
+          "precip_mm": 140.6,
+          "normal_mm": 141.5,
+          "anomaly_mm": -0.9,
+          "anomaly_pct": -0.6,
+          "data_status": "final"
         }
       ],
       "summary": {
         "suspect_months": [],
         "recent_3m": [
           {
-            "anomaly_mm": -34.2,
-            "anomaly_pct": -33.3,
-            "month": "2025-10",
-            "normal_mm": 102.9,
-            "precip_mm": 68.6
+            "month": "2025-10-01",
+            "precip_mm": 48.5,
+            "normal_mm": 104.8,
+            "anomaly_mm": -56.3,
+            "anomaly_pct": -53.7,
+            "data_status": "final"
           },
           {
-            "anomaly_mm": -8.8,
-            "anomaly_pct": -6.8,
-            "month": "2025-11",
-            "normal_mm": 129.4,
-            "precip_mm": 120.7
+            "month": "2025-11-01",
+            "precip_mm": 94.8,
+            "normal_mm": 130.2,
+            "anomaly_mm": -35.4,
+            "anomaly_pct": -27.2,
+            "data_status": "final"
           },
           {
-            "anomaly_mm": -5.5,
-            "anomaly_pct": -3.9,
-            "month": "2025-12",
-            "normal_mm": 142.6,
-            "precip_mm": 137.1
+            "month": "2025-12-01",
+            "precip_mm": 140.6,
+            "normal_mm": 141.5,
+            "anomaly_mm": -0.9,
+            "anomaly_pct": -0.6,
+            "data_status": "final"
           }
         ],
-        "latest_month": "2025-12",
-        "latest_precip_mm": 137.1,
-        "latest_anomaly_pct": -3.9,
+        "latest_month": "2025-12-01",
+        "latest_precip_mm": 140.6,
+        "latest_anomaly_pct": -0.6,
         "driest_month": {
-          "month": "2025-05",
-          "precip_mm": 20.5
+          "month": "2025-05-01",
+          "precip_mm": 15.2
         },
         "wettest_month": {
-          "month": "2025-02",
-          "precip_mm": 204.0
+          "month": "2025-03-01",
+          "precip_mm": 166.4
         },
-        "trailing_12m": null
+        "trailing_12m": {
+          "ending": "2025-12-01",
+          "months": 12,
+          "precip_mm": 904.7,
+          "normal_mm": 1003.3,
+          "anomaly_mm": -98.6,
+          "anomaly_pct": -9.8
+        }
       },
-      "suspect_months": [],
-      "product": "rainfall",
-      "source": "ERA5 (Earthmover Icechunk edition)",
+      "window": {
+        "start": "2025-01-01",
+        "end": "2025-12-31"
+      },
+      "status": "ok",
       "evidence": {
-        "status": "modelled",
-        "source": "ERA5 monthly precipitation, 0.25 degrees",
+        "status": "observed",
+        "source": "CHIRPS v3.0 (UCSB Climate Hazards Center, 0.05\u00b0 daily, via dynamical.org)",
         "method": "monthly totals against the 1991-2020 normal",
-        "note": "A reanalysis: modelled output that assimilates observations, not a gauge reading. Treat a value near a threshold as uncertain.",
-        "doi": "10.24381/cds.adbb2d47",
-        "license": "CC-BY 4.0",
-        "retrieved": "2026-12-19"
+        "note": "A daily 0.05\u00b0 (~5.6 km) satellite-and-gauge blend aggregated to monthly totals; an observed product, not a gauge at this site.",
+        "product": "chirps",
+        "doi": "10.15780/G2JQ0P",
+        "license": "CC-BY-4.0",
+        "licence": "CC-BY-4.0",
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "version": "3.0",
+        "attribution": "UCSB Climate Hazards Center CHIRPS version 3.0 data processed by dynamical.org from the Climate Hazards Center data archive. Funk, C., Peterson, P., Harrison, L. et al. The Climate Hazards Center Infrared Precipitation with Stations, Version 3. Sci Data 13, 718 (2026), data https://doi.org/10.15780/G2JQ0P.",
+        "reference_period": {
+          "start": "1991-01-01",
+          "end": "2020-12-31",
+          "standard": "WMO 1991-2020 normal"
+        },
+        "retrieved": "2026-12-21",
+        "caveats": [
+          "A daily 0.05\u00b0 (~5.6 km) satellite-and-gauge blend aggregated to monthly totals; an observed product, not a gauge at this site.",
+          "Land only between 60\u00b0N and 60\u00b0S. A boundary outside that domain falls back to ERA5 and says so.",
+          "Final data begin in 1981 and are published monthly; preliminary months (2025\u2013present) are used only after the latest complete final month and are flagged. Provisional values may be revised.",
+          "The 1991\u20132020 normal is computed from CHIRPS v3.0 final data only. A missing day or month is reported, never filled or partial-summed.",
+          "Attribution: UCSB Climate Hazards Center CHIRPS version 3.0 data processed by dynamical.org, CC-BY-4.0, data doi:10.15780/G2JQ0P."
+        ]
       }
     },
     "scene_dates": {},
@@ -6382,7 +6480,8 @@
         -30.77166959899995
       ],
       "area_key": "7c5ff1d1883a53ccd4d574e8c3d4880b",
-      "app_version": "1.23.0"
+      "app_version": "1.23.0",
+      "area_km2": 12150.98
     },
     "measures": [
       {
@@ -6448,7 +6547,7 @@
     "caveats": [
       "Elevation: 94% of the source pixels were 0 m void/water and were excluded; the terrain is based on the remaining land.",
       "Terrain: slope, aspect and ruggedness are modelled from the 30 m Copernicus DEM (about 4 m vertical accuracy). That grid cannot resolve a gully, cut slope or stockpile edge; use it to screen and describe, not to certify site stability. Aspect is only named where at least 1% of the area is steeper than 2\u00b0.",
-      "Rainfall series ends 2025-12."
+      "Rainfall series ends 2025-12-01."
     ],
     "vegetation_series": {
       "applied_resolution_m": 250,
@@ -6637,6 +6736,13 @@
           "grade": "high",
           "reasons": [
             "Source returned a complete result for the selected window."
+          ]
+        },
+        {
+          "label": "Land-cover history",
+          "grade": "medium",
+          "reasons": [
+            "Annual 10 m classifications compared cell by cell; change is not a causal attribution."
           ]
         },
         {
