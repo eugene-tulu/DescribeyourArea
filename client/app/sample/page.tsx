@@ -55,7 +55,7 @@ export default function SamplePage() {
               <div>
                 <p className="label text-signal">Sample packs</p>
                 <h1 className="display display-lg mt-4 max-w-[14ch] text-ink">
-                  Three landscapes. <span className="mark">One evidence format.</span>
+                  Three real baseline packs. <span className="mark">Take them apart.</span>
                 </h1>
               </div>
               <p className="lede lg:pb-2">

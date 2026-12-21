@@ -1,6 +1,6 @@
 # GeoContextualize
 
-> Reviewer-ready baseline evidence for conservation and nature finance.
+> Environmental evidence for nature projects. GeoContextualize turns one project boundary and time window into a reviewer-ready environmental Baseline Pack from public satellite data, and keeps it versioned in an Evidence Room for funders, lenders and verifiers.
 
 GeoContextualize turns one boundary and one time window into source-traced baseline and change evidence: what is here, what changed, how confident the evidence is, and what is missing. Field observations join the same record. An Evidence Room keeps versions, notes, reviewer links and change digests for the questions that come after acceptance.
 

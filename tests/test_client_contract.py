@@ -286,8 +286,27 @@ class StudioContractTests(unittest.TestCase):
 
     def test_landing_and_samples_lead_with_visuals(self):
         landing = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
-        for marker in ("HeroMapStage", "hero-map-change.webp", "VisualProofSection", "SampleTrioSection", "Reveal", "CountUp", "SpotlightCard"):
+        for marker in ("HeroPreview", "eastern-cape-dashboard.webp", "VisualProofSection", "SampleTrioSection"):
             self.assertIn(marker, landing)
+        # Real product clarity and restraint: the first screen says what it is,
+        # how it works, and uses a real reading rather than a decorative mockup.
+        for marker in (
+            "Environmental baselines,",
+            "ready for review.",
+            "Baseline Pack",
+            "Evidence Room",
+            "Define the site",
+            "Get the reading",
+            "Share and keep it",
+            "Actual reading · O.R. Tambo",
+        ):
+            self.assertIn(marker, landing)
+        for gimmick in ("CountUp", "SpotlightCard", "word-rise", "obs_014", "hero-map-change.webp"):
+            self.assertNotIn(gimmick, landing)
+        header = (CLIENT_ROOT / "components" / "SiteHeader.tsx").read_text(encoding="utf-8")
+        self.assertIn("label: 'Library'", header)
+        self.assertNotIn("label: 'Pitch it'", header)
+        self.assertIn("site-header", header)
         self.assertTrue((CLIENT_ROOT / "public" / "images" / "hero-map-change.webp").exists())
         self.assertTrue((CLIENT_ROOT / "public" / "images" / "hero-map-ndvi.webp").exists())
         slideshow = (CLIENT_ROOT / "components" / "SampleSlideshow.tsx").read_text(encoding="utf-8")

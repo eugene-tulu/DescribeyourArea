@@ -160,12 +160,13 @@ export default function PricingPage() {
           <div className="mx-auto max-w-[1360px] px-5 pb-12 pt-12 sm:px-8 sm:pb-16 sm:pt-16">
             <p className="label text-signal">Pricing</p>
             <div className="mt-6 grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
-              <h1 className="display display-lg max-w-[14ch] text-ink">
-                What a reviewer asks. <span className="mark">What it costs.</span>
+              <h1 className="display display-lg max-w-[15ch] text-ink">
+                Simple pricing for <span className="mark">reviewer-ready evidence.</span>
               </h1>
               <p className="lede lg:pb-2">
-                One fixed price for the human-checked file you need before the meeting. One simple
-                room for the questions that come after. No hidden tiers and no invented features.
+                One fixed price for a human-checked Baseline Pack. One simple subscription for the
+                Evidence Room that answers the questions after acceptance. No hidden tiers and no
+                invented features.
               </p>
             </div>
           </div>

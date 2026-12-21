@@ -18,8 +18,8 @@ interface SiteHeaderProps {
 const NAV = [
   { href: '/sample', label: 'Sample packs' },
   { href: '/pricing', label: 'Pricing' },
+  { href: '/library', label: 'Library' },
   { href: '/workspace', label: 'Evidence Room' },
-  { href: '/pitch', label: 'Pitch it' },
 ];
 
 export function SiteHeader({ plan, signedIn, onSignOut }: SiteHeaderProps) {
@@ -66,7 +66,7 @@ export function SiteHeader({ plan, signedIn, onSignOut }: SiteHeaderProps) {
   return (
     <header
       data-print-hide
-      className="sticky top-0 z-[900] border-b border-rule/80 bg-void/90 backdrop-blur-xl"
+      className="site-header sticky top-0 z-[900]"
     >
       <div className="mx-auto flex max-w-[1360px] items-center gap-4 px-5 py-3.5 sm:px-8">
         <Link href="/" className="group flex items-baseline gap-2.5" aria-label="GeoContextualize home">
@@ -86,7 +86,7 @@ export function SiteHeader({ plan, signedIn, onSignOut }: SiteHeaderProps) {
             <Link
               key={entry.href}
               href={entry.href}
-              className="rounded-full px-3.5 py-2 text-[0.8125rem] text-ink-2 transition-colors hover:bg-raised hover:text-ink"
+              className={`rounded-full px-3.5 py-2 text-[0.8125rem] transition-colors hover:bg-raised hover:text-ink ${pathname === entry.href ? 'bg-raised text-ink' : 'text-ink-2'}`}
               aria-current={pathname === entry.href ? 'page' : undefined}
             >
               {entry.label}
@@ -119,7 +119,7 @@ export function SiteHeader({ plan, signedIn, onSignOut }: SiteHeaderProps) {
       </div>
 
       {open && (
-        <nav id="site-menu" aria-label="Main" className="border-t border-rule px-4 pb-4 md:hidden">
+        <nav id="site-menu" aria-label="Main" className="border-t border-rule bg-void px-4 pb-4 md:hidden">
           {NAV.map((entry) => (
             <Link key={entry.href} href={entry.href} className={mobileItem}>
               {entry.label}
