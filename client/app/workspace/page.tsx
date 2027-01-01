@@ -1031,7 +1031,7 @@ export default function WorkspacePage() {
           {visibleGroups.length === 0 && (
             <p className="rounded-xl border border-dashed border-rule p-8 text-center text-sm text-ink-3">
               {projects.length === 0
-                ? 'No sites yet. Upload a polygon above, then open it on the map to attach a reading.'
+                ? 'No sites yet. Add a site below or read a boundary in the Studio.'
                 : 'Nothing in this filter. Switch back to all sites.'}
             </p>
           )}
