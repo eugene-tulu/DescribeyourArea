@@ -61,7 +61,7 @@ export default function RootLayout({
       <head>
         <link
           rel="preload"
-          href="/fonts/inter-var-latin.woff2"
+          href="/fonts/ibm-plex-sans-var-latin.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
