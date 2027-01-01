@@ -101,7 +101,7 @@ export default async function LibraryGuidePage({ params }: { params: Promise<{ s
                 <span>{guide.category}</span>
               </nav>
               <h1 className="display display-lg mt-6 max-w-[16ch] text-ink">{guide.title}</h1>
-              <p className="mt-6 text-[1.05rem] leading-relaxed text-ink-2">{guide.answer}</p>
+              <p className="mt-6 max-w-[56ch] font-display text-[1.4rem] leading-[1.45] tracking-[-0.01em] text-ink-2">{guide.answer}</p>
               <p className="mt-5 font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-ink-3">
                 By GeoContextualize · {guide.readingTime} · Published <time dateTime={guide.datePublished}>{guide.datePublished}</time> · Updated <time dateTime={guide.dateModified}>{guide.dateModified}</time>
               </p>
@@ -116,11 +116,14 @@ export default async function LibraryGuidePage({ params }: { params: Promise<{ s
           </header>
 
           <div className="mx-auto max-w-[920px] px-5 py-10 sm:px-8 sm:py-14">
-            {guide.sections.map((section) => (
+            {guide.sections.map((section, index) => (
               <section key={section.heading} className="mb-10 border-b border-rule pb-8 last:border-b-0">
-                <h2 className="serif text-[1.9rem] leading-[1.05] tracking-[-0.015em] text-ink">{section.heading}</h2>
+                <p className="fig mb-2 text-[0.6875rem] uppercase tracking-[0.12em] text-signal">
+                  Plate {String(index + 1).padStart(2, '0')}
+                </p>
+                <h2 className="serif text-[2.05rem] leading-[1.05] tracking-[-0.015em] text-ink">{section.heading}</h2>
                 {section.paragraphs?.map((paragraph) => (
-                  <p key={paragraph} className="mt-4 text-[0.9375rem] leading-relaxed text-ink-2">{paragraph}</p>
+                  <p key={paragraph} className="mt-4 text-[1.0625rem] leading-[1.7] text-ink-2">{paragraph}</p>
                 ))}
                 {section.bullets && (
                   <ul className="mt-4 space-y-2.5">
