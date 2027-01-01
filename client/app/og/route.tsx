@@ -12,7 +12,7 @@ export function GET(request: Request) {
   const kicker = clip(url.searchParams.get('kicker'), 'GeoContextualize', 48);
   const title = clip(url.searchParams.get('title'), 'Reviewer-ready baseline evidence', 140);
   const variant = url.searchParams.get('variant') || 'default';
-  const accent = variant === 'library' ? '#1E4A31' : variant === 'home' ? '#1E4A31' : '#1E4A31';
+  const accent = variant === 'library' ? '#C23B25' : variant === 'home' ? '#C23B25' : '#C23B25';
 
   return new ImageResponse(
     (
@@ -24,7 +24,7 @@ export function GET(request: Request) {
           flexDirection: 'column',
           justifyContent: 'space-between',
           padding: '68px 76px',
-          background: '#F4F0E6',
+          background: '#F2EFE7',
           color: '#1A211D',
           fontFamily: 'Georgia, "Times New Roman", serif',
         }}

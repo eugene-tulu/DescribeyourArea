@@ -33,7 +33,7 @@ function hash(input: string): number {
 function toneOf(review?: string | null): { stroke: string; fill: string; pin: string } {
   if (review === 'needs_review') return { stroke: '#8A4B1A', fill: 'rgba(138,75,26,0.22)', pin: '#B86B2A' };
   if (review === 'resolved') return { stroke: '#3A6420', fill: 'rgba(58,100,32,0.22)', pin: '#4F7C2D' };
-  return { stroke: '#1E4A31', fill: 'rgba(30,74,49,0.20)', pin: '#1E4A31' };
+  return { stroke: '#C23B25', fill: 'rgba(30,74,49,0.20)', pin: '#C23B25' };
 }
 
 export function SiteGlyph({

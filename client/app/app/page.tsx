@@ -1093,35 +1093,35 @@ export default function StudioPage() {
   return (
     <div className="min-h-screen bg-void text-ink">
       <SiteHeader />
-      <main className="relative z-10 mx-auto max-w-[1440px] px-5 pb-24 pt-8 sm:px-8 sm:pt-10">
-        <div className="flex flex-wrap items-end justify-between gap-5">
-          <div>
+      <main className="relative z-10 mx-auto max-w-[1440px] px-5 pb-24 pt-6 sm:px-8 sm:pt-8">
+        <header className="flex flex-col gap-5 border-b border-rule pb-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0">
             <p className="label text-signal">The Studio</p>
-            <h1 className="display display-lg mt-3 max-w-[15ch] text-ink">
+            <h1 className="display mt-2 max-w-[18ch] text-[2.35rem] leading-[1.04] tracking-[-0.03em] text-ink sm:text-[3rem]">
               Read a boundary. <span className="mark">Get the file.</span>
             </h1>
-            <p className="mt-4 max-w-[60ch] text-[0.9375rem] leading-relaxed text-ink-2">
-              Search a place, upload a GeoJSON, or draw on the map. You&apos;ll get the finding first,
-              the sources beside it, and the limits stated plainly.
+            <p className="mt-3 max-w-[62ch] text-[0.9375rem] leading-relaxed text-ink-2">
+              Search a place, upload a boundary file, or draw on the map. You will get the finding first,
+              its source beside it and the limit stated plainly.
             </p>
           </div>
-          <ol className="hidden items-center gap-1.5 rounded-full border border-rule bg-surface px-2 py-1.5 sm:flex" aria-label="Progress">
+          <ol className="flex w-fit shrink-0 items-center gap-1 rounded-full border border-rule bg-surface p-1 shadow-[0_14px_30px_-26px_rgba(23,25,24,0.5)]" aria-label="Progress">
             {STEP_LABELS.map(([number, label], index) => (
               <li
                 key={number}
                 aria-current={currentStep === index + 1 ? 'step' : undefined}
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] ${currentStep === index + 1 ? 'bg-signal text-[#FFFFFF]' : 'text-ink-3'}`}
+                className={`flex h-8 items-center gap-1.5 rounded-full px-3 font-mono text-[0.625rem] uppercase tracking-[0.1em] transition-colors duration-200 ${currentStep === index + 1 ? 'bg-signal text-white shadow-[0_4px_12px_-6px_rgba(194,59,37,0.7)]' : 'text-ink-3'}`}
               >
                 <span>{number}</span>
                 <span>{label}</span>
               </li>
             ))}
           </ol>
-        </div>
+        </header>
 
-        <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(360px,0.82fr)] lg:items-start">
+        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(380px,440px)] lg:items-start">
           <section className="order-2 space-y-3 lg:order-1">
-            <div className="overflow-hidden rounded-[22px] border border-rule bg-surface shadow-[0_30px_60px_-46px_rgba(26,33,29,0.4)]">
+            <div className="overflow-hidden rounded-2xl border border-rule bg-surface shadow-[0_30px_60px_-50px_rgba(23,25,24,0.4)]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-3 sm:px-5">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <MapPin className="h-4 w-4 shrink-0 text-signal" aria-hidden />
@@ -1218,12 +1218,17 @@ export default function StudioPage() {
           </section>
 
           <aside className="rail order-1 p-5 sm:p-6 lg:order-2 lg:sticky lg:top-24">
-            <p className="label text-signal">Start here</p>
-            <h2 className="serif mt-2 text-[1.9rem] leading-[1.02] tracking-[-0.02em] text-ink">
-              One boundary. <br />One window. <span className="mark">One reading.</span>
-            </h2>
+            <div className="flex items-start justify-between gap-4 border-b border-rule pb-4">
+              <div>
+                <p className="label text-signal">Step 01</p>
+                <h2 className="mt-1 font-display text-[1.7rem] leading-none tracking-[-0.02em] text-ink">
+                  Set the boundary.
+                </h2>
+              </div>
+              <span className="pt-1 text-right text-[0.75rem] leading-snug text-ink-3">Place<br />File<br />Draw</span>
+            </div>
 
-            <div className="mt-6">
+            <div className="mt-5">
               <label htmlFor="place-search" className="label">Search a place</label>
               <div className="mt-2 flex gap-2">
                 <div className="relative min-w-0 flex-1">
@@ -1287,7 +1292,7 @@ export default function StudioPage() {
                 className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold"
               >
                 {uploadBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
-                Upload GeoJSON
+                Upload a boundary
               </button>
             </div>
 
@@ -1304,7 +1309,7 @@ export default function StudioPage() {
               </div>
             ) : (
               <p className="mt-5 rounded-2xl border border-dashed border-line-2 bg-void px-4 py-3.5 text-[0.8125rem] leading-relaxed text-ink-3">
-                Nothing selected yet. Search a place, upload a GeoJSON, or use the draw tools on the map.
+                Nothing selected yet. Search a place, upload a boundary file, or draw it on the map.
               </p>
             )}
 

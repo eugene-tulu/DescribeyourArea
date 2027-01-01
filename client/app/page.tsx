@@ -182,43 +182,43 @@ export default function HomePage() {
             <div className="grid gap-10 lg:grid-cols-12 lg:gap-12">
               <div className="lg:col-span-5">
                 <p className="label">The real cost</p>
-                <h2 id="evidence-trail-heading" className="display display-lg mt-3 max-w-[11ch] text-[#F4F0E6]">
+                <h2 id="evidence-trail-heading" className="display display-lg mt-3 max-w-[11ch] text-[#F2EFE7]">
                   The expensive part is not the data.
                 </h2>
-                <p className="lede mt-5 max-w-[42ch] text-[#D5E0D8]">
+                <p className="lede mt-5 max-w-[42ch] text-[#D8D8D1]">
                   It is the evidence trail. Scattered files, untraceable numbers and the same questions asked again —
                   that is where the weeks and the money go.
                 </p>
               </div>
 
               <div className="flex flex-col justify-end lg:col-span-7">
-                <dl className="grid gap-6 border-t border-[#4C725B] pt-7 sm:grid-cols-3">
+                <dl className="grid gap-6 border-t border-[#3B403D] pt-7 sm:grid-cols-3">
                   <div>
-                    <dt className="label text-[#B8C9BD]">Developer time</dt>
-                    <dd className="mt-1 font-display text-5xl text-[#E8C98D]">60%</dd>
-                    <p className="mt-2 text-sm leading-relaxed text-[#D5E0D8]">
+                    <dt className="label text-[#B9BDB8]">Developer time</dt>
+                    <dd className="mt-1 font-display text-5xl text-[#E44B32]">60%</dd>
+                    <p className="mt-2 text-sm leading-relaxed text-[#D8D8D1]">
                       spent managing duplicative data requests
                     </p>
                   </div>
                   <div>
-                    <dt className="label text-[#B8C9BD]">Buyer due diligence</dt>
-                    <dd className="mt-1 font-display text-5xl text-[#E8C98D]">18 mo</dd>
-                    <p className="mt-2 text-sm leading-relaxed text-[#D5E0D8]">
+                    <dt className="label text-[#B9BDB8]">Buyer due diligence</dt>
+                    <dd className="mt-1 font-display text-5xl text-[#E44B32]">18 mo</dd>
+                    <p className="mt-2 text-sm leading-relaxed text-[#D8D8D1]">
                       can pass before a project is understood
                     </p>
                   </div>
                   <div>
-                    <dt className="label text-[#B8C9BD]">Transaction cost</dt>
-                    <dd className="mt-1 font-display text-5xl text-[#E8C98D]">$100k+</dd>
-                    <p className="mt-2 text-sm leading-relaxed text-[#D5E0D8]">
+                    <dt className="label text-[#B9BDB8]">Transaction cost</dt>
+                    <dd className="mt-1 font-display text-5xl text-[#E44B32]">$100k+</dd>
+                    <p className="mt-2 text-sm leading-relaxed text-[#D8D8D1]">
                       data-related cost per project
                     </p>
                   </div>
                 </dl>
-                <p className="mt-5 text-[0.7rem] text-[#B8C9BD]">
+                <p className="mt-5 text-[0.7rem] text-[#B9BDB8]">
                   Source: RMI, Carbon Crediting Data Framework, 2025.
                 </p>
-                <p className="mt-5 max-w-[52ch] text-[0.95rem] font-medium text-[#F4F0E6]">
+                <p className="mt-5 max-w-[52ch] text-[0.95rem] font-medium text-[#F2EFE7]">
                   We give you the filed answer: one traceable reading, one link, kept current in a room.
                 </p>
               </div>

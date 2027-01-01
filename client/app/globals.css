@@ -46,30 +46,32 @@
 
 :root {
   /* Three surfaces only. Ordered by luminance: ground < card < raised. */
-  --void: #F4F0E6;
-  --surface: #FCFAF4;
+  --void: #F2EFE7;
+  --surface: #FAF8F2;
   --raised: #FFFFFF;
 
   /* Ink hierarchy: body is darkest, labels are lightest. */
-  --text: #1A211D;
-  --text-2: #3E4843;
-  --text-3: #5A655F;
+  --text: #171918;
+  --text-2: #3B403D;
+  --text-3: #5D625E;
 
   /* Rules */
-  --line: #D8D0BE;
-  --line-2: #B4AA92;
+  --line: #D9D3C5;
+  --line-2: #B5AE9E;
 
   /* One accent: moss. */
-  --signal: #1E4A31;
-  --signal-dim: #3E6B50;
+  --signal: #C23B25;
+  --signal-dim: #A5321F;
 
   /* Warm highlights (kept subtle on paper). */
-  --light: rgba(30, 74, 49, 0.045);
-  --light-strong: rgba(30, 74, 49, 0.07);
+  --light: rgba(228, 75, 50, 0.045);
+  --light-strong: rgba(228, 75, 50, 0.07);
 
   /* Caveat / error / vegetation tokens. */
   --vigour: #3A6420;
-  --deep: #1E4A31;
+  --deep: #171918;
+  --survey: #526A79;
+  --exhibit: #E44B32;
   --stressed: #8A4B1A;
   --bare: #9F3A26;
   --stressed-wash: #FBF0DF;
@@ -254,17 +256,17 @@ body::before {
 
 /* Full-bleed moss band for the one reframe that deserves contrast. */
 .band-moss {
-  background: #173B26;
-  color: #F4F0E6;
+  background: #171918;
+  color: #F2EFE7;
 }
-.band-moss .label { color: #B8C9BD; }
-.band-moss .mark { color: #E8C98D; }
-.band-moss .lede { color: #D5E0D8; }
+.band-moss .label { color: #B9BDB8; }
+.band-moss .mark { color: #E44B32; }
+.band-moss .lede { color: #D8D8D1; }
 
 .btn-paper {
-  background: #F4F0E6;
-  color: #1A211D;
-  border: 1px solid #F4F0E6;
+  background: #F2EFE7;
+  color: #171918;
+  border: 1px solid #F2EFE7;
 }
 .btn-paper:not(:disabled):hover {
   background: #FFFFFF;
@@ -273,7 +275,7 @@ body::before {
 }
 .btn-paper-ghost {
   background: transparent;
-  color: #F4F0E6;
+  color: #F2EFE7;
   border: 1px solid #4C725B;
 }
 .btn-paper-ghost:not(:disabled):hover {
@@ -336,8 +338,8 @@ a:focus-visible {
   border: 1px solid var(--signal);
 }
 .btn-primary:not(:disabled):hover {
-  background: #163B26;
-  border-color: #163B26;
+  background: #A5321F;
+  border-color: #A5321F;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--signal) 14%, transparent);
   transform: translateY(-1px);
 }
@@ -703,4 +705,39 @@ details.working > *:not(summary) { padding-top: 0.5rem; }
 @keyframes ring-draw {
   from { stroke-dashoffset: var(--ring-c); }
   to { stroke-dashoffset: var(--ring-target); }
+}
+
+/* --- Interaction details (Apple design principles) ----------------------- */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.btn {
+  transition:
+    transform 120ms var(--ease-out),
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    color 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
+}
+.btn:not(:disabled):active { transform: scale(0.97); }
+
+.rail {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .rail { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
