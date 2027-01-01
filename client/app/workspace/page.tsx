@@ -560,9 +560,20 @@ export default function WorkspacePage() {
     return (
       <div className="min-h-screen overflow-x-clip bg-void text-ink">
         <SiteHeader />
-        <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-5 py-12">
-        <div className="grid w-full max-w-[980px] gap-4 lg:grid-cols-[460px_1fr]">
-        <div className="rounded-2xl border border-rule bg-surface p-6">
+        <div className="mx-auto w-full max-w-[1180px] px-5 pb-16 pt-10 sm:px-8 lg:pt-14">
+          <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-5">
+            <div>
+              <p className="label text-signal">The Evidence Room</p>
+              <h1 className="display mt-2 max-w-[15ch] text-[2.35rem] leading-[1.04] tracking-[-0.03em] sm:text-[3rem]">
+                A baseline that keeps answering.
+              </h1>
+            </div>
+            <p className="max-w-[34ch] text-sm leading-relaxed text-ink-3">
+              Named sites, versions, notes and change digests in one shared place your reviewer can follow.
+            </p>
+          </header>
+        <div className="grid w-full gap-6 lg:grid-cols-[420px_minmax(0,1fr)] lg:items-start">
+        <div className="rounded-2xl border border-rule bg-surface p-5 sm:p-6">
           <p className="label text-signal">Evidence Room</p>
           <h1 className="serif mt-2 text-[2rem] leading-[1.05] tracking-[-0.02em]">
             {resetToken ? 'Set a new password' : inviteToken ? 'Accept the invitation' : showForgot ? 'Reset your password' : mode === 'login' ? 'Sign in to the room' : 'Create your organisation'}
@@ -621,17 +632,54 @@ export default function WorkspacePage() {
           )}
         </div>
         <div className="hidden overflow-hidden rounded-2xl border border-rule bg-surface lg:block">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/mara-terrain.jpg" alt="Satellite view of the Greater Mara sample" className="h-48 w-full object-cover object-center" />
-          <div className="p-6">
-            <p className="label text-signal">Inside the Evidence Room</p>
-            <h2 className="serif mt-2 text-[1.7rem] leading-[1.05] tracking-[-0.015em]">The pack answered the first question. The room keeps answering.</h2>
-            <ul className="mt-3 space-y-2 text-sm leading-relaxed text-ink-2">
-              <li>Named sites with versions, sources and caveats on every figure.</li>
-              <li>Re-reads and a what-changed digest — plus all-clears that arrive by email.</li>
-              <li>A reviewer link, notes and a manifest that trace every figure to public data.</li>
-            </ul>
-            <Link href="/sample" className="btn btn-ghost mt-5 h-9 px-3.5 text-[0.8125rem]">Open the Greater Mara sample</Link>
+          <div className="flex items-center justify-between border-b border-rule px-5 py-3">
+            <span className="label">Room preview</span>
+            <span className="fig text-[0.6875rem] text-ink-3">Sample · not live</span>
+          </div>
+          <div className="p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="label">Kenya · Greater Mara</p>
+                <h2 className="mt-1 font-display text-[1.8rem] leading-none tracking-[-0.02em] text-ink">Greater Mara</h2>
+              </div>
+              <span className="fig rounded-full border border-signal/30 bg-signal/[0.06] px-3 py-1 text-[0.6875rem] text-signal">v3</span>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-[0.75rem] text-ink-2">
+              <span>8,076 km²</span><span>80.3% rangeland</span><span>10.1% land-cover change</span><span>1,003 mm</span>
+            </div>
+
+            <div className="mt-6 border-t border-rule pt-4">
+              <p className="label">Versions</p>
+              <ol className="mt-3 space-y-3">
+                <li className="grid grid-cols-[3.5rem_1fr] gap-3 text-sm">
+                  <span className="fig text-signal">v3</span>
+                  <div><p className="font-medium text-ink">Re-read after boundary clarification</p><p className="text-[0.75rem] text-ink-3">2 fields changed · digest ready</p></div>
+                </li>
+                <li className="grid grid-cols-[3.5rem_1fr] gap-3 text-sm">
+                  <span className="fig text-ink-3">v2</span>
+                  <div><p className="text-ink-2">First re-read</p><p className="text-[0.75rem] text-ink-3">Land-cover history updated to 2025</p></div>
+                </li>
+                <li className="grid grid-cols-[3.5rem_1fr] gap-3 text-sm">
+                  <span className="fig text-ink-3">v1</span>
+                  <div><p className="text-ink-2">Baseline accepted</p><p className="text-[0.75rem] text-ink-3">Reviewer link shared</p></div>
+                </li>
+              </ol>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-rule bg-void px-4 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="label">Reviewer link</p>
+                  <p className="fig mt-0.5 truncate text-[0.75rem] text-ink-2">geocontextualize.tech/d/greater-mara</p>
+                </div>
+                <Link href="/sample" className="inline-flex shrink-0 items-center gap-1 text-[0.75rem] font-semibold text-signal underline decoration-signal/30 underline-offset-4 hover:decoration-signal">
+                  Open sample
+                </Link>
+              </div>
+            </div>
+            <p className="mt-3 text-[0.75rem] leading-relaxed text-ink-3">
+              Every version keeps its sources, caveats, reviewer notes and manifest beside it.
+            </p>
           </div>
         </div>
         </div>
