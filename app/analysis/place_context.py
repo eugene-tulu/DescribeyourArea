@@ -131,7 +131,7 @@ def _query_places(bbox: tuple[float, float, float, float]) -> list[dict]:
     try:
         con.execute("SET home_directory='/tmp'")
         con.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs;")
-        con.execute("SET s3_region='us-west-2'")
+        con.execute("CREATE OR REPLACE SECRET overture (TYPE S3, PROVIDER CONFIG, KEY_ID '', SECRET '', REGION 'us-west-2')")
         sql = f"""
             SELECT
                 names.primary AS name,
@@ -171,7 +171,7 @@ def _query_roads(bbox: tuple[float, float, float, float]) -> list[dict]:
     try:
         con.execute("SET home_directory='/tmp'")
         con.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs;")
-        con.execute("SET s3_region='us-west-2'")
+        con.execute("CREATE OR REPLACE SECRET overture (TYPE S3, PROVIDER CONFIG, KEY_ID '', SECRET '', REGION 'us-west-2')")
         sql = f"""
             SELECT class, ST_AsGeoJSON(geometry) AS geom
             FROM read_parquet('{ROADS_URL}')
