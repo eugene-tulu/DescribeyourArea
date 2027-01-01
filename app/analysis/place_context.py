@@ -129,6 +129,7 @@ def _query_places(bbox: tuple[float, float, float, float]) -> list[dict]:
     xmin, ymin, xmax, ymax = bbox
     con = duckdb.connect()
     try:
+        con.execute("SET home_directory='/tmp'")
         con.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs;")
         con.execute("SET s3_region='us-west-2'")
         sql = f"""
@@ -168,6 +169,7 @@ def _query_roads(bbox: tuple[float, float, float, float]) -> list[dict]:
     xmin, ymin, xmax, ymax = bbox
     con = duckdb.connect()
     try:
+        con.execute("SET home_directory='/tmp'")
         con.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs;")
         con.execute("SET s3_region='us-west-2'")
         sql = f"""
