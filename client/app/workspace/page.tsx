@@ -779,6 +779,18 @@ export default function WorkspacePage() {
           </div>
         )}
 
+        {projects.length > 0 && (
+          <div className="mt-5 overflow-hidden rounded-2xl border border-rule bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-2.5">
+              <p className="label text-ink-3">Portfolio map</p>
+              <p className="text-[0.75rem] text-ink-3">Select a boundary to highlight its site below.</p>
+            </div>
+            <div className="h-[300px] bg-[#E8E2D3]">
+              <PortfolioMap projects={projects} selectedId={selectedId} onSelect={setSelectedId} />
+            </div>
+          </div>
+        )}
+
         {needsReview > 0 && (
           <section aria-label="Needs review" className="mt-6 rounded-xl border border-caution/40 bg-caution/5 p-4">
             <div className="flex flex-wrap items-center gap-3">
@@ -862,10 +874,6 @@ export default function WorkspacePage() {
                   <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-[#F4F0E6]/25 bg-[#14271d]/78 px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-[#F4F0E6] backdrop-blur">
                     <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${project.review_status === 'needs_review' ? 'bg-[#E8A85B]' : hasReading ? 'bg-[#9AD0AA]' : 'bg-[#A7B0A9]'}`} />
                     {hasReading ? 'read' : 'draft'}
-                  </span>
-                  <span className="absolute bottom-3 left-3 inline-flex items-baseline gap-2 rounded-full border border-[#F4F0E6]/35 bg-[#F4F0E6]/94 px-3 py-1 text-ink shadow-sm backdrop-blur">
-                    <span className="fig text-[0.75rem] font-semibold">{cardReadiness.score}</span>
-                    <span className="text-[0.625rem] uppercase tracking-[0.08em] text-ink-3">readiness</span>
                   </span>
                 </button>
 
@@ -952,7 +960,7 @@ export default function WorkspacePage() {
                     <span>Area <span className="fig text-ink-2">{formatArea(area)}</span></span>
                     <span>Last checked <span className="fig text-ink-2">{hasReading ? checked.slice(0, 10) : '—'}</span></span>
                     <span>Next check <span className="fig text-ink-2">{project.next_check_at ? project.next_check_at.slice(0, 10) : 'on demand'}</span></span>
-                    <span>{cardMetrics.fieldCount} obs · {cardReadiness.grade} readiness</span>
+                    <span>{cardMetrics.fieldCount} observation{cardMetrics.fieldCount === 1 ? '' : 's'} attached</span>
                   </div>
                 </div>
               </div>

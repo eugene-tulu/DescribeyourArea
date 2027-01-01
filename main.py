@@ -3597,6 +3597,12 @@ async def workspace_import_portfolio(payload: WorkspacePortfolioCreate,
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    created = result.get("created") or []
+    if created:
+        import refresh
+        for row in created:
+            workspace.set_refresh_state(row["id"], "queued")
+            asyncio.create_task(refresh.refresh_project(row["id"]))
     return {"status": "ok", **result}
 
 

@@ -739,10 +739,13 @@ def record_refresh(project_id: str, summary: dict) -> Optional[dict[str, Any]]:
         row["last_summary"] = summary
         row["refresh_status"] = "ready"
         row["refresh_error"] = None
+        initial = not previous
+        if initial and not changes:
+            changes = ["First reading attached — baseline recorded."]
         row["last_checked_at"] = now
         row["last_digest"] = changes
         row["next_check_at"] = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
-        row["review_status"] = "needs_review" if changes else "clear"
+        row["review_status"] = "needs_review" if changes and not initial else "clear"
         row["version"] = int(row.get("version", 1)) + 1
         row["updated_at"] = now
         row.setdefault("versions", []).append({
