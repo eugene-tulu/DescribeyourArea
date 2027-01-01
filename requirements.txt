@@ -50,3 +50,4 @@ reportlab>=4.0,<5.0
 # Place Context (Linden land-acquisition additions)
 duckdb>=1.1
 pyogrio>=0.10
+geopandas>=1.0
