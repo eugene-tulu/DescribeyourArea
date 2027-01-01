@@ -575,9 +575,9 @@ export default function WorkspacePage() {
         <div className="grid w-full gap-6 lg:grid-cols-[420px_minmax(0,1fr)] lg:items-start">
         <div className="rounded-2xl border border-rule bg-surface p-5 sm:p-6">
           <p className="label text-signal">Evidence Room</p>
-          <h1 className="serif mt-2 text-[2rem] leading-[1.05] tracking-[-0.02em]">
+          <h2 className="serif mt-2 text-[2rem] leading-[1.05] tracking-[-0.02em]">
             {resetToken ? 'Set a new password' : inviteToken ? 'Accept the invitation' : showForgot ? 'Reset your password' : mode === 'login' ? 'Sign in to the room' : 'Create your organisation'}
-          </h1>
+          </h2>
           <p className="mt-2 text-sm leading-relaxed text-ink-3">
             {resetToken ? 'Choose a password of at least eight characters.' : inviteToken ? 'Set a password to join your team.' : showForgot ? 'We will send a one-hour reset link if that address has an account.' : 'Named sites, versions, notes and change digests. The pack answered the first question; the room keeps answering.'}
           </p>
