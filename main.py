@@ -1,7 +1,7 @@
 # --------------------------------------------------
 # IMPORTS
 # --------------------------------------------------
-from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from typing import Dict, Any, Optional
@@ -73,6 +73,11 @@ from sensors import (  # noqa: F401 - NDVI_MIN_PLAUSIBLE and SCL_REJECTED are re
 import requests
 
 import usage
+from app.geo.crs import (
+    geojson_crs_name as _geojson_crs_name,
+    reproject_coords as _reproject_coords,
+    reproject_geojson_to_wgs84 as _reproject_geojson_to_wgs84,
+)
 
 
 # Addresses that can be a trusted proxy in front of this service. Enumerated
@@ -4572,66 +4577,7 @@ async def forget_my_area(payload: ForgetRequest, http_request: Request = None):
 
 
 
-def _geojson_crs_name(geojson: dict) -> Optional[str]:
-    crs = geojson.get("crs") if isinstance(geojson, dict) else None
-    if not isinstance(crs, dict):
-        return "EPSG:4326"
-    props = crs.get("properties") if isinstance(crs.get("properties"), dict) else {}
-    name = props.get("name") or crs.get("name")
-    if name:
-        return str(name)
-    code = props.get("code") or props.get("codeSpace")
-    if code is not None:
-        return f"EPSG:{code}"
-    return "EPSG:4326"
-
-
-def _reproject_coords(node, transformer):
-    if isinstance(node, (list, tuple)):
-        if len(node) >= 2 and all(isinstance(x, (int, float)) for x in node[:2]):
-            x, y = transformer.transform(node[0], node[1])
-            return [x, y] + list(node[2:])
-        return [_reproject_coords(item, transformer) for item in node]
-    return node
-
-
-_WGS84_NAMES = {"EPSG:4326", "OGC:CRS84", "URN:OGC:DEF:CRS:OGC:1.3:CRS84"}
-
-
-def _reproject_geojson_to_wgs84(geojson: dict, src_crs: Optional[str] = None) -> dict:
-    """Reproject a GeoJSON object to EPSG:4326 when a CRS is declared.
-
-    A CRS member is inherited by the Features and FeatureCollections under it.
-    The old version only looked at each object's own top level, so a
-    FeatureCollection declaring EPSG:32736 in the root was read as degrees: a
-    first vertex of [733645, 9828562] was accepted as a longitude/latitude pair.
-    The transformer is resolved here and passed down, and an unknown CRS is a
-    400 rather than a silently untransformed geometry.
-    """
-    if not isinstance(geojson, dict):
-        return geojson
-    declared = "crs" in geojson
-    current = _geojson_crs_name(geojson) if declared else (src_crs or "EPSG:4326")
-    if current.upper() not in _WGS84_NAMES:
-        try:
-            from pyproj import Transformer
-            transformer = Transformer.from_crs(current, "EPSG:4326", always_xy=True)
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"Unsupported CRS {current!r}: {exc}")
-    else:
-        transformer = None
-
-    out = dict(geojson)
-    if transformer is not None and "coordinates" in out:
-        out["coordinates"] = _reproject_coords(out["coordinates"], transformer)
-    if "geometry" in out and isinstance(out["geometry"], dict):
-        out["geometry"] = _reproject_geojson_to_wgs84(out["geometry"], current)
-    if "features" in out and isinstance(out["features"], list):
-        out["features"] = [_reproject_geojson_to_wgs84(f, current) for f in out["features"]]
-    if "geometries" in out and isinstance(out["geometries"], list):
-        out["geometries"] = [_reproject_geojson_to_wgs84(g, current) for g in out["geometries"]]
-    out.pop("crs", None)
-    return out
+# GeoJSON projection helpers moved to app.geo.crs.
 
 
 @app.post("/areas/canonicalize")
@@ -5625,3 +5571,106 @@ async def get_version():
         "asset_search_seconds": ASSET_SEARCH_SECONDS,
         "worker_interval_seconds": float(os.getenv("RAINFALL_WORKER_INTERVAL", "15")),
     }
+
+
+# --------------------------------------------------
+# Linden land-acquisition additions
+# --------------------------------------------------
+
+class BriefRequest(BaseModel):
+    kind: str = "location"
+    payload: dict
+    brand: Optional[dict] = None
+    meta: Optional[dict] = None
+
+
+@app.post("/v1/boundary/convert")
+async def convert_boundary_upload(file: UploadFile = File(...)):
+    """Convert KML, KMZ, zipped shapefile or GeoJSON into a canonical Feature."""
+    from app.geo.boundary import BoundaryConversionError, convert_boundary_bytes
+
+    raw = await file.read()
+    if len(raw) > 16 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Boundary file exceeds 16 MB.")
+    try:
+        converted = await asyncio.to_thread(
+            convert_boundary_bytes, raw, file.filename or ""
+        )
+        feature = await asyncio.to_thread(
+            canonicalize_geojson, converted,
+            max_bytes=MAX_GEOJSON_BYTES, max_vertices=MAX_LOOKUP_VERTICES,
+        )
+    except BoundaryConversionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"status": "ok", "geojson": feature, "filename": file.filename}
+
+
+@app.post("/v1/place-context")
+async def place_context_endpoint(request: GeoJSONRequest):
+    """Mapped amenities and road access from Overture Maps for one boundary."""
+    from app.analysis.place_context import place_context
+
+    reprojected = await asyncio.to_thread(_reproject_geojson_to_wgs84, request.geojson)
+    feature = await asyncio.to_thread(
+        canonicalize_geojson, reprojected,
+        max_bytes=MAX_GEOJSON_BYTES, max_vertices=MAX_LOOKUP_VERTICES,
+    )
+    result = await asyncio.to_thread(place_context, feature)
+    return {"status": "ok", "geojson": feature, "place_context": result}
+
+
+@app.post("/v1/reports/brief")
+async def report_brief(request: BriefRequest):
+    """White-label one-page location or landowner brief."""
+    from app.reports.briefs import build_brief_pdf
+
+    try:
+        pdf = await asyncio.to_thread(
+            build_brief_pdf, request.kind, request.payload,
+            brand=request.brand, meta=request.meta,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    filename = "landowner-brief.pdf" if request.kind.startswith("land") else "location-brief.pdf"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
+
+
+@app.get("/v1/workspace/compare")
+async def workspace_compare(authorization: Optional[str] = Header(None)):
+    """Flat, comparable view of workspace sites for an investment-committee read."""
+    import evidence
+    import workspace
+
+    user = _workspace_user(authorization)
+    rows = []
+    for project in workspace.list_projects(user):
+        summary = project.get("last_summary") or {}
+        dem = summary.get("dem") or {}
+        landcover = summary.get("landcover") or {}
+        ndvi = summary.get("ndvi") or {}
+        try:
+            area_km2 = evidence.geodesic_area_km2(project.get("geojson") or {})
+        except Exception:
+            area_km2 = None
+        rows.append({
+            "id": project.get("id"),
+            "name": project.get("name"),
+            "portfolio": project.get("portfolio"),
+            "status": project.get("status"),
+            "review_status": project.get("review_status"),
+            "version": project.get("version"),
+            "updated_at": project.get("updated_at"),
+            "area_ha": round(area_km2 * 100, 1) if area_km2 else None,
+            "terrain_type": dem.get("terrain_type"),
+            "dominant_landcover": landcover.get("dominant_class"),
+            "dominant_landcover_pct": landcover.get("dominant_percentage"),
+            "ndvi_mean": ndvi.get("mean"),
+            "has_reading": bool(summary),
+            "field_count": project.get("field_count"),
+            "comments": len(project.get("comments") or []),
+        })
+    return {"status": "ok", "sites": rows, "count": len(rows)}

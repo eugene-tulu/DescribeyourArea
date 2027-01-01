@@ -710,9 +710,14 @@ export default function WorkspacePage() {
                   </Link>
                   <Link href="/sample" className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">See sample packs</Link>
                   {projects.length > 0 && (
-                    <button type="button" onClick={downloadPortfolioCsv} className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">
-                      <Download className="h-3.5 w-3.5" /> Portfolio CSV
-                    </button>
+                    <>
+                      <button type="button" onClick={downloadPortfolioCsv} className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">
+                        <Download className="h-3.5 w-3.5" /> Portfolio CSV
+                      </button>
+                      <Link href="/workspace/compare" className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">
+                        Compare sites
+                      </Link>
+                    </>
                   )}
                 </div>
               </div>

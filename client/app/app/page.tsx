@@ -426,14 +426,25 @@ export default function StudioPage() {
     setUploadBusy(true);
     setSearchError(null);
     try {
-      if (file.size > 500_000) throw new Error('GeoJSON uploads are limited to 500 KB. Simplify the geometry and try again.');
-      const text = await file.text();
-      const parsed = JSON.parse(text) as GeoJsonObject;
-      if (!parsed || typeof parsed !== 'object' || !('type' in parsed)) throw new Error('That file is not a GeoJSON object.');
-      const canonical = await canonicalize(parsed);
-      adoptGeojson(canonical, file.name.replace(/\.(geojson|json)$/i, ''), 'upload');
+      if (/\.(geojson|json)$/i.test(file.name)) {
+        if (file.size > 500_000) throw new Error('GeoJSON uploads are limited to 500 KB. Simplify the geometry and try again.');
+        const text = await file.text();
+        const parsed = JSON.parse(text) as GeoJsonObject;
+        if (!parsed || typeof parsed !== 'object' || !('type' in parsed)) throw new Error('That file is not a GeoJSON object.');
+        const canonical = await canonicalize(parsed);
+        adoptGeojson(canonical, file.name.replace(/\.(geojson|json)$/i, ''), 'upload');
+      } else {
+        if (file.size > 16 * 1024 * 1024) throw new Error('Boundary files are limited to 16 MB.');
+        const form = new FormData();
+        form.append('file', file);
+        const response = await fetch(`${backendUrl}/v1/boundary/convert`, { method: 'POST', body: form });
+        const body = await readApiJson<{ detail?: string; geojson?: GeoJsonObject }>(response);
+        if (!response.ok) throw new Error(body.detail || 'That boundary file could not be read.');
+        if (!body.geojson) throw new Error('That boundary file contained no polygon.');
+        adoptGeojson(body.geojson, file.name.replace(/\.[^.]+$/, ''), 'upload');
+      }
     } catch (caught) {
-      setSearchError(caught instanceof Error ? caught.message : 'That file could not be read as GeoJSON.');
+      setSearchError(caught instanceof Error ? caught.message : 'That boundary file could not be read.');
     } finally {
       setUploadBusy(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -1265,7 +1276,7 @@ export default function StudioPage() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".geojson,.json,application/geo+json,application/json"
+                accept=".geojson,.json,.kml,.kmz,.zip,.shp,.gpkg,application/geo+json,application/json"
                 onChange={(event) => void handleUpload(event)}
                 className="sr-only"
               />

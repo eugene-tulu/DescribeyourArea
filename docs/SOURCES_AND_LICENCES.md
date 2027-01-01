@@ -55,6 +55,14 @@ GeoContextualize uses public Earth-observation datasets. Every reading carries t
 - **Attribution:** MODIS/Terra Vegetation Indices 16-Day L3 Global 250m SIN Grid V061, NASA LP DAAC. Landsat Collection 2, USGS. Sentinel-2 L2A, ESA Copernicus.
 - **Limits:** cloud/composite gaps flagged; coarse pixels may not represent small parcels; vegetation index is not a biodiversity or carbon measurement.
 
+## Overture Maps — Place Context
+
+- **Provider:** Overture Maps Foundation (AWS, Meta, Microsoft, TomTom and others).
+- **Products:** Places (POIs, taxonomy, confidence) and Transportation (road segments). Release pinned in the reading and manifest (default `2026-12-16.0`); monthly releases.
+- **Licence:** Places — CDLA-Permissive-2.0 / Apache-2.0; Transportation — ODbL. Attribution: © Overture Maps Foundation; Transportation: © OpenStreetMap contributors.
+- **Our modifications:** bounding-box query against the pinned GeoParquet release, confidence filter (`>= 0.5` on Places), grouping of `basic_category`/taxonomy into seven amenity groups, straight-line distance from the project boundary in a local azimuthal equidistant projection, nearest features and counts in 2/5/10 km bands; major-road straight-line distance and length within 5/10 km.
+- **Limits:** mapped places are not all amenities — coverage varies by area and category; places can be duplicated or misclassified; no drive time, capacity, quality or affordability; straight-line road distance, not routing. Title, planning, geotechnical and valuation matters are outside this layer.
+
 ## Basemaps
 
 - Esri ArcGIS Online basemaps and OpenStreetMap (ODbL) for map orientation only; not evidence layers.
