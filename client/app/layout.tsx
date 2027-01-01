@@ -68,14 +68,14 @@ export default function RootLayout({
         />
         <link
           rel="preload"
-          href="/fonts/instrument-serif-latin.woff2"
+          href="/fonts/ibm-plex-serif-400-latin.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
         />
         <link
           rel="preload"
-          href="/fonts/jetbrains-mono-var-latin.woff2"
+          href="/fonts/ibm-plex-mono-400-latin.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
