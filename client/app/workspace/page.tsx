@@ -733,113 +733,51 @@ export default function WorkspacePage() {
   return (
     <div className="min-h-screen overflow-x-clip bg-void text-ink">
       <SiteHeader plan={user.org.plan} signedIn onSignOut={() => void signOut()} />
-      <main className="mx-auto max-w-[1300px] px-5 py-9 sm:px-8">
-        <section className="relative overflow-hidden rounded-[28px] border border-rule bg-surface shadow-[0_36px_80px_-64px_rgba(26,33,29,0.55)]">
-          <div className="grid lg:grid-cols-[0.9fr_1.1fr]">
-            <div className="flex min-w-0 flex-col justify-between p-6 sm:p-8 lg:p-10">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="label text-signal">{user.org.name} · Evidence Room</p>
-                  <span className="rounded-full border border-rule px-2 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-3">{user.org.plan}</span>
-                </div>
-                <h1 className="display display-lg mt-4 max-w-[11ch] text-ink">
-                  {projects.length > 0
-                    ? <>Your evidence, ready <span className="mark">before the meeting.</span></>
-                    : <>Start with <span className="mark">one boundary.</span></>}
-                </h1>
-                <p className="lede mt-5 max-w-[40ch] text-[0.9375rem]">
-                  {projects.length > 0
-                    ? `${totalSites} site${totalSites === 1 ? '' : 's'} across ${portfolioCount} group${portfolioCount === 1 ? '' : 's'}. Every reading carries its source, method and version so a reviewer can follow the number back.`
-                    : 'Add a boundary and the room turns into a living map: baselines, sources, change and field data, ready when a reviewer asks how you know.'}
-                </p>
-                <div className="mt-6 flex flex-wrap gap-2">
-                  <Link href="/app" className="btn btn-primary h-10 px-4 text-[0.8125rem] font-semibold">
-                    Read a new area <ArrowUpRight className="h-4 w-4" />
-                  </Link>
-                  <Link href="/sample" className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">See sample packs</Link>
-                  {projects.length > 0 && (
-                    <>
-                      <button type="button" onClick={downloadPortfolioCsv} className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">
-                        <Download className="h-3.5 w-3.5" /> Portfolio CSV
-                      </button>
-                      <Link href="/workspace/compare" className="btn btn-ghost h-10 px-4 text-[0.8125rem] font-semibold">
-                        Compare sites
-                      </Link>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              <div className="mt-8">
-                <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-rule bg-rule sm:grid-cols-4">
-                  <div className="bg-raised px-4 py-3.5">
-                    <dt className="flex items-center gap-1.5 label text-ink-3"><MapPin className="h-3.5 w-3.5 text-signal" /> Area</dt>
-                    <dd className="fig mt-1 whitespace-nowrap text-[1.1rem] leading-none text-ink">{projects.length ? `${formatNumber(totalArea, 0)} km²` : '—'}</dd>
-                  </div>
-                  <div className="bg-raised px-4 py-3.5">
-                    <dt className="flex items-center gap-1.5 label text-ink-3"><Leaf className="h-3.5 w-3.5 text-signal" /> Sites</dt>
-                    <dd className="fig mt-1 whitespace-nowrap text-[1.1rem] leading-none text-ink">{totalSites}</dd>
-                  </div>
-                  <div className="bg-raised px-4 py-3.5">
-                    <dt className="flex items-center gap-1.5 label text-ink-3"><ShieldAlert className="h-3.5 w-3.5 text-caution" /> Review</dt>
-                    <dd className={`fig mt-1 whitespace-nowrap text-[1.1rem] leading-none ${needsReview ? 'text-caution' : 'text-ink'}`}>{needsReview}</dd>
-                  </div>
-                  <div className="bg-raised px-4 py-3.5">
-                    <dt className="flex items-center gap-1.5 label text-ink-3"><Users className="h-3.5 w-3.5 text-signal" /> Watching</dt>
-                    <dd className={`fig mt-1 whitespace-nowrap text-[1.1rem] leading-none ${watching ? 'text-signal' : 'text-ink'}`}>{watching}</dd>
-                  </div>
-                </dl>
-
-                {user.org.limits && (
-                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-rule bg-void/50 px-4 py-2.5 text-[0.75rem]">
-                    <span className="label text-ink-3">Plan use</span>
-                    <span className="fig text-ink-2">
-                      {projects.length} site{projects.length === 1 ? '' : 's'}
-                      {user.org.limits.sites != null ? ` of ${user.org.limits.sites}` : ''}
-                      {user.org.trial_expired ? ' · trial ended' : ''}
-                    </span>
-                    {user.org.limits.sites != null && (
-                      <span className="h-1.5 min-w-[70px] flex-1 overflow-hidden rounded-full bg-rule/70" aria-hidden>
-                        <span
-                          className={`block h-full rounded-full ${user.org.trial_expired ? 'bg-stressed' : 'bg-signal'}`}
-                          style={{ width: `${Math.min(100, (projects.length / Math.max(1, user.org.limits.sites)) * 100)}%` }}
-                        />
-                      </span>
-                    )}
-                    <span className="text-ink-3">{members.length} seat{members.length === 1 ? '' : 's'} used{user.org.limits.seats != null ? ` of ${user.org.limits.seats}` : ''}</span>
-                    <Link href="/pricing" className="link ml-auto text-[0.75rem]">See plans</Link>
-                  </div>
-                )}
-              </div>
+      <main className="mx-auto max-w-[1300px] px-5 py-7 sm:px-8">
+        <header className="flex flex-col gap-5 border-b border-rule pb-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="label text-signal">{user.org.name} · Evidence Room</p>
+              <span className="rounded-full border border-rule px-2 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-3">{user.org.plan}</span>
             </div>
-
-            <div className="relative min-h-[360px] overflow-hidden border-t border-rule bg-[#E8E2D3] sm:min-h-[420px] lg:min-h-[570px] lg:border-l lg:border-t-0">
-              <PortfolioMap projects={projects} selectedId={selectedId} onSelect={setSelectedId} />
-              {projects.length > 0 && (
-                <div className="pointer-events-none absolute inset-x-4 bottom-14 flex justify-start sm:bottom-16">
-                  <div className="max-w-[19rem] rounded-2xl border border-[#F4F0E6]/20 bg-[#14271d]/86 px-4 py-3.5 text-[#F4F0E6] shadow-[0_20px_40px_-24px_rgba(0,0,0,0.7)] backdrop-blur">
-                    <p className="label text-[#B8C9BD]">{selectedProject ? 'Selected site' : 'Room map'}</p>
-                    <p className="serif mt-1 truncate text-[1.5rem] leading-none tracking-[-0.015em]">
-                      {selectedProject ? selectedProject.name : 'Select a site on the map'}
-                    </p>
-                    {selectedProject && selectedMetrics ? (
-                      <p className="mt-2 text-[0.75rem] leading-relaxed text-[#D5E0D8]">
-                        {formatArea(selectedMetrics.areaKm2)}
-                        {selectedMetrics.dominantClass ? ` · ${selectedMetrics.dominantClass}` : ''}
-                        {selectedMetrics.rainMonths ? ` · ${formatNumber(selectedMetrics.rainTotal, 0)} mm` : ''}
-                        {' · '}readiness {readinessOf(selectedProject).score}/100
-                      </p>
-                    ) : (
-                      <p className="mt-2 text-[0.75rem] leading-relaxed text-[#D5E0D8]">
-                        {roomReadiness != null ? `Room readiness ${roomReadiness}/100. ` : ''}Click a boundary or a pin; the ranking below follows the same selection.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+            <h1 className="display mt-2 text-[2.2rem] leading-[1.04] tracking-[-0.03em] text-ink sm:text-[2.75rem]">
+              {projects.length > 0 ? 'Your sites' : 'Start with one boundary.'}
+            </h1>
+            <p className="mt-2 max-w-[62ch] text-sm leading-relaxed text-ink-2">
+              {projects.length > 0
+                ? `${totalSites} site${totalSites === 1 ? '' : 's'} across ${portfolioCount} group${portfolioCount === 1 ? '' : 's'}. Open a site to see its reading, change digest and reviewer link.`
+                : 'Add a boundary and this page becomes your evidence index: baselines, sources, changes and field data.'}
+            </p>
           </div>
-        </section>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <Link href="/app" className="btn btn-primary h-10 px-4 text-[0.8125rem] font-semibold">
+              Read a new area <ArrowUpRight className="h-4 w-4" />
+            </Link>
+            {projects.length > 0 && (
+              <Link href="/workspace/compare" className="inline-flex items-center gap-1 text-sm font-semibold text-signal underline decoration-signal/30 underline-offset-4 hover:decoration-signal">
+                Compare sites
+              </Link>
+            )}
+          </div>
+        </header>
+
+        {projects.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.75rem] text-ink-3">
+            <span><strong className="fig font-medium text-ink">{formatNumber(totalArea, 0)} km²</strong> total area</span>
+            <span><strong className="fig font-medium text-ink">{totalSites}</strong> site{totalSites === 1 ? '' : 's'}</span>
+            <span><strong className={`fig font-medium ${needsReview ? 'text-caution' : 'text-ink'}`}>{needsReview}</strong> need review</span>
+            <span><strong className="fig font-medium text-ink">{watching}</strong> watching</span>
+            {user.org.limits && (
+              <span className="ml-auto">
+                {projects.length} site{projects.length === 1 ? '' : 's'} used{user.org.limits.sites != null ? ` of ${user.org.limits.sites}` : ''}
+                {user.org.trial_expired ? ' · trial ended' : ''} · {members.length} seat{members.length === 1 ? '' : 's'} used{user.org.limits.seats != null ? ` of ${user.org.limits.seats}` : ''}
+              </span>
+            )}
+            <button type="button" onClick={downloadPortfolioCsv} className="text-[0.75rem] text-ink-3 underline decoration-rule underline-offset-4 hover:text-ink">
+              Export CSV
+            </button>
+          </div>
+        )}
 
         {needsReview > 0 && (
           <section aria-label="Needs review" className="mt-6 rounded-xl border border-caution/40 bg-caution/5 p-4">
@@ -862,103 +800,6 @@ export default function WorkspacePage() {
         )}
 
         {error && <p className="mt-4 rounded-lg border border-stressed/40 bg-stressed/10 p-3 text-sm text-stressed">{error}</p>}
-
-        {projects.length > 0 && (
-          <PortfolioRanking
-            projects={projects}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            onOpenReviewer={openDashboard}
-            readingHref={areaHref}
-            onExport={downloadPortfolioCsv}
-          />
-        )}
-
-        <details className="mt-8 rounded-xl border border-rule bg-surface">
-          <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3 text-left">
-            <span className="label text-ink-3">Organisation</span>
-            <span className="fig text-[0.75rem] text-ink-3">
-              {members.length} member{members.length === 1 ? '' : 's'} · {apiKeys.length} API key{apiKeys.length === 1 ? '' : 's'}
-            </span>
-            <ChevronDown aria-hidden className="h-4 w-4 text-ink-3" />
-          </summary>
-          <div className="border-t border-rule px-4 py-4">
-            <p className="label text-ink-3">Team</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {members.map((member) => (
-                <span key={member.id} className="rounded-full border border-rule px-2.5 py-1 text-[0.75rem] text-ink-2">
-                  {member.name || member.email} · {member.role}
-                </span>
-              ))}
-            </div>
-            {(user.role === 'owner' || user.role === 'admin') && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                <input value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="colleague@example.com" className="h-9 min-w-[220px] flex-1 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
-                <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value)} className="h-9 rounded-lg border border-rule bg-raised px-2 text-sm text-ink-2">
-                  <option value="analyst">Analyst</option>
-                  <option value="viewer">Viewer</option>
-                  <option value="admin">Admin</option>
-                </select>
-                <button type="button" onClick={() => void sendInvite()} className="btn btn-ghost h-9 px-3 text-[0.8125rem]">Create invite link</button>
-              </div>
-            )}
-            {inviteLink && (
-              <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-signal/30 bg-signal/5 p-2">
-                <code className="min-w-0 flex-1 truncate text-[0.75rem] text-ink-2">{inviteLink}</code>
-                <button type="button" onClick={() => navigator.clipboard?.writeText(inviteLink)} className="btn btn-ghost h-7 px-2 text-[0.6875rem]">Copy</button>
-              </div>
-            )}
-
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-4">
-              <p className="label text-ink-3">API access</p>
-              <a href="/api/docs" target="_blank" rel="noreferrer" className="text-[0.75rem] text-ink-3 underline">OpenAPI</a>
-            </div>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {apiKeys.map((key) => (
-                <span key={key.id} className="flex items-center gap-2 rounded-full border border-rule px-2.5 py-1 text-[0.75rem] text-ink-2">
-                  {key.name} · {key.prefix}…
-                  <button type="button" onClick={() => void revokeApiKey(key.id)} className="text-bare/80 hover:text-bare">revoke</button>
-                </span>
-              ))}
-              {apiKeys.length === 0 && <span className="text-[0.75rem] text-ink-3">No partner keys yet.</span>}
-            </div>
-            {(user.role === 'owner' || user.role === 'admin' || user.role === 'analyst') && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                <input value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} placeholder="Key name" className="h-9 min-w-[220px] flex-1 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
-                <button type="button" onClick={() => void createApiKey()} className="btn btn-ghost h-9 px-3 text-[0.8125rem]">Create API key</button>
-              </div>
-            )}
-            {newKey && (
-              <div className="mt-2 rounded-lg border border-signal/30 bg-signal/5 p-2">
-                <p className="text-[0.6875rem] text-ink-3">Copy this key now; it is not shown again.</p>
-                <div className="mt-1 flex gap-2">
-                  <code className="min-w-0 flex-1 truncate text-[0.75rem] text-ink-2">{newKey}</code>
-                  <button type="button" onClick={() => navigator.clipboard?.writeText(newKey)} className="btn btn-ghost h-7 px-2 text-[0.6875rem]">Copy</button>
-                </div>
-              </div>
-            )}
-          </div>
-        </details>
-
-        <section className="mt-4 rounded-[22px] border border-rule bg-surface p-4 sm:p-5">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <p className="label text-signal">Add sites</p>
-              <p className="mt-1 text-[0.8125rem] text-ink-2">Upload a GeoJSON file with one or more boundaries. The room turns them into sites you can read, rank and share.</p>
-            </div>
-            <span className="rounded-full border border-rule px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-ink-3">GeoJSON · .json</span>
-          </div>
-          <form onSubmit={createProject} className="mt-4 grid gap-2 md:grid-cols-[1.1fr_1fr_auto_auto]">
-            <input value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="Site name" className="h-10 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none placeholder:text-ink-3 focus:border-signal" />
-            <input value={portfolio} onChange={(e) => setPortfolio(e.target.value)} placeholder="Portfolio" className="h-10 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none placeholder:text-ink-3 focus:border-signal" />
-            <input ref={input} type="file" accept=".geojson,.json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void onSite(file); }} />
-            <button type="button" onClick={() => input.current?.click()} className="btn btn-ghost h-10 px-3 text-[0.8125rem]">
-              <Upload className="h-3.5 w-3.5" />
-              {site ? `${site.features.length} site${site.features.length === 1 ? '' : 's'} · ${site.label}` : 'Choose portfolio'}
-            </button>
-            <button type="submit" disabled={busy || !site} className="btn btn-primary h-10 px-4 text-[0.8125rem] font-semibold">Add portfolio</button>
-          </form>
-        </section>
 
         <section className="mt-6 flex flex-wrap items-center gap-2" aria-label="Filter sites">
           {([
@@ -1195,6 +1036,92 @@ export default function WorkspacePage() {
             </p>
           )}
         </div>
+        <details className="mt-8 rounded-xl border border-rule bg-surface">
+          <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3 text-left">
+            <span className="label text-ink-3">Organisation</span>
+            <span className="fig text-[0.75rem] text-ink-3">
+              {members.length} member{members.length === 1 ? '' : 's'} · {apiKeys.length} API key{apiKeys.length === 1 ? '' : 's'}
+            </span>
+            <ChevronDown aria-hidden className="h-4 w-4 text-ink-3" />
+          </summary>
+          <div className="border-t border-rule px-4 py-4">
+            <p className="label text-ink-3">Team</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {members.map((member) => (
+                <span key={member.id} className="rounded-full border border-rule px-2.5 py-1 text-[0.75rem] text-ink-2">
+                  {member.name || member.email} · {member.role}
+                </span>
+              ))}
+            </div>
+            {(user.role === 'owner' || user.role === 'admin') && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <input value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="colleague@example.com" className="h-9 min-w-[220px] flex-1 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
+                <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value)} className="h-9 rounded-lg border border-rule bg-raised px-2 text-sm text-ink-2">
+                  <option value="analyst">Analyst</option>
+                  <option value="viewer">Viewer</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <button type="button" onClick={() => void sendInvite()} className="btn btn-ghost h-9 px-3 text-[0.8125rem]">Create invite link</button>
+              </div>
+            )}
+            {inviteLink && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-signal/30 bg-signal/5 p-2">
+                <code className="min-w-0 flex-1 truncate text-[0.75rem] text-ink-2">{inviteLink}</code>
+                <button type="button" onClick={() => navigator.clipboard?.writeText(inviteLink)} className="btn btn-ghost h-7 px-2 text-[0.6875rem]">Copy</button>
+              </div>
+            )}
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-4">
+              <p className="label text-ink-3">API access</p>
+              <a href="/api/docs" target="_blank" rel="noreferrer" className="text-[0.75rem] text-ink-3 underline">OpenAPI</a>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {apiKeys.map((key) => (
+                <span key={key.id} className="flex items-center gap-2 rounded-full border border-rule px-2.5 py-1 text-[0.75rem] text-ink-2">
+                  {key.name} · {key.prefix}…
+                  <button type="button" onClick={() => void revokeApiKey(key.id)} className="text-bare/80 hover:text-bare">revoke</button>
+                </span>
+              ))}
+              {apiKeys.length === 0 && <span className="text-[0.75rem] text-ink-3">No partner keys yet.</span>}
+            </div>
+            {(user.role === 'owner' || user.role === 'admin' || user.role === 'analyst') && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <input value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} placeholder="Key name" className="h-9 min-w-[220px] flex-1 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none focus:border-signal" />
+                <button type="button" onClick={() => void createApiKey()} className="btn btn-ghost h-9 px-3 text-[0.8125rem]">Create API key</button>
+              </div>
+            )}
+            {newKey && (
+              <div className="mt-2 rounded-lg border border-signal/30 bg-signal/5 p-2">
+                <p className="text-[0.6875rem] text-ink-3">Copy this key now; it is not shown again.</p>
+                <div className="mt-1 flex gap-2">
+                  <code className="min-w-0 flex-1 truncate text-[0.75rem] text-ink-2">{newKey}</code>
+                  <button type="button" onClick={() => navigator.clipboard?.writeText(newKey)} className="btn btn-ghost h-7 px-2 text-[0.6875rem]">Copy</button>
+                </div>
+              </div>
+            )}
+          </div>
+        </details>
+
+        <section className="mt-4 rounded-[22px] border border-rule bg-surface p-4 sm:p-5">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="label text-signal">Add sites</p>
+              <p className="mt-1 text-[0.8125rem] text-ink-2">Upload a GeoJSON file with one or more boundaries. The room turns them into sites you can read, rank and share.</p>
+            </div>
+            <span className="rounded-full border border-rule px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-ink-3">GeoJSON · .json</span>
+          </div>
+          <form onSubmit={createProject} className="mt-4 grid gap-2 md:grid-cols-[1.1fr_1fr_auto_auto]">
+            <input value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="Site name" className="h-10 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none placeholder:text-ink-3 focus:border-signal" />
+            <input value={portfolio} onChange={(e) => setPortfolio(e.target.value)} placeholder="Portfolio" className="h-10 rounded-lg border border-rule bg-void/60 px-3 text-sm outline-none placeholder:text-ink-3 focus:border-signal" />
+            <input ref={input} type="file" accept=".geojson,.json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void onSite(file); }} />
+            <button type="button" onClick={() => input.current?.click()} className="btn btn-ghost h-10 px-3 text-[0.8125rem]">
+              <Upload className="h-3.5 w-3.5" />
+              {site ? `${site.features.length} site${site.features.length === 1 ? '' : 's'} · ${site.label}` : 'Choose portfolio'}
+            </button>
+            <button type="submit" disabled={busy || !site} className="btn btn-primary h-10 px-4 text-[0.8125rem] font-semibold">Add portfolio</button>
+          </form>
+        </section>
+
       </main>
       {pendingRemove && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 px-4" role="presentation" onClick={() => { if (!removeBusy) setPendingRemove(null); }}>
