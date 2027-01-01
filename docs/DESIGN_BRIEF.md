@@ -38,3 +38,12 @@ Because evidence that cannot be checked is not evidence. A defensible decision d
 - **Chris Do:** one idea, stronger contrast, fewer choices; the H1 and the CTA carry the page and everything else supports them.
 - **Rory Sutherland:** make the cost of the status quo visible (“the expensive part is the evidence trail”), lower friction with one obvious next action, let provenance do the costly-signal work.
 - **Paula Scher:** treat type as the system — a disciplined grid and a few large statements instead of many small cards; break the grid once on purpose.
+
+## Brand palette (The Evidence Office)
+
+- Archive paper `#F2EFE7`
+- Carbon ink `#171918`
+- Exhibit red `#E44B32` (ink-safe `#C23B25`)
+- Survey blue `#526A79`
+
+UI interaction details follow the Apple design principles distilled by Emil Kowalski: immediate press feedback, visible focus rings, reduced-motion support, tighter size-specific type, and a translucent rail material.
