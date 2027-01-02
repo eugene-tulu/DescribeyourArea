@@ -842,17 +842,25 @@ export default function WorkspacePage() {
           </div>
         )}
 
-        {projects.length > 0 && (
-          <div className="mt-5 overflow-hidden rounded-2xl border border-rule bg-surface">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-2.5">
-              <p className="label text-ink-3">Portfolio map</p>
-              <p className="text-[0.75rem] text-ink-3">Select a boundary to highlight its site below.</p>
+        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(420px,0.9fr)] lg:items-start">
+          {projects.length > 0 ? (
+            <div className="min-w-0 lg:sticky lg:top-24">
+              <div className="overflow-hidden rounded-2xl border border-rule bg-surface">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-4 py-2.5">
+                  <p className="label text-ink-3">Portfolio map</p>
+                  <p className="text-[0.75rem] text-ink-3">Select a boundary. The matching site opens beside it.</p>
+                </div>
+                <div className="h-[440px] bg-[#E8E2D3] lg:h-[calc(100vh-11rem)] lg:min-h-[480px]">
+                  <PortfolioMap projects={projects} selectedId={selectedId} onSelect={setSelectedId} />
+                </div>
+              </div>
             </div>
-            <div className="h-[420px] bg-[#E8E2D3]">
-              <PortfolioMap projects={projects} selectedId={selectedId} onSelect={setSelectedId} />
+          ) : (
+            <div className="min-w-0 rounded-2xl border border-dashed border-rule bg-surface p-8 text-center text-sm text-ink-3">
+              Your portfolio map appears here when the first site is added.
             </div>
-          </div>
-        )}
+          )}
+          <div className="min-w-0 space-y-5">
 
         {needsReview > 0 && (
           <section aria-label="Needs review" className="mt-6 rounded-xl border border-caution/40 bg-caution/5 p-4">
@@ -1146,6 +1154,8 @@ export default function WorkspacePage() {
                 : 'Nothing in this filter. Switch back to all sites.'}
             </p>
           )}
+        </div>
+          </div>
         </div>
         <details className="mt-8 rounded-xl border border-rule bg-surface">
           <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3 text-left">
