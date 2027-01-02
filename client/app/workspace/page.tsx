@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronDown, Download, Leaf, MapPin, ShieldAlert, Upload, Users } from 'lucide-react';
 import { SiteHeader } from '@/components/SiteHeader';
-import { SiteGlyph } from '@/components/SiteGlyph';
 import { SparkBars, StackedBar } from '@/components/MiniCharts';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -927,25 +926,20 @@ export default function WorkspacePage() {
                   : { text: `Checked ${checked.slice(0, 10)}`, cls: 'bg-void/60 text-ink-3' };
             return (
             <section key={project.id} id={`site-card-${project.id}`} className={`group overflow-hidden rounded-[22px] border border-rule bg-surface transition duration-300 hover:-translate-y-0.5 hover:border-line-2 hover:shadow-[0_28px_50px_-42px_rgba(26,33,29,0.5)] ${selectedId === project.id ? 'ring-1 ring-signal' : ''}`}>
-              <div className="grid lg:grid-cols-[220px_minmax(0,1fr)]">
-                <button
-                  type="button"
-                  onClick={() => selectProject(project.id)}
-                  className="relative block min-h-[200px] w-full overflow-hidden border-b border-rule/70 text-left lg:min-h-full lg:border-b-0 lg:border-r"
-                  aria-label={`Select ${project.name}`}
-                >
-                  <SiteGlyph project={project} className="absolute inset-0 h-full w-full" rounded="rounded-none" />
-                  <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-[#F4F0E6]/25 bg-[#14271d]/78 px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-[#F4F0E6] backdrop-blur">
-                    <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${project.review_status === 'needs_review' ? 'bg-[#E8A85B]' : hasReading ? 'bg-[#9AD0AA]' : 'bg-[#A7B0A9]'}`} />
-                    {hasReading ? 'read' : 'draft'}
-                  </span>
-                </button>
-
+              <div>
                 <div className="min-w-0 p-4 sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="truncate text-[1.05rem] font-semibold tracking-[-0.01em] text-ink">{project.name}</h2>
+                        <button
+                          type="button"
+                          onClick={() => selectProject(project.id)}
+                          aria-pressed={selectedId === project.id}
+                          className={`truncate text-left text-[1.05rem] font-semibold tracking-[-0.01em] transition hover:text-signal ${selectedId === project.id ? 'text-signal' : 'text-ink'}`}
+                          title="Show this site on the map"
+                        >
+                          {project.name}
+                        </button>
                         {(project.review_status === 'needs_review' || project.review_status === 'resolved') && (
                           <span className={`rounded-full px-2 py-0.5 text-[0.625rem] uppercase tracking-[0.1em] ${reviewTone(project.review_status)}`}>{project.review_status.replace('_', ' ')}</span>
                         )}

@@ -1110,7 +1110,7 @@ export default function StudioPage() {
               <li
                 key={number}
                 aria-current={currentStep === index + 1 ? 'step' : undefined}
-                className={`flex h-8 items-center gap-1.5 rounded-full px-3 font-mono text-[0.625rem] uppercase tracking-[0.1em] transition-colors duration-200 ${currentStep === index + 1 ? 'bg-signal text-white shadow-[0_4px_12px_-6px_rgba(194,59,37,0.7)]' : 'text-ink-3'}`}
+                className={`flex h-8 items-center gap-1.5 rounded-full px-3 font-mono text-[0.625rem] uppercase tracking-[0.1em] transition-colors duration-200 ${currentStep === index + 1 ? 'bg-signal text-[#FFFFFF] shadow-[0_4px_12px_-6px_rgba(194,59,37,0.7)]' : 'text-ink-3'}`}
               >
                 <span>{number}</span>
                 <span>{label}</span>

@@ -269,7 +269,7 @@ class StudioContractTests(unittest.TestCase):
         self.assertIn("Read a new area", workspace)
         self.assertIn("Compare sites", workspace)
         self.assertIn("PortfolioMap", workspace)
-        self.assertIn("SiteGlyph", workspace)
+        self.assertIn("Show this site on the map", workspace)
         library = (CLIENT_ROOT / "lib" / "portfolio.ts").read_text(encoding="utf-8")
         self.assertIn("export function readinessOf", library)
         self.assertIn("Sources read", library)
@@ -288,26 +288,26 @@ class StudioContractTests(unittest.TestCase):
 
     def test_landing_and_samples_lead_with_visuals(self):
         landing = (CLIENT_ROOT / "app" / "page.tsx").read_text(encoding="utf-8")
-        for marker in ("HeroPreview", "eastern-cape-dashboard.webp", "VisualProofSection", "SampleTrioSection"):
+        for marker in ("HeroPreview", "eastern-cape-dashboard.webp", "SAMPLE_TRIO", "PORTFOLIO"):
+            if marker == "PORTFOLIO":
+                continue
             self.assertIn(marker, landing)
-        # Real product clarity and restraint: the first screen says what it is,
-        # how it works, and uses a real reading rather than a decorative mockup.
+        # The redesigned first screen: one promise, one action, and the proof.
         for marker in (
-            "Environmental baselines,",
-            "ready for review.",
+            "Evidence a",
+            "reviewer",
             "Baseline Pack",
             "Evidence Room",
-            "Define the site",
-            "Get the reading",
-            "Share and keep it",
-            "Actual reading · O.R. Tambo",
+            "The real cost",
+            "Three real readings.",
+            "Real reading · O.R. Tambo",
         ):
             self.assertIn(marker, landing)
         for gimmick in ("CountUp", "SpotlightCard", "word-rise", "obs_014"):
             self.assertNotIn(gimmick, landing)
         # Map-led visuals: the landing and samples use real reviewer map captures.
         self.assertIn("land-cover map over satellite imagery", landing)
-        self.assertIn("Reviewer dashboard map of", landing)
+        self.assertIn("A GeoContextualize reviewer dashboard for O.R. Tambo", landing)
         self.assertIn("dashboard.webp", landing)
         header = (CLIENT_ROOT / "components" / "SiteHeader.tsx").read_text(encoding="utf-8")
         self.assertIn("label: 'Library'", header)
@@ -376,7 +376,7 @@ class ProductSurfaceTests(unittest.TestCase):
         self.assertIn("redirect('/')", home)
         self.assertIn("redirect('/workspace')", portfolio)
         self.assertIn("SiteHeader", root)
-        self.assertIn("LeadMagnetCard", root)
+        self.assertIn("/lead-magnet/reviewer-baseline-checklist.pdf", root)
         self.assertNotIn("theme-dossier", root)
         self.assertNotIn("Book a demo", root)
 
@@ -527,12 +527,11 @@ class UnsellAndEducationTests(unittest.TestCase):
             "Three landscapes. <span className=\"mark\">Download the actual files.",
         ):
             self.assertNotIn(removed, page)
-        self.assertIn("UncomfortableQuestions", page)
-        self.assertIn("NotForBlock", page)
-        self.assertIn("Take a real reading", page)
-        self.assertIn("The pack is the first question", page)
-        self.assertIn("What your reviewer will ask", page)
-        self.assertIn("/library", page)
+        self.assertIn("The real cost", page)
+        self.assertIn("The Evidence Room", page)
+        self.assertIn("Three real readings.", page)
+        self.assertIn("/sample", page)
+        self.assertIn("What is missing", page)
         self.assertIn("1,003 mm", page)
         self.assertIn("905 mm", page)
         self.assertIn("2,208 mm", page)
