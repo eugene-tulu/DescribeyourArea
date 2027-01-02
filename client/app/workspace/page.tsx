@@ -163,6 +163,7 @@ export default function WorkspacePage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [placeContexts, setPlaceContexts] = useState<Record<string, PlaceContext>>({});
   const [placeBusy, setPlaceBusy] = useState<string | null>(null);
+  const [showCompare, setShowCompare] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<WorkspaceProject | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -817,9 +818,9 @@ export default function WorkspacePage() {
               Read a new area <ArrowUpRight className="h-4 w-4" />
             </Link>
             {projects.length > 0 && (
-              <Link href="/workspace/compare" className="inline-flex items-center gap-1 text-sm font-semibold text-signal underline decoration-signal/30 underline-offset-4 hover:decoration-signal">
+              <button type="button" onClick={() => setShowCompare(true)} className="inline-flex items-center gap-1 text-sm font-semibold text-signal underline decoration-signal/30 underline-offset-4 hover:decoration-signal">
                 Compare sites
-              </Link>
+              </button>
             )}
           </div>
         </header>
@@ -1244,6 +1245,59 @@ export default function WorkspacePage() {
         </section>
 
       </main>
+      {showCompare && (
+        <div className="fixed inset-0 z-[950] flex items-end justify-center bg-ink/45 p-4 backdrop-blur-sm sm:items-center" role="presentation" onClick={() => setShowCompare(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="compare-sites-title"
+            className="max-h-[86vh] w-full max-w-5xl overflow-auto rounded-2xl border border-rule bg-surface shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-rule px-5 py-4">
+              <div>
+                <p className="label text-signal">Investment committee file</p>
+                <h2 id="compare-sites-title" className="display mt-1 text-[1.8rem] leading-none tracking-[-0.03em] text-ink">Compare sites</h2>
+                <p className="mt-1 text-[0.8125rem] text-ink-2">Same evidence standard across the portfolio — no score.</p>
+              </div>
+              <button type="button" onClick={() => setShowCompare(false)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Close</button>
+            </div>
+            <div className="overflow-x-auto p-5">
+              <table className="w-full min-w-[860px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-rule text-ink-3">
+                    <th className="px-3 py-2 font-medium">Site</th>
+                    <th className="px-3 py-2 font-medium">Portfolio</th>
+                    <th className="px-3 py-2 text-right font-medium">Area (ha)</th>
+                    <th className="px-3 py-2 font-medium">Dominant cover</th>
+                    <th className="px-3 py-2 text-right font-medium">NDVI</th>
+                    <th className="px-3 py-2 text-right font-medium">Rainfall (mm)</th>
+                    <th className="px-3 py-2 font-medium">Review</th>
+                    <th className="px-3 py-2 text-right font-medium">Version</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {projects.map((project) => {
+                    const metrics = siteMetrics(project);
+                    return (
+                      <tr key={project.id} className="border-b border-rule/60 last:border-0">
+                        <td className="px-3 py-2.5 font-medium text-ink">{project.name}</td>
+                        <td className="px-3 py-2.5 text-ink-2">{project.portfolio || '—'}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{metrics.areaKm2 != null ? formatNumber(metrics.areaKm2 * 100, 0) : '—'}</td>
+                        <td className="px-3 py-2.5">{metrics.dominantClass ? `${metrics.dominantClass} (${metrics.dominantPct ?? '—'}%)` : '—'}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{metrics.ndviMean != null ? metrics.ndviMean.toFixed(2) : '—'}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{metrics.rainMonths ? formatNumber(metrics.rainTotal, 0) : '—'}</td>
+                        <td className="px-3 py-2.5">{project.review_status || (metrics.hasReading ? 'read' : 'not read')}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{project.version ?? '—'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
       {pendingRemove && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 px-4" role="presentation" onClick={() => { if (!removeBusy) setPendingRemove(null); }}>
           <div
