@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronDown, Download, Leaf, MapPin, ShieldAlert, Upload, Users } from 'lucide-react';
 import { SiteHeader } from '@/components/SiteHeader';
-import { PortfolioRanking } from '@/components/PortfolioRanking';
 import { SiteGlyph } from '@/components/SiteGlyph';
 import { SparkBars, StackedBar } from '@/components/MiniCharts';
 import { useToast } from '@/hooks/use-toast';
@@ -28,6 +27,24 @@ interface WorkspaceUser {
 
 interface Member { id: string; email: string; name?: string | null; role: string }
 interface ApiKey { id: string; name: string; prefix: string; created_at: string; last_used_at?: string | null }
+interface PlaceContextGroup {
+  label: string;
+  count: number;
+  within_boundary: number;
+  bands: Record<string, number>;
+  nearest: Array<{ name?: string | null; distance_km: number }>;
+}
+interface PlaceContext {
+  status: string;
+  available: boolean;
+  bands_km: number[];
+  summary: {
+    groups: Record<string, PlaceContextGroup>;
+    access: { nearest_major_road?: { class?: string; distance_km?: number } | null; major_road_km_within_5km?: number; major_road_km_within_10km?: number };
+  };
+  limits?: string[];
+  error?: string | null;
+}
 
 
 function iso(date: Date) { return date.toISOString().slice(0, 10); }
@@ -145,6 +162,8 @@ export default function WorkspacePage() {
   const [filter, setFilter] = useState<'all' | 'review' | 'watching'>('all');
   const [filterTouched, setFilterTouched] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [placeContexts, setPlaceContexts] = useState<Record<string, PlaceContext>>({});
+  const [placeBusy, setPlaceBusy] = useState<string | null>(null);
   const [newKey, setNewKey] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<WorkspaceProject | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -455,6 +474,51 @@ export default function WorkspacePage() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url; anchor.download = `evidence-manifest-${id}.json`; anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function loadPlaceContext(project: WorkspaceProject) {
+    setPlaceBusy(project.id);
+    setError(null);
+    try {
+      const response = await fetch(`${base}/v1/place-context`, {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ geojson: project.geojson }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.detail || 'Could not load place context.');
+      setPlaceContexts((current) => ({ ...current, [project.id]: body.place_context as PlaceContext }));
+    } catch (caught) {
+      showError(caught instanceof Error ? caught.message : 'Could not load place context.');
+    } finally {
+      setPlaceBusy(null);
+    }
+  }
+
+  async function downloadLocationBrief(project: WorkspaceProject) {
+    const context = placeContexts[project.id];
+    if (!context || !user) return;
+    const response = await fetch(`${base}/v1/reports/brief`, {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kind: 'location',
+        payload: context,
+        brand: { name: user.org.name },
+        meta: { prepared_for: user.org.name, title: project.name },
+      }),
+    });
+    if (!response.ok) {
+      showError('Could not build the location brief.');
+      return;
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const anchorElement = document.createElement('a');
+    anchorElement.href = url;
+    anchorElement.download = `location-brief-${project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`;
+    anchorElement.click();
     URL.revokeObjectURL(url);
   }
 
@@ -902,6 +966,9 @@ export default function WorkspacePage() {
                       </Link>
                       <button type="button" onClick={() => void openDashboard(project)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Reviewer page</button>
                       <button type="button" onClick={() => void downloadManifest(project.id)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Manifest</button>
+                      <button type="button" onClick={() => void loadPlaceContext(project)} disabled={placeBusy === project.id} className="btn btn-ghost h-8 px-3 text-[0.75rem]">
+                        {placeBusy === project.id ? 'Loading places…' : placeContexts[project.id] ? 'Refresh places' : 'Places'}
+                      </button>
                     </div>
                   </div>
 
@@ -953,6 +1020,48 @@ export default function WorkspacePage() {
                         No reading attached yet. Open the boundary to attach a baseline, evidence register and reviewer link.
                       </p>
                       <Link href={areaHref(project)} className="btn btn-ghost h-8 px-3 text-[0.75rem]">Read this boundary</Link>
+                    </div>
+                  )}
+
+                  {placeContexts[project.id] && (
+                    <div className="mt-4 rounded-2xl border border-rule bg-void/35 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="label text-signal">Place context</p>
+                          <p className="mt-0.5 text-[0.75rem] text-ink-3">Mapped amenities from Overture Places, release {placeContexts[project.id].available ? 'pinned' : 'unavailable'}; straight-line distances.</p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <button type="button" onClick={() => void downloadLocationBrief(project)} disabled={!placeContexts[project.id].available} className="text-[0.75rem] font-semibold text-signal underline decoration-signal/30 underline-offset-4 hover:decoration-signal disabled:opacity-40">
+                            Download location brief
+                          </button>
+                          <button type="button" onClick={() => setPlaceContexts((current) => { const next = { ...current }; delete next[project.id]; return next; })} className="text-[0.75rem] text-ink-3 underline">Hide</button>
+                        </div>
+                      </div>
+                      {placeContexts[project.id].available ? (
+                        <>
+                          <div className="mt-4 grid gap-x-5 gap-y-3 sm:grid-cols-3 lg:grid-cols-4">
+                            {Object.values(placeContexts[project.id].summary.groups).map((group) => (
+                              <div key={group.label} className="min-w-0">
+                                <p className="label text-ink-3">{group.label}</p>
+                                <p className="fig mt-1 text-[1rem] text-ink">
+                                  {group.count} <span className="font-sans text-[0.75rem] text-ink-3">mapped · {group.bands?.['5'] ?? 0} within 5 km</span>
+                                </p>
+                                <p className="mt-0.5 truncate text-[0.75rem] text-ink-3">
+                                  {group.nearest?.[0]?.name ? `${group.nearest[0].name} · ${group.nearest[0].distance_km} km` : 'none in window'}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                          <p className="mt-3 border-t border-rule pt-3 text-[0.75rem] text-ink-3">
+                            Nearest major road: {placeContexts[project.id]?.summary.access.nearest_major_road
+                              ? `${placeContexts[project.id]!.summary.access.nearest_major_road!.distance_km} km (${placeContexts[project.id]!.summary.access.nearest_major_road!.class})`
+                              : 'none in window'}.
+                            {' '}Mapped places are not every real amenity; coverage varies by category.
+                          </p>
+                        </>
+                      ) : (
+                        <p className="mt-3 text-[0.8125rem] text-ink-2">Overture places could not be loaded for this run. The rest of the reading is unaffected.</p>
+                      )}
                     </div>
                   )}
 
