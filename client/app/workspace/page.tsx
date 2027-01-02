@@ -848,7 +848,7 @@ export default function WorkspacePage() {
               <p className="label text-ink-3">Portfolio map</p>
               <p className="text-[0.75rem] text-ink-3">Select a boundary to highlight its site below.</p>
             </div>
-            <div className="h-[300px] bg-[#E8E2D3]">
+            <div className="h-[420px] bg-[#E8E2D3]">
               <PortfolioMap projects={projects} selectedId={selectedId} onSelect={setSelectedId} />
             </div>
           </div>
